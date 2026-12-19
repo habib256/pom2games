@@ -27,10 +27,10 @@
 ; .ifref: assembled at the first include where they are referenced and not
 ; yet defined (pl_plot also when pl_line is). Two ways:
 ;   - HGR_PLOT_HIST_ALL = 1 before a single early include: all four routines
-;     there (dev/examples/catapult, dev/examples/rope);
+;     there (demos/catapult, demos/rope);
 ;   - include it early (zero page), then a second time after the last
 ;     caller: only the referenced routines are assembled there (the four
-;     examples of dev/examples since the fast path).
+;     programs under demos/ since the fast path).
 ;
 ; HGR_PLOT_HIST_FAST (define it before the first include; undefined: the
 ; code above, byte-identical) -- the same lit pixels, faster:

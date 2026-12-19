@@ -18,7 +18,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 MASTER = ROOT / 'dev/lib/font/bbfont_glyphs.inc'
 C_FRAGMENT = ROOT / 'dev/lib/font/bbfont_c.inc'
-DHGR_DIGITS = ROOT / 'dev/examples/dhgr/src/digits.inc'
+DHGR_DIGITS = ROOT / 'demos/dhgr/src/digits.inc'
 
 BYTES_PER_GLYPH = 8
 _cache = None

@@ -165,8 +165,8 @@ def game_budgets(work, include):
     # cadence, counters, vblank and the no-floating-bus fallback. The frame
     # measurements use their supported II+ / a2run configuration.
     report = {}
-    for name, game in (('cutrope', ROOT / 'cutrope'),
-                       ('catapult', DEV / 'examples/catapult')):
+    for name, game in (('cutrope', ROOT / 'games/cutrope'),
+                       ('catapult', DEV.parent / 'demos/catapult')):
         target = work / name
         target.mkdir()
         includes = [include, game / 'src']+[DEV / 'lib' / part
@@ -335,8 +335,8 @@ def main():
         if args.bench:
             report['budget_runner'] = identity(DEV / 'tools/a2run/a2run')
             report['budget_tests'] = [identity(path) for path in (
-                ROOT / 'cutrope/tests/test_cutrope_disk.py',
-                DEV / 'examples/catapult/tests/test_catapult_disk.py')]
+                ROOT / 'games/cutrope/tests/test_cutrope_disk.py',
+                DEV.parent / 'demos/catapult/tests/test_catapult_disk.py')]
         if args.out:
             args.out.write_text(json.dumps(report, indent=2)+'\n')
 

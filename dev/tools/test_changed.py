@@ -18,7 +18,7 @@ Both images are built in temporary copies under the system temp dir, never
 in dist/ (dist/ images may hold the player's saves, e.g. PINBALL.dsk). The
 hashes of BASE are cached per commit, so only the working tree is rebuilt on
 the next run. A change to the test harness (dev/tools/a2test.py, a2run,
-a2shot) affects every program. A change anywhere under dev/ also runs the
+a2shot) affects every program. A change anywhere under dev/ or demos/ also runs the
 quick dev/ checks (make test-dev: libraries, tools, bench-check).
 
 Each affected program then runs `make -C PROGRAM test` (with --long,
@@ -39,7 +39,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 # Ignored local inputs that some builds read (copyrighted originals).
-LOCAL_INPUTS = ['wilderness/original', 'neowilderness/original', 'physics/orig']
+LOCAL_INPUTS = ['games/wilderness/original', 'games/neowilderness/original', 'demos/physics/orig']
 # Changes here invalidate every program's tests, whatever their binaries.
 HARNESS = ['dev/tools/a2test.py', 'dev/tools/a2run/', 'dev/tools/a2shot/']
 CACHE = Path(tempfile.gettempdir()) / 'pom2games-test-changed'
@@ -201,7 +201,7 @@ def main():
             reasons[prog] = f'sources changed ({len(own)} file(s), e.g. {own[0]})'
         elif harness:
             reasons[prog] = f'test harness changed ({harness[0]})'
-    dev = [f for f in files if under(f, 'dev')]
+    dev = [f for f in files if under(f, 'dev') or under(f, 'demos')]
 
     rest = [p for p in args.programs if p not in reasons]
     compared = {}
@@ -235,8 +235,8 @@ def main():
             why = 'unchanged sources, image not compared -> skipped'
         print(f'    {prog:14s} {"TEST" if prog in reasons else "skip"}  {why}')
     print(f'    {"dev/":14s} {"TEST" if dev else "skip"}  '
-          + (f'dev/ changed ({dev[0]}) -> make {args.dev_target}' if dev
-             else 'dev/ unchanged -> skipped'))
+          + (f'shared code or demo changed ({dev[0]}) -> make {args.dev_target}' if dev
+             else 'dev/ and demos/ unchanged -> skipped'))
 
     targets = []
     if dev:

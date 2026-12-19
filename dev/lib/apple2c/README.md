@@ -150,7 +150,7 @@ page; the routines are not reentrant or callable from an IRQ.
 
 With double buffering: draw, wait, then flip. With single buffering:
 wait before drawing; the drawing can still overrun the VBL.
-See the [HGR example](../../examples/hgr/README.md).
+See the [HGR example](../../../demos/hgr/README.md).
 
 ## Two-refresh deadlines
 

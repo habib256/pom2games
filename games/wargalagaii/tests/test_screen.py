@@ -1,0 +1,371 @@
+#!/usr/bin/env python3
+"""WARGALAGA II screen invariant: the page just drawn == the page drawn from
+scratch out of the current state.
+
+render.s only rewrites what changed on a page since that page was last drawn
+(EOR for flying things, STA for the formation, partial column clears, HUD
+character cache...). Whatever the history, the result must be what a full
+redraw of the state gives:
+
+    walls (lot 10)        the quarter's texture, STA
+    HUD (row 0, walls)    glyphs, STA (tools/hud.py)
+    seated aliens         STA, table entry shift*2 + row frame
+    GAME OVER             glyphs, STA
+    ship / its explosion  STA
+    flying aliens, explosions, shots, bombs   EOR, clipped at row 191
+    stars                 star i (23 down to 0) only on a black byte
+
+The test plays a random game (arrows, SPACE, a GAME OVER, the title and a restart),
+stops at render_done on sampled frames and compares the 8 KB page.
+
+    tests/test_screen.py [--frames N] [--seed S]
+"""
+import argparse
+from pathlib import Path
+import random
+import re
+import sys
+
+ROOT = Path(__file__).resolve().parents[2]
+GAME = ROOT / 'wargalagaii'
+sys.path.insert(0, str(ROOT.parent / 'dev/tools'))
+sys.path.insert(0, str(GAME / 'tools'))
+import a2test
+from boot import boot
+from block import Block
+from hgr_tables import hgr_offset
+import fonts
+import hud
+import model
+import sprites
+import walls
+
+M = model
+
+
+def tables():
+    """name -> list of entries (rows of bytes), as sprites.inc has them."""
+    out = {}
+    for name in ('ship', 'shot', 'bomb', 'ufo'):
+        pal, drawing = sprites.SPRITES[name]
+        nb, shapes = sprites.shifted(drawing, pal, 1 if name in sprites.ONE_BYTE else None)
+        out[name] = shapes
+    boom = [sprites.shifted(f, sprites.BOOM[0])[1] for f in sprites.BOOM[1:]]
+    sboom = [sprites.shifted(f, sprites.SHIPBOOM[0])[1] for f in sprites.SHIPBOOM[1:]]
+    # per WG2.AUX combo (design x tint): the alien entries, then the explosion
+    out['fly'] = {c: sprites.alien_shapes(c // 4, c % 4) + [boom[f][s] for s in range(7) for f in range(2)]
+                  for c in range(len(sprites.SMALL) * len(sprites.TINTS))}
+    out['shipboom'] = [sboom[f][s] for s in range(7) for f in range(2)]
+    out['rock'] = sprites.rock_shapes() + [boom[f][s] for s in range(7) for f in range(2)]
+    out['small_rock'] = sprites.small_rock_shapes() + [boom[f][s] for s in range(7) for f in range(2)]
+    out['big_rock'] = sprites.big_rock_shapes()        # (lot 11)
+    out['big'] = {c: sprites.big_shapes(c // 4, c % 4) for c in range(len(sprites.BIG) * len(sprites.TINTS))}
+    out['boss'] = sprites.boss_shapes()[1]             # (lot 10c: 7 shifts)
+    return out
+
+
+def font():
+    """Glyph rows for codes $20-$63: bbfont, then the game's four."""
+    glyphs = {c: list(fonts.glyph(c)) for c in range(0x20, 0x60)}   # (then $60-$66)
+    text = (GAME / 'src/game.s').read_text()
+    block = text[text.index('GLYPH_EMPTY = $63'):text.index('.assert * = bbfont')]
+    for k, line in enumerate(re.findall(r'\.byte ([$0-9A-F,]+)', block)):
+        glyphs[0x60 + k] = [int(v[1:], 16) for v in line.split(',')]
+    return glyphs
+
+
+def cell_byte(c):
+    return M.FIELD_COL + 2 * (c // 7) + (2 * (c % 7) >= 7)
+
+
+def hud_state(st):
+    """The FIELDS block -> the integers tools/hud.py text() reads."""
+    word = lambda b: b[0] | b[1] << 8
+    out = {name: st[name] for name in ('lives', 'armour', 's_level', 'shot_limit', 't_level', 'extra_bits',
+                                        'storm', 'm_speed')}
+    out.update(score=st['score'], credits=st['credits'], hi_score=st['hi_score'], m_dist=st['m_dist'],
+               m_time=st['m_time'], m_held=st['m_held'], m_rel=st['m_rel'][0],
+               mult=st['mult'][0], rank=st['rank'][0], marks=st['marks'][0],
+               **{t: word(st[t]) for t in ('mult_t', 'autofire_t', 'shield_t', 'freeze_t')})
+    return out
+
+
+def level_text(st):
+    """LEVEL n: the level teleported to, including a saturated loop."""
+    next_level = st['level'] + 1
+    if st.get('demo'):
+        next_level = M.DEMO_NEXT.get(next_level, next_level)
+    wrap, level = divmod(next_level, M.LEVELS)
+    loop = min(255, st['loop'] + wrap)
+    return f'LEVEL {level + 1 + M.LEVELS * loop}'.ljust(12).encode()
+
+
+def expected(st, T, glyphs):
+    page = bytearray(8192)
+    fly = T['rock'] if st['storm'] else T['fly'][M.alien_combo(st['level'])]
+    fly2 = T['small_rock'] if st['storm'] else T['fly'][M.alien_combo2(st['level'])]
+    design = 2 if st['storm'] else M.level_form(st['level'])[3]     # (lot 11: row 1, small rocks)
+
+    def table(i):
+        """Lot 10b: a row of the second species (its explosion is the same)."""
+        return fly2 if design >> (i // M.COLS) & 1 else fly
+    big = T['big_rock'] if st['storm'] else T['big'][M.big_combo(st['level'])]
+
+    def drawn_big(i):
+        return st['a_big'][i] and st['a_state'][i] != M.BOOM
+
+    def shown(i):
+        return (16 if drawn_big(i) else M.FIELD_TOP) <= st['a_y'][i] < 192
+
+    def put(rows, col, y, mode):
+        for r, row in enumerate(rows):
+            if y + r >= 192:
+                break
+            base = hgr_offset(y + r)
+            for b, v in enumerate(row):
+                a = base + col + b
+                page[a] = v if mode == 'sta' else page[a] ^ v
+
+    tile = walls.tile(st['level'] // 25)          # lot 10: the walls, the HUD on them
+    for y in range(M.FIELD_TOP, 192):
+        row = tile[(y - M.FIELD_TOP) % walls.WALL_H]
+        put([row[:4]], 0, y, 'sta')
+        put([row[4:]], 40 - M.FIELD_COL, y, 'sta')
+    places = hud.layout()[0]
+    for (col, row), ch in zip(places, hud.text(hud_state(st))):
+        put([[v] for v in glyphs[ch]], col, row, 'sta')
+    for i in range(M.NALIENS):
+        if st['a_state'][i] == M.FORM and shown(i):
+            x, anim = st['a_x'][i], st['row_anim'][i // M.COLS]
+            if drawn_big(i):
+                put(big[(x - 2) % 7 * 2 + anim], cell_byte(x - 2), st['a_y'][i] - 8, 'sta')
+            else:
+                put(table(i)[x % 7 * 2 + anim], cell_byte(x), st['a_y'][i], 'sta')
+    if st['boss_hp'] or st['boss_boom'] & 8:       # (STA, a cell of margin each side)
+        x = st['boss_x'] - 1
+        put(T['boss'][x % 7], cell_byte(x), M.BOSS_Y, 'sta')
+    msg = b' GAME OVER  ' if st['game_over'] else level_text(st) if st['phase'] else \
+        b'METEOR STORM' if st['storm'] and st['m_wait'] else \
+        M.PICK_TEXT[st['pick_msg']].center(12).encode() if st['pick_t'] else \
+        b'    DEMO    ' if st['demo'] else b''
+    for k, ch in enumerate(msg):
+        put([[v] for v in glyphs[ch]], (40 - 12) // 2 + k, 96, 'sta')
+    want = None
+    if not st['game_over']:
+        if st['ship_state']:
+            if st['ship_state'] > M.DEATH_T - 24:
+                want = (st['ship_state'] >> 2 & 1) + 1
+        elif not (st['invul_t'] | st['shield_t'][0]) & 4:
+            want = 0
+    if want is not None:
+        x = st['ship_c']
+        rows = T['ship'][x % 7] if want == 0 else T['shipboom'][x % 7 * 2 + want - 1]
+        put(rows, cell_byte(x), M.SHIP_Y, 'sta')
+    if st['storm']:                                # lot 11: the gauge (STA), the bar
+        if not st['ship_state']:
+            col = cell_byte(st['ship_c']) + 3
+            lit = st['m_speed'] >> 1
+            for k in range(26):
+                v = (0x08, 0x04)[col & 1] if k >= lit else \
+                    (0x2A, 0x55, 0xAA, 0xD5)[(col & 1) | (2 if k < 8 else 0)]
+                put([[v]], col, 190 - 2 * k, 'sta')
+        flown = (M.M_DIST - (st['m_dist'][0] | st['m_dist'][1] << 8)) >> 5
+        for k in range(144):
+            put([[0xD5 if k < flown else 0x88]], 35, 32 + 143 - k, 'sta')
+    for i in range(M.NALIENS):
+        s, y = st['a_state'][i], st['a_y'][i]
+        if (M.flying(s) or s == M.BOOM) and shown(i):
+            x = st['a_x'][i]
+            f = (st['a_timer'][i] >> 2 & 1) + 14 if s == M.BOOM else st['step_count'] >> 2 & 1
+            if drawn_big(i):
+                put(big[(x - 2) % 7 * 2 + f], cell_byte(x - 2), y - 8, 'eor')
+            else:
+                put(table(i)[x % 7 * 2 + f], cell_byte(x), y, 'eor')
+    if st['hurry']:
+        x = st['h_x']
+        put(T['ufo'][x % 7], cell_byte(x), M.HURRY_Y, 'eor')
+    for k in range(M.MAX_SHOTS):
+        if st['shot_y'][k]:
+            c = st['shot_c'][k]
+            put(T['shot'][c % 7], cell_byte(c), st['shot_y'][k], 'eor')
+    for k in range(M.E_SHOTS):
+        if st['e_y'][k]:
+            c = st['e_c'][k]
+            put(T['bomb'][c % 7], cell_byte(c), st['e_y'][k], 'eor')
+    icons = [sprites.icon_bytes(k) for k in range(len(sprites.ICON_SHAPES))]
+    for k in range(M.N_OBJ):
+        if st['obj_y'][k]:
+            put(icons[st['obj_kind'][k]], M.FIELD_COL + 2 * st['obj_k'][k], st['obj_y'][k], 'eor')
+    for i in reversed(range(M.NSTARS)):
+        a = hgr_offset(st['star_y'][i]) + M.FIELD_COL + st['star_col'][i]
+        if not page[a]:
+            page[a] = 1 << (i * 3 % 7) | (i % 2) << 7
+    return page
+
+
+M_OVER_WAIT = 60                 # game.s OVER_WAIT: fire counts from then
+FIELDS = {'ship_c': 1, 'shot_limit': 1, 'shot_y': M.MAX_SHOTS, 'shot_c': M.MAX_SHOTS,
+          'star_y': M.NSTARS, 'star_col': M.NSTARS, 'a_state': M.NALIENS, 'a_x': M.NALIENS,
+          'a_y': M.NALIENS, 'a_timer': M.NALIENS, 'row_anim': M.ROWS, 'e_y': M.E_SHOTS,
+          'e_c': M.E_SHOTS, 'lives': 1, 'armour': 1, 'ship_state': 1, 'invul_t': 1,
+          'game_over': 1, 'score': 3, 'credits': 2, 'obj_y': M.N_OBJ, 'obj_k': M.N_OBJ,
+          'obj_kind': M.N_OBJ, 's_level': 1, 't_level': 1, 'extra_bits': 1, 'shield_t': 2,
+          'level': 1, 'loop': 1, 'phase': 1, 'a_big': M.NALIENS, 'boss_hp': 1, 'boss_x': 1,
+          'boss_boom': 1, 'hurry': 1, 'h_x': 1, 'storm': 1, 'm_wait': 1, 'm_speed': 1, 'm_dist': 2,
+          'm_time': 2, 'm_held': 2, 'm_rel': 1,
+          'demo': 1, 'pick_msg': 1, 'pick_t': 1, 'mult': 1, 'mult_t': 2, 'autofire_t': 2, 'freeze_t': 2,
+          'rank': 1, 'marks': 1, 'hi_score': 3}
+
+
+def check(disk, labels, frames=120, seed=1, every=7, start=None, hurry=False, cheats=(), demo=False):
+    """start: begin at that level with a cheating player (invulnerable,
+    triple shot, 10 shots) who clears levels: teleports, LEVEL n, flypast
+    and kamikaze aliens. hurry: the level has dragged (level_t near
+    HURRY_T): the saucer comes out. demo: the attract mode (lot 9), from
+    the title left alone, no key (a key would stop it)."""
+    L = a2test.labels(labels, strip=True)
+    T, glyphs = tables(), font()
+    rng = random.Random(seed)
+    blk = Block(L, FIELDS)
+    steps = [*boot(L)]
+    if start is not None:
+        steps = [L.until('main', 3000), L.poke('front_skip', 1), L.poke('start_level', start), L.until('game_tick', 3000),
+                 L.poke('weapon', 2), L.poke('shot_limit', 10), L.poke('noshop', 1)]
+        steps += [L.poke(n, v) for n, v in cheats]
+        if hurry:
+            steps += [L.poke('level_t', M.HURRY_T - 40), L.poke('level_t', M.HURRY_T - 40 >> 8, 1)]
+    if demo:
+        steps = [L.until('main', 3000), L.until('demo_init', 3000), L.until('game_tick', 60)]
+    samples = 0
+    for k in range(frames * every):
+        if start is not None and k % 20 == 0:
+            steps += [L.poke('invul_t', 60), L.poke('fire_held', 0x80), L.poke('autofire_t', 255)]
+        if k % 5 == 0 and not demo:
+            steps.append('press:' + rng.choice(['\\<', '\\>', ' ', ' ', ' ', 'J', 'L']))
+        if k % every == every - 1:
+            steps += [L.until('render_done', 60), L.peek('page'), L.peek('step_count', 2),
+                      *blk.peeks(), 'peek:2000:8192', 'peek:4000:8192']
+            samples += 1
+        else:
+            steps.append(L.until('render', 60))
+        steps.append(L.until('game_tick', 60))   # (until X twice: no progress)
+        if k == frames * every // 2 and start is None and not demo:   # let the game end, then restart
+            # Force the final explosion: the gentler opening must not make
+            # rendering coverage depend on a random enemy hitting the ship.
+            # over_wait holds GAME OVER on screen instead of returning.
+            steps += [L.poke('lives', 0), L.poke('ship_state', M.DEATH_T), L.poke('armour', 0),
+                      # no GAME BONUSES (lot 10): they could make a record, its initials
+                      L.poke('credits', 0), L.poke('credits', 0, 1), L.poke('rank', 0), L.poke('perfects', 0)]
+            steps += ['wait:100', L.poke('over_wait', 0)] * 30
+            for _ in range(10):
+                steps += [L.until('render_done', 60), L.peek('page'), L.peek('step_count', 2),
+                          *blk.peeks(), 'peek:2000:8192', 'peek:4000:8192',
+                          L.until('game_tick', 60)]
+                samples += 1
+            steps += [L.poke('over_wait', M_OVER_WAIT), 'key: ', L.until('front_main', 300),
+                      L.until('fb_wait', 600), 'wait:30', 'key: ', L.until('fr_loop', 300),   # GAME BONUSES
+                      'key: ', 'wait:40', L.until('game_tick', 60)]
+    r = a2test.run(disk, steps, iie=True, timeout=1800)
+    bad = saucer = stormy = 0
+    states = set()
+    for n in range(samples):
+        page = r.mem(L['page'], 1, n)[0]
+        st = blk.read(r, n)
+        for name in ('ship_c', 'shot_limit', 'lives', 'armour', 'ship_state', 'invul_t', 'game_over',
+                     's_level', 't_level', 'extra_bits', 'level', 'loop', 'phase', 'boss_hp',
+                     'boss_x', 'boss_boom', 'hurry', 'h_x', 'storm', 'm_wait', 'm_speed', 'demo',
+                     'pick_msg', 'pick_t'):
+            st[name] = st[name][0]
+        st['step_count'] = r.mem(L['step_count'], 2, n)[0]
+        states.update(st['a_state'])
+        saucer += st['hurry']
+        stormy += st['storm']
+        got = r.mem(0x2000 + page * 0x2000, 8192, n if page == 0 else n)
+        want = expected(st, T, glyphs)
+        diff = [a for a in range(8192) if got[a] != want[a] and a % 128 < 120]
+        if diff:
+            bad += 1
+            rows = sorted({next(y for y in range(192) if 0 <= a - hgr_offset(y) < 40) for a in diff})
+            if bad == 1 and __import__('os').environ.get('WG2_DIFF'):
+                for a in diff[:40]:
+                    y = next(y for y in range(192) if 0 <= a - hgr_offset(y) < 40)
+                    print(f'  row {y} col {a - hgr_offset(y)}: got {got[a]:02X} want {want[a]:02X}')
+            print(f'FRAME {n}: page {page + 1}, {len(diff)} bytes differ, rows {rows[:12]}'
+                  f'{"..." if len(rows) > 12 else ""}; game_over {st["game_over"]}')
+            if bad >= 5:
+                break
+    assert not bad, f'{bad} frames differ from a redraw from scratch'
+    assert saucer or not hurry, 'the hurry-up saucer never came out'
+    what = (f'from level {start + 1}, cheating: teleports, flypast, kamikaze' if start is not None
+            else 'play, GAME OVER, title, restart')
+    if hurry:
+        what = f'level dragging: the saucer in {saucer} of them'
+    if demo:
+        what = 'the demo, DEMO shown'
+    if cheats:
+        what = f'from level {start + 1}, then Meteor Storm in {stormy} of them'
+        assert stormy, 'no frame in the storm'
+    print(f'PASS screen invariant: {samples} frames ({what}) == redraw from scratch')
+    return states
+
+
+def right_edge(disk, labels):
+    """Bug hunt 2026-10-30: at cell 105 the ship's third byte was the right
+    wall's first; leaving, it cut a notch in it. Both pages' walls stay the
+    texture after the ship went to SHIP_MAX and back."""
+    L = a2test.labels(labels, strip=True)
+    steps = [*boot(L), 'wait:100', L.poke('ship_c', M.SHIP_MAX), 'wait:60', L.poke('ship_c', 40),
+             'wait:60', L.until('render_done', 60), 'peek:2000:8192', 'peek:4000:8192']
+    r = a2test.run(disk, steps, iie=True)
+    tile = walls.tile(0)
+    for base in (0x2000, 0x4000):
+        page = r.mem(base, 8192)
+        for y in range(160, 192):
+            if y // 8 in [r for c, r, _ in hud.WALL if c == hud.RIGHT]:   # (a HUD row there)
+                continue
+            want = bytes(tile[(y - M.FIELD_TOP) % walls.WALL_H][4:])
+            assert page[hgr_offset(y) + 36:hgr_offset(y) + 40] == want, (hex(base), y)
+    print('PASS the right wall intact after the ship at the edge (SHIP_MAX)')
+
+
+def messages(disk, labels):
+    """LEVEL n for every size of n (bug hunt 6: the hundreds were loop mod
+    10, wrong past level 1 000), up to the last loop (it saturates at 255)."""
+    L = a2test.labels(labels, strip=True)
+    cases = [(0, 0), (8, 0), (97, 0), (98, 0), (0, 9), (98, 9), (50, 120), (99, 254), (99, 255)]
+    steps = [*boot(L)]
+    for level, loop in cases:
+        steps += [L.poke('phase', 0), 'wait:6', L.poke('level', level), L.poke('loop', loop),
+                  L.poke('clear_t', 200), L.poke('phase', 1), 'wait:20', L.peek('msg_text', 12)]
+    r = a2test.run(disk, steps, iie=True)
+    for k, (level, loop) in enumerate(cases):
+        got = r.mem(L['msg_text'], 12, k)
+        want = level_text({'level': level, 'loop': loop})
+        assert got == want, (level, loop, got, want)
+    print(f'PASS LEVEL message: {", ".join(level_text(dict(level=l, loop=p)).decode().strip()[6:] for l, p in cases)}')
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--disk', type=Path, default=ROOT.parent / 'dist/WARGALAGAII.po')
+    ap.add_argument('--labels', type=Path, default=GAME / 'build/game.lbl')
+    ap.add_argument('--frames', type=int, default=120)
+    ap.add_argument('--seed', type=int, default=1)
+    a = ap.parse_args()
+    if not a2test.have_a2shot('screen invariant'):
+        return
+    right_edge(a.disk, a.labels)
+    messages(a.disk, a.labels)
+    check(a.disk, a.labels, a.frames, a.seed)
+    assert M.PASS in check(a.disk, a.labels, 120, a.seed, every=9, start=7), 'flypast drawn'
+    assert M.KAMI in check(a.disk, a.labels, 80, a.seed, every=9, start=3), 'kamikaze drawn'
+    check(a.disk, a.labels, 80, a.seed, every=9, start=2)      # big aliens (sway, dives, shots)
+    check(a.disk, a.labels, 240, a.seed, every=11, start=24)   # the boss, its fall
+    check(a.disk, a.labels, 60, a.seed, every=5, start=0, hurry=True)   # the saucer
+    # Meteor Storm, all of it (lot 11: gauge, distance bar, prize, both wiped after)
+    check(a.disk, a.labels, 330, a.seed, every=11, start=3, cheats=[('subgame', 1)])
+    check(a.disk, a.labels, 120, a.seed, every=19, demo=True)  # every showcase stage (~2 400 frames: 2 550 steps)
+
+
+if __name__ == '__main__':
+    main()

@@ -395,7 +395,7 @@ stack_delta: .res 1
 
 
 def budget_sources():
-    folders = (ROOT / 'cutrope/src', DEV / 'examples/catapult/src',
+    folders = (ROOT / 'games/cutrope/src', DEV.parent / 'demos/catapult/src',
                *(DEV / 'lib' / part for part in ('apple2', 'hgr', 'font', 'math', 'physics')))
     paths = [path for folder in folders for path in folder.rglob('*')
              if path.suffix in ('.s', '.asm', '.inc')]
@@ -439,8 +439,8 @@ def main():
             report['budget_runner'] = identity(DEV / 'tools/a2run/a2run')
             report['budget_environment'] = metadata(selected, False)['environment']
             report['budget_tests'] = [identity(path) for path in (
-                ROOT / 'cutrope/tests/test_cutrope_disk.py',
-                DEV / 'examples/catapult/tests/test_catapult_disk.py')]
+                ROOT / 'games/cutrope/tests/test_cutrope_disk.py',
+                DEV.parent / 'demos/catapult/tests/test_catapult_disk.py')]
         if args.out:
             args.out.write_text(json.dumps(report, indent=2)+'\n')
 

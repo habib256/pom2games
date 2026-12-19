@@ -22,7 +22,7 @@ import pt3play  # noqa: E402
 import test_pt3_import as reference  # noqa: E402
 
 LIBRARY = ROOT / 'dev/lib/apple2'
-GENERATOR = ROOT / 'wargalagaii/tools/pt3.py'
+GENERATOR = ROOT / 'games/wargalagaii/tools/pt3.py'
 SIMPLE = 'PT3_ZP=$50\nPT3_LOC=$4000\n.code\n.include "pt3/pt3.s"\n'
 GUARD = '''PT3_ZP=$60
 PT3_FIXED_NOTE_TABLE={table}

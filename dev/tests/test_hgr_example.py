@@ -18,7 +18,7 @@ def main():
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='pom2-hgr-example-') as temp:
         work = Path(temp)
-        run(['make','-s','-C',DEV/'examples/hgr',f'BUILD={work}/build',f'DIST={work}'])
+        run(['make','-s','-C',DEV.parent / 'demos/hgr',f'BUILD={work}/build',f'DIST={work}'])
         if not args.iie: run(['make','-s','-C',DEV/'tools/a2run'])
         emulator = DEV/'tools'/('a2shot/a2shot' if args.iie else 'a2run/a2run')
         # Pause long enough for the two pages to converge, then exercise resume

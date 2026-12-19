@@ -1,7 +1,8 @@
 # VERHILLE Arnaud — GPL-3.0 (see LICENSE at repository root).
 # apple2.mk — what every program Makefile in pom2games shares.
 #
-#     DEV ?= ../dev              # ../.. from dev/examples
+#     DEV ?= ../../dev           # from games/<name> or demos/<name>
+#     DIST ?= ../../dist          # ../../dist/demos for demo images
 #     include $(DEV)/cc65/apple2.mk
 #     DISK := $(DIST)/NAME.dsk
 #     all: $(DISK)

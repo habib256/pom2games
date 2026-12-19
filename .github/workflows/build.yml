@@ -37,7 +37,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             cc65 zlib1g-dev g++ pkg-config libslirp-dev libglib2.0-dev
       - name: Wilderness long tier
-        run: make -C wilderness test-long
+        run: make -C games/wilderness test-long
   dhgr:
     runs-on: macos-15
     steps:

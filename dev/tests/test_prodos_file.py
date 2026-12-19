@@ -394,7 +394,7 @@ def dependencies(work):
     build.mkdir()
     obj = build / 'file.o'
     obj.write_bytes(b'')
-    args = ['make', '-s', '-C', str(ROOT / 'chromabreak'), f'BUILD={build}', '-n']
+    args = ['make', '-s', '-C', str(ROOT / 'games/chromabreak'), f'BUILD={build}', '-n']
     plain = subprocess.run([*args, str(obj)], check=True, capture_output=True, text=True)
     assert 'ca65' not in plain.stdout, plain.stdout
     forced = subprocess.run([*args, '-W', '../dev/lib/prodos/file.asm', str(obj)],

@@ -20,7 +20,7 @@ def playfield(banks):
 def main():
     with tempfile.TemporaryDirectory(prefix='pom2-dhgr-example-') as temp:
         work = Path(temp)
-        run(['make', '-s', '-C', DEV/'examples/dhgr',
+        run(['make', '-s', '-C', DEV.parent / 'demos/dhgr',
              f'BUILD={work}/build', f'DIST={work}'])
         labels = (work/'build/dhgr.lbl').read_text()
         counter = int(re.search(r'al ([0-9A-Fa-f]+) \._frame_text$',

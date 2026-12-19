@@ -41,7 +41,7 @@ the zero page, the RESET vector and the system bitmap, then restores them before
 the MLI `QUIT` call. The game supplies `game_shutdown()` to stop its mouse,
 restore text mode and release video memory. RESET follows this exit path.
 
-Full example: [`chromabreak`](../../../chromabreak/README.md).
+Full example: [`chromabreak`](../../../games/chromabreak/README.md).
 The `CHROMA.SYSTEM` loader loads `CHROMA.SYS`, which relocates the program to `$6000`
 by copying from the end, including when source and destination overlap.
 

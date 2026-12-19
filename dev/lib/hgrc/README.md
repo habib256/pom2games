@@ -8,8 +8,8 @@ The API is declared in `hgr.h`: `hgr_*` functions, `HGR_*` constants.
 The soft switches are at `$C050-$C057`, the pages at `$2000` and `$4000`.
 The text/keyboard base is [`../apple2c`](../apple2c/).
 
-Used by [`../../../snake`](../../../snake/) and
-[`../../../light3dball`](../../../light3dball/). The vector drawing functions go through
+Used by [`../../../snake`](../../../games/snake/) and
+[`../../../light3dball`](../../../games/light3dball/). The vector drawing functions go through
 [`../gfx`](../gfx/).
 
 **Mandatory rule: ×1 text is always white; only ×2 enlarged lettering
@@ -375,7 +375,7 @@ the flags invalidates the objects without a prior clean. An identical
 build leaves the objects and the archive untouched.
 The `HGRC_*_SRCS` lists remain available for building an archive
 with a subset of families. See the Makefiles of Snake, the demos and
-the [HGR example](../../examples/hgr/Makefile).
+the [HGR example](../../../demos/hgr/Makefile).
 
 ## Measured size
 
@@ -955,7 +955,7 @@ picture, then the blank: a fresh edge, the flip ~20 cycles after it), mode
 handler to count a refresh (interrupts enabled), mode 0 calls
 `a2_frame_wait` (bounded VBL poll or delay); each wait is bounded (~45,000
 cycles) and flips anyway. The edge it waited for is counted in
-`a2_vbl_count`. The [action demo](../../examples/dhgr_action/README.md)'s
+`a2_vbl_count`. The [action demo](../../../demos/dhgr_action/README.md)'s
 frame (five 6×6 enemies and a ship over a tile arena): 63,000-67,000
 cycles of work on the //e, a frame every 4 refreshes (15 frames/s).
 
@@ -1015,13 +1015,13 @@ accesses with endpoint masking.
   the storewatch write-once check, a VIA IRQ run, and the VBL timing run
   (each store of a waiting update before the beam reaches its row).
 - `python3 dev/tests/test_dhgr_action.py` (`make test-dhgr-action`): the
-  [action demo](../../examples/dhgr_action/README.md) on //e and //c.
+  [action demo](../../../demos/dhgr_action/README.md) on //e and //c.
 - `make test-dhgr`: 21 historical checks + 48 additional checks,
   two pages/banks, two backends, sprites, blocks, text, transitions and II+ rejection.
   The POM2 IIe core in `a2shot` is required (macOS arm64 or Linux x86_64).
 - `make test` includes HGR, assets, HGR budgets and MICRO-SOKOBAN on Linux/macOS.
 
-See the [animated demo](../../examples/dhgr/README.md).
+See the [animated demo](../../../demos/dhgr/README.md).
 
 Author: VERHILLE Arnaud. Licence: [GPL-3.0](../../../LICENSE).
 
@@ -1111,7 +1111,7 @@ page when double buffering; when single buffering, it does nothing.
 `hgr_spr_update()` keeps the immediate render + present behaviour.
 `hgr_get_draw_page()` returns the current drawing page (1 or 2).
 The program must wait between render and present if it wants to synchronise the
-flip; see [`apple2frame.h`](../apple2c/apple2frame.h) and the [HGR example](../../examples/hgr/README.md).
+flip; see [`apple2frame.h`](../apple2c/apple2frame.h) and the [HGR example](../../../demos/hgr/README.md).
 
 With the default eight slots, the static pool reserves 1,536 bytes even when single buffering.
 This reservation belongs only to the compatibility object

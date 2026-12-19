@@ -616,7 +616,7 @@ interrupts, the stop, the vector given back, `mb_hush`; `$03FE` on the //e
 and the II+ (a2shot's II+ ROM sends IRQs to the monitor, `$FF59`, so the
 `$03FE` path is not testable there); then the AYS demo played by `ays_tick`
 under the interrupt, its AY bus writes equal to the Python model's. The
-ProDOS mode is WARGALAGA II's (`make -C wargalagaii test`).
+ProDOS mode is WARGALAGA II's (`make -C games/wargalagaii test`).
 
 ## AYS song player (`aysong.asm`)
 

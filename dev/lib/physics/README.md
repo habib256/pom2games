@@ -300,7 +300,7 @@ tangent (8.8 corners) so the joints meet. A joint where the ground turns
 by θ costs a rolling point 1 − cos θ of its speed (the part into the next
 segment is removed, as at a landing): a 16-segment loop (22.5°) keeps
 ~28 % of the speed a lap, 7-segment quarters (≤ 15°) ~83 % a quarter. A
-game pumps it back (a tangent hook: dev/examples/halfpipe), or uses more
+game pumps it back (a tangent hook: demos/halfpipe), or uses more
 segments (the cost of a scan is ~30 cycles a segment out of its box).
 
 **Circle contacts** (`verlet_circ.asm`, `dev/tools/verlet/contact.py`):
@@ -339,7 +339,7 @@ A gentle contact leaves it asleep: a sleeping ball is the ground of an
 awake one, a resting stack stays asleep. With one pass of equal masses a
 ball resting on another keeps ~2g of speed: choose v above it. Waking a
 whole stack when one of it wakes (a sleeper under nothing would float) is
-the program's rule (dev/examples/catapult: per group).
+the program's rule (demos/catapult: per group).
 
 The sleep speed check compares signed ranges directly: nonnegative `v <= T`,
 negative `v >= -T`, for supported thresholds 1..32767. The private helper
@@ -442,11 +442,11 @@ fast as before.
 |---|---|---|
 | Ski, sled, mountain bike, buggy (a chassis on a hilly height map) | everything DIRTBIKE uses | its own tick and hooks |
 | Ragdoll / stuntman falling down stairs | points, links (up to 45 px), heavy points, ground, squash alarm, minimum-only links (`VL_CON_MIN_ONLY`: joints that only push), pins | joint angle limits; several bodies (one point set today) |
-| Rope, chain, bridge, hanging cargo | `vl_integrate_all`, `vl_con_pass`, `VL_PIN`, fixed-gain links (`VL_CON_FIXED_K`), a heavy end, a floor: [`dev/examples/rope`](../../examples/rope/README.md) | a rope's own self-contact (links crossing: `VL_CIRC` on the rope points) |
-| Lunar lander, jetpack | points, links, ground, `VL_THRUST` (`vl_thrust_perp` + `vl_push_all`), `VL_Y_HIGH` + `VL_GROUND_BASE`, `vl_pair_damp` against the spin: [`dev/examples/lander`](../../examples/lander/README.md) | — |
-| Half-pipe, loop, skate park | the segment ground (`VL_GROUND_SEGMENTS`: walls, overhangs, loops), a pump in the tangent hook, `vl_turn_pair` in the air: [`dev/examples/halfpipe`](../../examples/halfpipe/README.md) | moving segments (platforms, a rotating loop); curved segments or speed-keeping joints (a polygon loses 1 − cos θ a joint) |
+| Rope, chain, bridge, hanging cargo | `vl_integrate_all`, `vl_con_pass`, `VL_PIN`, fixed-gain links (`VL_CON_FIXED_K`), a heavy end, a floor: [`demos/rope`](../../../demos/rope/README.md) | a rope's own self-contact (links crossing: `VL_CIRC` on the rope points) |
+| Lunar lander, jetpack | points, links, ground, `VL_THRUST` (`vl_thrust_perp` + `vl_push_all`), `VL_Y_HIGH` + `VL_GROUND_BASE`, `vl_pair_damp` against the spin: [`demos/lander`](../../../demos/lander/README.md) | — |
+| Half-pipe, loop, skate park | the segment ground (`VL_GROUND_SEGMENTS`: walls, overhangs, loops), a pump in the tangent hook, `vl_turn_pair` in the air: [`demos/halfpipe`](../../../demos/halfpipe/README.md) | moving segments (platforms, a rotating loop); curved segments or speed-keeping joints (a polygon loses 1 − cos θ a joint) |
 | Marble, rolling ball | points, ground, tangent hook, marbles against each other and against blocks (`VL_CIRC`, `vl_contact_box`), sleep | a rolling hook (angular speed from `vl_vt`), friction between marbles (pairs are frictionless), boxes beyond x 255 |
-| Catapult, Angry Birds-like | a pinned arm released by `vl_thrust_perp`, circle contacts (pairs, static boxes, restitution, a heavy projectile, sleep): [`dev/examples/catapult`](../../examples/catapult/README.md) | bodies that are not circles (a plank: two circles and a link, or box-box contacts), moving boxes, waking a whole stack in the library, a second contact pass for tall stacks |
+| Catapult, Angry Birds-like | a pinned arm released by `vl_thrust_perp`, circle contacts (pairs, static boxes, restitution, a heavy projectile, sleep): [`demos/catapult`](../../../demos/catapult/README.md) | bodies that are not circles (a plank: two circles and a link, or box-box contacts), moving boxes, waking a whole stack in the library, a second contact pass for tall stacks |
 | Boat on waves | points, ground hooks, `VL_THRUST` (the propeller) | a moving height map (`VL_HEIGHTS` re-pointed or rebuilt each tick) and buoyancy instead of a hard push |
 
 ## Tests

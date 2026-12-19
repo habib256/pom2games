@@ -1,13 +1,13 @@
 # hello — the two starter programs for dev/lib (asm + C) on one DOS 3.3 disk
 #
-#   make            -> ../../../dist/HELLO.dsk   (boots into HELLOASM; then BRUN HELLOC)
+#   make            -> ../../../dist/demos/HELLO.dsk   (boots into HELLOASM; then BRUN HELLOC)
 #   make run        -> boot it in POM2 as an Apple II+
 #
 # Copy this folder to start a new Apple II program. Copied next to micro-sokoban/,
-# set DEV ?= ../dev and DIST ?= ../dist so the disk joins the others.
+# set DEV ?= ../../dev and DIST ?= ../../dist so the disk joins the others.
 
 DEV     ?= ../..
-DIST    ?= ../../../dist
+DIST    ?= ../../../dist/demos
 include $(DEV)/cc65/apple2.mk
 include $(APPLE2C)/apple2c.mk
 

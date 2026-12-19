@@ -13,7 +13,7 @@ def main():
     run(['make','-s','-C',DEV/'tools'/('a2shot' if args.iie else 'a2run')])
     with tempfile.TemporaryDirectory(prefix='pom2-perspective-example-') as temp:
         work=Path(temp)
-        run(['make','-s','-j2','-C',DEV/'examples/perspective',f'BUILD={work}'])
+        run(['make','-s','-j2','-C',DEV.parent / 'demos/perspective',f'BUILD={work}'])
         labels=a2test.labels(work/'perspective.lbl')
         steps=[labels.until('_ready'), 'peek:2000:8192', 'peek:03F2:3']
         if not args.iie: steps+=['spk']

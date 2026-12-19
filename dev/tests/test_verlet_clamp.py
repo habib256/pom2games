@@ -247,8 +247,8 @@ kernel_end:
 
 
 def budget_sources():
-    games = [ROOT / 'cutrope', ROOT / 'dirtbike',
-             *(DEV / 'examples' / name for name in ('catapult', 'lander', 'rope', 'halfpipe'))]
+    games = [ROOT / 'games/cutrope', ROOT / 'games/dirtbike',
+             *(DEV.parent / 'demos' / name for name in ('catapult', 'lander', 'rope', 'halfpipe'))]
     folders = [*(game / part for game in games for part in ('src', 'tests', 'tools')),
                *(DEV / 'lib' / part for part in ('apple2', 'hgr', 'font', 'math', 'physics')),
                DEV / 'tools/verlet']
@@ -257,9 +257,9 @@ def budget_sources():
     paths.add(DEV / 'cc65/apple2_hgr.cfg')
     # Existing generated assets are read only; private linking/disk packaging
     # writes its own main/menu/title output and all sector patches.
-    paths.update(ROOT / 'dirtbike/build' / name for name in (
+    paths.update(ROOT / 'games/dirtbike/build' / name for name in (
         'tune.bin', 'pages.bin', 'title.lz4', 'hof.bin', 'tracks/menu_data.inc'))
-    paths.update(ROOT / 'dirtbike/build/tracks' / f'T{index:02}.bin' for index in range(1, 31))
+    paths.update(ROOT / 'games/dirtbike/build/tracks' / f'T{index:02}.bin' for index in range(1, 31))
     return [dict(path=str(path.relative_to(ROOT)), **identity(path)) for path in sorted(paths)]
 
 

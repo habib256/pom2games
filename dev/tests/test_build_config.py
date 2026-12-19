@@ -20,7 +20,7 @@ def check_native_backends():
         expected={'':'_gfx_width _gfx_height','set_color':'_dhgr_set_color',
                   'plot':'_gfx_plot','hline':'_gfx_hline','vline':'_gfx_vline',
                   'rect':'_gfx_filled_rect','clear':'_gfx_clear'}
-        for name,consumer in (('demo',DEV/'examples/dhgr'),('rss',DEV.parent/'robotspacestation')):
+        for name,consumer in (('demo',DEV.parent / 'demos/dhgr'),('rss',DEV.parent / 'games/robotspacestation')):
             build=work/name
             selected=sources+(native_vectors if name=='rss' else native_circle)
             objects=[build/(source.stem+'.o') for source in selected]

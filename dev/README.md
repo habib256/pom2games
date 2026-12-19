@@ -98,22 +98,8 @@ use the Apple II's native video. Every game in the repository shares them.
       examples/hello/  asm + C starter program on one disk
       examples/minimal/ three minimal integrations (HGR single/double DOS,
                        DHGR ProDOS) and their memory.json; images in build/
-      examples/hgr/    animated HGR starter: sprites, counter, keyboard, pacing
-      examples/dhgr/   DHGR 560×192 / 16 colours, Apple IIe 128 KB or IIc
-      examples/perspective/ HGR grid + audio effect; disk in build/
-      examples/dhgr_action/ DHGR action demo on the sprite compositor, two
-                       pages at VBL (ProDOS, //e 128 KB or //c); disk in build/
-      examples/lander/ Verlet lunar lander, the lib/physics demo (asm, II+,
-                       model-first: tools/lander.py); disk in build/
-      examples/halfpipe/ Verlet skate half-pipe on a segment ground (walls,
-                       curves: lib/physics verlet_seg.asm; asm, II+,
-                       model-first: tools/halfpipe.py); disk in build/
-      examples/rope/   Verlet rope toy: a moving pin, fixed-gain links, a
-                       heavy weight, a floor (asm, II+, model-first:
-                       tools/rope.py); disk in build/
-      examples/catapult/ Angry Birds-like demo of the circle contacts
-                       (lib/physics verlet_circ.asm: pairs, boxes, sleep;
-                       asm, II+, model-first: tools/catapult.py); disk in build/
+
+See [demos](../demos/) for the graphics, audio and physics programs.
 
 ## Getting started
 
@@ -121,15 +107,15 @@ The [ASM/C integration contracts](lib/ABI.md) specify memory,
 calling conventions, banks and interrupts.
 
     cd examples/hello
-    make            # -> ../../../dist/HELLO.dsk (HELLOASM at boot, then BRUN HELLOC)
+    make            # -> ../../../dist/demos/HELLO.dsk (HELLOASM at boot, then BRUN HELLOC)
     make run        # in POM2, Apple ][+ profile
 
 Copy `examples/hello` to start a text program, or
-[`examples/hgr`](examples/hgr/README.md) for an animation with sprites,
+[`demos/hgr`](../demos/hgr/README.md) for an animation with sprites,
 a counter, keyboard and double buffering
-([`examples/dhgr_action`](examples/dhgr_action/README.md) for a DHGR
+([`demos/dhgr_action`](../demos/dhgr_action/README.md) for a DHGR
 action game on the compositor). To put the new folder next to
-`micro-sokoban/`, set `DEV ?= ../dev` and `DIST ?= ../dist` in its `Makefile`
+`games/micro-sokoban/`, set `DEV ?= ../../dev` and `DIST ?= ../../dist` in its `Makefile`
 so the disk joins the others in `dist/`.
 
 Every `Makefile` starts with `include $(DEV)/cc65/apple2.mk`, which provides the
@@ -150,7 +136,7 @@ are all you need to build the disks (`fhpack` for the LZ4FH titles, `a2run`
 for the tests; plus libslirp for a2shot). `make run` launches the installed
 POM2 (`/Applications/POM2.app`, or `make run POM2=path/to/POM2`).
 
-The full ProDOS profile is [`chromabreak`](../chromabreak/README.md):
+The full ProDOS profile is [`chromabreak`](../games/chromabreak/README.md):
 `crt0_prodos.s`, `apple2_dhgr_prodos_c.cfg`, the
 [`prodos`](lib/prodos/README.md) and [`mouse`](lib/mouse/README.md) libraries.
 It starts from a SYS file and quits with the MLI QUIT call.
@@ -373,7 +359,7 @@ waits for the next VBL on IIe, or uses a delay loop on II/II+ and
 IIc. Waits are bounded; the service configures no interrupts.
 Link `APPLE2C_FRAME_SRCS` and call `a2_frame_init()` before the loop.
 The delay adds to the drawing time; it does not guarantee a fixed
-rate. See the [HGR example](examples/hgr/README.md) for the per-model contracts.
+rate. See the [HGR example](../demos/hgr/README.md) for the per-model contracts.
 
 `make test-frame` and `make test-hgr-example` are part of `make test`.
 The sprite engine tests are part of `make test-hgr`.
@@ -401,6 +387,6 @@ separates the physical tests still to be done from the emulated validations.
 ## Shared resource audit
 
 `make audit-libs`, from the root, checks the actual dependencies of the
-26 projects (root `DIRS` plus `examples/minimal`) with ca65/cc65 and make's build graph. Build
+the projects (root `DIRS` plus `examples/minimal`) with ca65/cc65 and make's build graph. Build
 the software and the minimal examples first so the generated resources
 are available. See [the inventory and sharing opportunities](lib/USAGE.md).

@@ -18,7 +18,7 @@ reference PT3 player dev/tools/audio/pt3play.py.
    A second one made of what does not map: the report lists each feature.
 4. Random modules of mappable features: those whose report lists nothing
    approximated or lost agree 100 %.
-5. The WARGALAGA II song (wargalagaii/tools/pt3.py into a temp dir):
+5. The WARGALAGA II song (games/wargalagaii/tools/pt3.py into a temp dir):
    converted and compared; the CLI and aysong.py --import-pt3 agree."""
 import random
 import re
@@ -218,7 +218,7 @@ def mappable_module(rng):
 
 def wg_song(work):
     out = work / 'song.pt3'
-    subprocess.run([sys.executable, 'pt3.py', str(out)], cwd=ROOT / 'wargalagaii/tools', check=True)
+    subprocess.run([sys.executable, 'pt3.py', str(out)], cwd=ROOT / 'games/wargalagaii/tools', check=True)
     return out.read_bytes()
 
 

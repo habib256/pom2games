@@ -3,7 +3,7 @@
 *[← dev](../../README.md)*
 
 The generic tools that came out of the reconstruction of the PHYSICS demo
-([`physics/`](../../../physics/README.md)), which still uses them to
+([`physics/`](../../../demos/physics/README.md)), which still uses them to
 regenerate its sources and cross-check them against da65.
 
 | Module | Role |

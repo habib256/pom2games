@@ -97,7 +97,7 @@ Display, banks and the IRQ mask remain the caller's.
 ```sh
 python3 dev/tests/test_perspective.py
 python3 dev/tests/test_perspective.py --iie
-make -C dev/examples/perspective run
+make -C demos/perspective run
 ```
 
 ## 6502 / cc65 corridor
@@ -173,7 +173,7 @@ validates neither the coordinates nor the tables: the factors must keep
 ```sh
 python3 dev/tests/test_corridor.py
 python3 dev/bench/corridor_projection.py
-make -C light3dball test
+make -C games/light3dball test
 ```
 
 The initial extraction kept Light3DBall's binary and resources byte-for-byte

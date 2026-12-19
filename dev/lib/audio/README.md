@@ -68,7 +68,7 @@ fill RAM: one converted second costs about 8 KB.
 python3 dev/tools/audio/generate_player.py --check
 python3 dev/tests/test_audio.py
 python3 dev/tests/test_audio.py --iie
-make -C dev/examples/perspective run
+make -C demos/perspective run
 ```
 
 The assemblable player is shipped: a host C compiler is only needed to

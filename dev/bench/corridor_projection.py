@@ -45,7 +45,7 @@ def main():
     if args.current:
         current_directory=args.current.resolve()
     else:
-        game=DEV.parent/'light3dball'
+        game=DEV.parent / 'games/light3dball'
         subprocess.run(['make','-s','-C',str(game)],check=True)
         current_directory=game/'build'
     with tempfile.TemporaryDirectory(prefix='pom2-corridor-bench-') as temp:

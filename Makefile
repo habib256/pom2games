@@ -1,6 +1,6 @@
 # pom2games — build every disk
 #
-#   make            -> dist/*.dsk et dist/*.po (every disk lands in this one folder),
+#   make            -> dist/*.dsk et dist/*.po (demo disks in dist/demos/),
 #                      plus dist/woz/: a .woz twin of each 140K one for the MiSTer core
 #   make test       -> build, then the FAST tier: each program's `make test`
 #                      plus the quick dev/ checks (libraries, tools, bench-check)
@@ -17,7 +17,7 @@
 #   make clean      -> remove the build/ folders (the disks stay)
 #   make distclean  -> remove the build/ folders and dist/*.dsk et dist/*.po
 #
-# Each folder builds on its own too: make -C chess [run], still into ./dist.
+# Each folder builds on its own too: make -C games/chess [run], still into ./dist.
 # Test tiers, the convention for every program (and a new game):
 #   make -C <game> test       fast (a minute or two): run it after each change
 #   make -C <game> test-long  long campaigns; may be empty
@@ -32,21 +32,10 @@ PYTHON ?= python3
 
 II_PLUS_GAMES := arkabreakout micro-sokoban chess maze3d snake pinball light3dball wilderness dirtbike rogue
 IIE_PRODOS_GAMES := chromabreak wargalagaii robotspacestation
-DIRS := $(II_PLUS_GAMES) $(IIE_PRODOS_GAMES) dev/examples/hello dev/examples/hgr dev/examples/dhgr dev/examples/perspective
-# DHGR compositor action demo: its disk stays in its build/ (not dist/).
-DIRS += dev/examples/dhgr_action
-# Verlet lunar lander, the lib/physics demo: its disk stays in its build/.
-DIRS += dev/examples/lander
-# Verlet skate half-pipe, the segment-ground demo: its disk stays in its build/.
-DIRS += dev/examples/halfpipe
-# Verlet rope toy (pins, fixed-gain links, ground) and catapult (circle
-# contacts), lib/physics demos: their disks stay in their build/.
-DIRS += dev/examples/rope dev/examples/catapult
-# CUTROPE, a "Cut the Rope"-like on lib/physics ropes (its disk in dist/).
-DIRS += cutrope
-# NEOWILDERNESS XL (800 KB ProDOS, dist/NEOWILDERNESSXL.po); like wilderness it
-# fetches the 1985 originals from archive.org on its first build (sprites, GO3).
-DIRS += neowilderness
+GAME_DIRS := $(addprefix games/,$(II_PLUS_GAMES) $(IIE_PRODOS_GAMES) cutrope neowilderness)
+DEMO_DIRS := $(addprefix demos/,hgr dhgr perspective dhgr_action lander halfpipe rope catapult physics)
+DIRS := $(GAME_DIRS) $(DEMO_DIRS) dev/examples/hello
+project = $(if $(filter physics,$1),demos,games)/$1
 # Programs whose own `make test` / `make test-long` belong to the root tiers.
 TESTED := pinball chromabreak arkabreakout chess micro-sokoban light3dball wilderness dirtbike \
           wargalagaii snake robotspacestation rogue
@@ -56,8 +45,21 @@ TESTED += cutrope maze3d
 # NTSC and PAL (its disk stays in physics/build/, so it is not in DIRS).
 TESTED += neowilderness physics
 
-all:
-	@for d in $(DIRS); do $(MAKE) -C $$d || exit 1; done
+all: games demos examples
+
+.PHONY: games demos examples help test-games test-demos
+games:
+	@for d in $(GAME_DIRS); do $(MAKE) -C $$d || exit 1; done
+demos:
+	@for d in $(DEMO_DIRS); do $(MAKE) -C $$d || exit 1; done
+examples:
+	$(MAKE) -C dev/examples/hello
+help:
+	@echo "make games | demos | examples | test-games | test-demos | test | check"
+test-games: games $(addprefix test-,$(filter-out physics,$(TESTED)))
+test-demos: demos dev/tools/a2run/a2run
+	$(MAKE) -C dev/tools/a2shot
+	@for d in $(DEMO_DIRS); do $(MAKE) -C $$d test || exit 1; done
 
 # Quick dev/ checks: shared libraries, examples, tools, performance budgets.
 DEV_CHECKS := test-hgr test-frame test-hgr-example test-assets bench-check \
@@ -83,14 +85,14 @@ test-all: test test-long
 test-dev: $(DEV_CHECKS)
 
 $(TESTED:%=test-%):
-	$(MAKE) -C $(@:test-%=%) test
+	$(MAKE) -C $(call project,$(@:test-%=%)) test
 $(TESTED:%=test-%-long):
-	$(MAKE) -C $(@:test-%-long=%) test-long
+	$(MAKE) -C $(call project,$(@:test-%-long=%)) test-long
 
 BASE ?=
 test-changed:
 	$(PYTHON) dev/tools/test_changed.py $(if $(BASE),--base $(BASE)) \
-	    $(if $(LONG),--long) $(if $(SOURCES_ONLY),--sources-only) $(TESTED)
+	    $(if $(LONG),--long) $(if $(SOURCES_ONLY),--sources-only) $(foreach p,$(TESTED),$(call project,$p))
 
 .PHONY: test test-long test-all test-dev test-changed \
         $(TESTED:%=test-%) $(TESTED:%=test-%-long)
@@ -303,7 +305,7 @@ test-dhgr:
 	$(PYTHON) dev/tests/test_perspective_bounds.py --iie
 	$(PYTHON) dev/tests/test_perspective_entry.py --iie
 	$(PYTHON) dev/tests/test_shufflepuck_example.py --iie
-	$(MAKE) -C dev/examples/dhgr test
+	$(MAKE) -C demos/dhgr test
 	$(PYTHON) dev/tests/test_dhgr_extended.py
 	$(PYTHON) dev/tests/test_dhgr_blocks.py
 	$(PYTHON) dev/tests/test_dhgr_transfer_native.py --negative
@@ -392,6 +394,7 @@ bench-check:
 # (make skips a twin newer than its disk even when it was built from another).
 test-woz:
 	$(PYTHON) dev/tools/dsk2woz.py --check dist
+	$(PYTHON) dev/tools/dsk2woz.py --check dist/demos
 
 .PHONY: test-assets bench bench-dhgr bench-check test-woz
 
@@ -492,28 +495,28 @@ test-minimal:
 	$(PYTHON) dev/tests/test_minimal_examples.py
 .PHONY: test-minimal
 
-# DHGR ACTION (dev/examples/dhgr_action): the compositor on two pages,
+# DHGR ACTION (demos/dhgr_action): the compositor on two pages,
 # //e and //c (a2shot; skipped where it does not run).
 test-dhgr-action:
-	$(MAKE) -C dev/examples/dhgr_action test
+	$(MAKE) -C demos/dhgr_action test
 .PHONY: test-dhgr-action
 
-# LANDER (dev/examples/lander): its 6502 physics == tools/lander.py, and the
+# LANDER (demos/lander): its 6502 physics == tools/lander.py, and the
 # disk in a2run (a landing, a crash).
 test-lander-example:
-	$(MAKE) -C dev/examples/lander test
+	$(MAKE) -C demos/lander test
 .PHONY: test-lander-example
 
-# ROPE (dev/examples/rope): its 6502 physics == tools/rope.py, and the disk in
+# ROPE (demos/rope): its 6502 physics == tools/rope.py, and the disk in
 # a2run (swing, floor, cut, reset, frame rates).
 test-rope-example:
-	$(MAKE) -C dev/examples/rope test
+	$(MAKE) -C demos/rope test
 .PHONY: test-rope-example
 
-# CATAPULT (dev/examples/catapult): its 6502 physics == tools/catapult.py
+# CATAPULT (demos/catapult): its 6502 physics == tools/catapult.py
 # (circle contacts, sleep), and the disk in a2run (a shot, a round).
 test-catapult-example:
-	$(MAKE) -C dev/examples/catapult test
+	$(MAKE) -C demos/catapult test
 .PHONY: test-catapult-example
 
 # lib/physics circle contacts (verlet_circ.asm) == dev/tools/verlet/contact.py.
@@ -523,11 +526,11 @@ test-verlet-contact:
 	$(PYTHON) dev/tests/test_verlet_contact_all.py --iie
 .PHONY: test-verlet-contact
 
-# HALFPIPE (dev/examples/halfpipe): its 6502 physics == tools/halfpipe.py, and
+# HALFPIPE (demos/halfpipe): its 6502 physics == tools/halfpipe.py, and
 # the disk in a2run (pumping above a lip, a crash, R); lib/physics segments.
 test-halfpipe-example:
 	$(PYTHON) dev/tests/test_verlet_seg.py
-	$(MAKE) -C dev/examples/halfpipe test
+	$(MAKE) -C demos/halfpipe test
 .PHONY: test-halfpipe-example
 
 # Compiler-derived shared-library usage and transitive build dependencies.

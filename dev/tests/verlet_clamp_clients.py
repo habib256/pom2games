@@ -29,7 +29,7 @@ def work_report(measured):
 
 
 def compile_example(work, include, name):
-    game = DEV / 'examples' / name
+    game = DEV.parent / 'demos' / name
     target = work / name
     target.mkdir()
     includes = [include, game / 'src', *(DEV / 'lib' / part
@@ -67,7 +67,7 @@ def compile_example(work, include, name):
 
 
 def dirtbike(work, include):
-    game = ROOT / 'dirtbike'
+    game = ROOT / 'games/dirtbike'
     target = work / 'dirtbike'
     target.mkdir()
     # Only the MENUOVL output filename changes; addresses and segment layout

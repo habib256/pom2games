@@ -407,7 +407,7 @@ def catapult_budget(work, include):
     # Build a private real game and reuse its existing disk/model/cadence
     # checks, including worst flying frames. This benchmark runs the II+
     # game in a2run regardless of the focused test's --iie selection.
-    game = DEV / 'examples/catapult'
+    game = DEV.parent / 'demos/catapult'
     includes = [include, game / 'src']+[DEV / 'lib' / name
                                       for name in ('apple2', 'hgr', 'font', 'math', 'physics')]
     args = [str(argument) for path in includes for argument in ('-I', path)]
@@ -468,7 +468,7 @@ def main():
             'lib/physics/verlet.asm', 'lib/physics/verlet_con.asm', 'lib/physics/verlet.inc',
             'lib/math/mul.asm', 'lib/math/sqrt.asm')]
         if args.bench:
-            report['budget_test_sha256'] = identity(DEV / 'examples/catapult/tests/test_catapult_disk.py')['sha256']
+            report['budget_test_sha256'] = identity(DEV.parent / 'demos/catapult/tests/test_catapult_disk.py')['sha256']
             report['budget_runner'] = identity(DEV / 'tools/a2run/a2run')
         if args.out:
             args.out.write_text(json.dumps(report, indent=2)+'\n')

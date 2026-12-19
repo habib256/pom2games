@@ -9,7 +9,7 @@ are **exact** and follow Python's "round down" semantics
 DIRTBIKE (`tools/physics.py` ↔ `src/physics.inc`).
 
 Sources of the techniques: DIRTBIKE (products through zero-page pointers) and the
-PHYSICS demo rebuilt in [`physics/`](../../../physics/README.md)
+PHYSICS demo rebuilt in [`physics/`](../../../demos/physics/README.md)
 (tables read at a fixed offset for constants, shortcuts for ±1.0,
 square root from a seed table, LFSR).
 

@@ -10,7 +10,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix='dhgr-starter-render-') as directory:
         work = Path(directory)
         sources = [DEV/'cc65/crt0_apple2.s', DEV/'tests/dhgr_starter_fixture.c',
-                   DEV/'examples/dhgr/src/ball_render.s',
+                   DEV.parent / 'demos/dhgr/src/ball_render.s',
                    *[DEV/'lib/hgrc'/name for name in
                      ('dhgr_state.c','dhgr_address_state.s','dhgr_pattern_state.s','dhgr_span_state.s','dhgr_draw_page.s','dhgr_get_draw_page.s','dhgr_get_display_page.s','dhgr_flip.s','dhgr_locate.s','dhgr_pixel_asm.s','dhgr_getpixel_asm.s','dhgr_rows.s','dhgr_cells.s','dhgr_fill.s','dhgr_clear.s','dhgr_pattern_asm.s','dhgr_plot_color_asm.s','dhgr_color_state.s','dhgr_fill_bits.s','dhgr_bit_rect.s','dhgr_clear_asm.s','dhgr_span_asm.s','dhgr_address_asm.s', 'dhgr_asm.s', 'dhgr_sprite.s',
                       'dhgr_transfer_params.c','dhgr_sprite_mask_state.s', 'dhgr_block_setup.s', 'dhgr_sprite_asm.s',
@@ -19,7 +19,7 @@ def main():
         objects = []
         for source in sources:
             obj = work/(source.stem+'.o')
-            run(['cl65', '-t', 'none', '-Oirs', '-I', DEV/'examples/dhgr/src',
+            run(['cl65', '-t', 'none', '-Oirs', '-I', DEV.parent / 'demos/dhgr/src',
                  '-I', DEV/'lib/hgrc', '-I', DEV/'lib/apple2c',
                  '--asm-include-dir', DEV/'lib/apple2', '-c', '-o', obj, source])
             objects.append(obj)

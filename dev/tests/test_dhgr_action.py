@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""DHGR ACTION (dev/examples/dhgr_action) on the //e and the //c (a2shot).
+"""DHGR ACTION (demos/dhgr_action) on the //e and the //c (a2shot).
 
 Boots the ProDOS volume, lets the demo run without input (the enemies
 bounce, the ship stays put), then:
@@ -23,7 +23,7 @@ DEV = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(DEV / 'tools'))
 import a2test                                   # noqa: E402
 
-EXAMPLE = DEV / 'examples/dhgr_action'
+EXAMPLE = DEV.parent / 'demos/dhgr_action'
 BUILD = EXAMPLE / 'build'
 SOURCE = (EXAMPLE / 'src/action.c').read_text()
 SETTLE, WATCHED = 12, 8

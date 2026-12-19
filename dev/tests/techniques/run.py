@@ -178,7 +178,7 @@ def graphics(work):
 
 def maze_lines(work, fdraw):
     """Measure the actual maze3d assembly, not just the slower generic C API."""
-    original=(ROOT/'maze3d/src/maze3d.s').read_text()
+    original=(ROOT / 'games/maze3d/src/maze3d.s').read_text()
     routine=original[original.index('calc_pix_addr:\n'):original.index('\nhline:\n')]
     variables=['pix_x','pix_y','pix_col','pix_mask','pix_addr_lo','pix_addr_hi',
                'ln_x0','ln_y0','ln_x1','ln_y1','ln_dx','ln_dy','ln_sx','ln_sy',
