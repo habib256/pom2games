@@ -216,9 +216,9 @@ Le jeu tourne dans `a2shot` (cœur POM2) depuis le `.woz`, avec une étape
 `insert:` pour changer de disque :
 
 ```sh
-../dev/tools/a2shot/a2shot --disk build/SIERRA.woz wait:5400 key:"1\r" \
+../../dev/tools/a2shot/a2shot --disk build/SIERRA.woz wait:5400 key:"1\r" \
   wait:3000 insert:build/JOURNEY.dsk key:"\r" wait:3000 key:"\r" wait:600 \
-  key:"\r" wait:1800 shot:vue.png peek:0000:0xC000 | python3 -I ../dev/tools/re6502/peek2bin.py > ram.bin
+  key:"\r" wait:1800 shot:vue.png peek:0000:0xC000 | python3 -I ../../dev/tools/re6502/peek2bin.py > ram.bin
 ```
 
 `tools/applesoft.py` liste un programme Applesoft tiré d'un dump.

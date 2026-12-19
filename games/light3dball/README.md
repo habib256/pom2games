@@ -186,4 +186,4 @@ reste variable, en particulier près d'un grand obstacle ; le délai de
 repli Apple II+ ne constitue pas une horloge matérielle.
 
 Licence GPL-3.0, comme le dépôt. Les graphismes et le parcours sont originaux.
-Les primitives partagées et leurs notices sont dans `../dev/lib/hgr`.
+Les primitives partagées et leurs notices sont dans `../../dev/lib/hgr`.

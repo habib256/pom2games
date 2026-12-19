@@ -1,13 +1,13 @@
 # Snake — TODO
 
 Open work on [`src/snake.c`](src/snake.c), in suggested order. Each step is
-checked headlessly with `../dev/tools/a2shot` (scripted keys, PNG captures,
+checked headlessly with `../../dev/tools/a2shot` (scripted keys, PNG captures,
 `peek` of game variables, timing in video frames); the `FIXED_SEED` build
 option exists for that (see [`README.md`](README.md)). Reuse the pieces that
-already exist in `../dev/lib` rather than writing new ones: the C mirrors of
-`../dev/lib/apple2/sound.asm`, `joy.asm` and `dos.asm` are
+already exist in `../../dev/lib` rather than writing new ones: the C mirrors of
+`../../dev/lib/apple2/sound.asm`, `joy.asm` and `dos.asm` are
 [`apple2game.h`](../../dev/lib/apple2c/apple2game.h) and
-[`apple2dos.h`](../../dev/lib/apple2c/apple2dos.h) in `../dev/lib/apple2c`.
+[`apple2dos.h`](../../dev/lib/apple2c/apple2dos.h) in `../../dev/lib/apple2c`.
 
 What is done is in [CHANGELOG.md](CHANGELOG.md).
 

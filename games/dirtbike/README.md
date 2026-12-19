@@ -7,7 +7,7 @@ and jumps and flips score points. The game is in English. You have to work
 the throttle and lean the bike to land on its wheels: if the rider touches
 the ground, you crash. Best times and scores are kept on the disk.
 
-    make             # ../dist/DIRTBIKE.dsk (empty hall of fame)
+    make             # ../../dist/DIRTBIKE.dsk (empty hall of fame)
     make run         # in POM2 (Apple II+)
     make test        # 30 tracks rideable, physics, brake and points 6502 ==
                      # model, joystick and keyboard, exact loading, title,

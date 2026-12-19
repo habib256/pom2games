@@ -228,11 +228,11 @@ from real hardware are welcome.
 
 Prerequisites: cc65 (`ca65`, `ld65`, `cl65`, `ar65`), Python 3, and POM2 for `run`.
 
-    make -C games/chromabreak            # builds ../dist/CHROMABREAK.po
+    make -C games/chromabreak            # builds ../../dist/CHROMABREAK.po
     make -C games/chromabreak run        # POM2, //e enhanced + AppleMouse card
     make -C games/chromabreak run-iic    # POM2, //c with its native built-in mouse
 
-The Makefile includes the shared [`../dev/cc65/apple2.mk`](../../dev/cc65/apple2.mk), which
+The Makefile includes the shared [`../../dev/cc65/apple2.mk`](../../dev/cc65/apple2.mk), which
 provides the tool variables (all overridable, e.g. `make POM2=... DIST=...`) and the
 `run`, `clean` and `distclean` targets. `run` launches POM2 with `--preset iie --slot
 4=mouseaw` (POM2's `mouse` card works as well); `run-iic` uses `--preset iic --slot
@@ -460,7 +460,7 @@ pointer to the paddle's travel (the Makefile passes `MOUSE_Y_LOW/HIGH/START` fro
 References: [ProDOS interrupts](https://prodos8.com/docs/techref/adding-routines-to-prodos/)
 and the [Apple IIc technical notes on VBL](https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Computers/Apple%20II/Apple%20IIc/Documentation/Apple%20IIc%20Technical%20Notes.pdf).
 
-### Shared libraries (`../dev`)
+### Shared libraries (`../../dev`)
 
 | Library | Used for |
 |---|---|

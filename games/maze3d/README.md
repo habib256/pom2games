@@ -10,7 +10,7 @@ player can replay the very same dungeon.
 Apple II port of the POM1 sketch `sketchs/gen2/game_maze3d` (HGR_Maze3D,
 VERHILLE Arnaud) from [POM1](https://github.com/habib256/pom1).
 
-    make            # -> ../dist/MAZE3D.dsk  (bootable 5.25" DOS 3.3 image)
+    make            # -> ../../dist/MAZE3D.dsk  (bootable 5.25" DOS 3.3 image)
     make run        # boot it in POM2 as an Apple II+
     make test       # generation, rendering, menus and disk saves in the emulator
 
@@ -150,10 +150,10 @@ screen shows score, best and seed.
 
 Requirements: cc65 (`brew install cc65`), python3 and a C++ compiler for
 the bundled fhpack compressor. Everything else, DOS
-3.3 system tracks included, lives in [`../dev`](../../dev/README.md); the build
-rules come from `../dev/cc65/apple2.mk`.
+3.3 system tracks included, lives in [`../../dev`](../../dev/README.md); the build
+rules come from `../../dev/cc65/apple2.mk`.
 
-    make            # assemble, link, write ../dist/MAZE3D.dsk
+    make            # assemble, link, write ../../dist/MAZE3D.dsk
     make run        # boot the disk in POM2 (/Applications/POM2.app; or make run POM2=path/to/POM2)
     make test       # generation, seed editor, rendering, configuration and profiles
     make clean      # remove build/ (the disk stays)
@@ -174,7 +174,7 @@ disk still plays, but cannot save changes. Wait for `GAME SAVED` before resuming
 ## Tests
 
 [`tests/check_generation.py`](tests/check_generation.py) boots the disk in
-`../dev/tools/a2shot` (headless POM2 core; `a2run`, the portable equivalent,
+`../../dev/tools/a2shot` (headless POM2 core; `a2run`, the portable equivalent,
 works too with `--a2shot`) and generates 100 floors by poking a seed into the
 PRNG at `$56/$57`, pressing a key, then reading the grid (`$1000`, 77 bytes)
 and the monster table (`$10A0`, 32 bytes). For each seed it checks:
@@ -212,7 +212,7 @@ Refused combat potions must leave the enemy phase unchanged.
 three floors, eight caches, shops, the dragon, victory and score 163
 persisted in the exported DOS disk.
 
-Build a2shot once with `make` in `../dev/tools/a2shot`.
+Build a2shot once with `make` in `../../dev/tools/a2shot`.
 
 ## Under the hood
 
@@ -222,16 +222,16 @@ Build a2shot once with `make` in `../dev/tools/a2shot`.
     src/narrator.asm           original narrator lines (all 96 retained)
     src/ux.inc                objectives, feedback and narrator decoder
     tools/pack_narrator.py     lossless five-bit text -> MAZETEXT at $1100
-    ../dev/lib/tms9918/sprites_trollkind.asm   goblin, orc (SCROLL-O-SPRITES)
-    ../dev/lib/tms9918/sprites_characters.asm  dark mage (SCROLL-O-SPRITES)
+    ../../dev/lib/tms9918/sprites_trollkind.asm   goblin, orc (SCROLL-O-SPRITES)
+    ../../dev/lib/tms9918/sprites_characters.asm  dark mage (SCROLL-O-SPRITES)
     src/maze3d.cfg             ld65 config: ZP $50-$FF, maze grid at $1000, text at $1100, state helper at $1B93, code at $6000
     src/hello.bas              BLOAD record/preferences, BRUN MAZE3D
     src/save.inc              resident profile, checkpoint and preference code
-    ../dev/lib/apple2/lz4fh.asm shared LZ4FH title decompressor
+    ../../dev/lib/apple2/lz4fh.asm shared LZ4FH title decompressor
     tools/pack_sprites.py      build-time HGR sprite packing
     tests/check_generation.py  100 generated floors checked in the emulator
     tests/check_seed_entry.py  seed editor and record replay regression tests
-    ../dist/MAZE3D.dsk         the disk image
+    ../../dist/MAZE3D.dsk         the disk image
 
 ### Memory map
 
@@ -266,7 +266,7 @@ Build a2shot once with `make` in `../dev/tools/a2shot`.
 At start the file is validated; a bad magic, version or check byte resets it
 to the empty record (`MZ3 01 00 00 00 A5`, the file the Makefile writes to
 the disk). A new record is saved with `BSAVE MAZESCORE,A$1F00,L$0008`
-issued through `../dev/lib/apple2/dos.asm`, which swaps the zero page back to
+issued through `../../dev/lib/apple2/dos.asm`, which swaps the zero page back to
 DOS for the duration of the command. `disk_protected` skips the save on a
 write-protected disk.
 
@@ -291,7 +291,7 @@ packed rows, applies colour phase and masks the last byte, avoiding runtime
 bit-stream packing. Small distant silhouettes preserve visibility down to
 one pixel; nearby clusters are byte-aligned and drawn in depth order.
 
-### Shared libraries (`../dev`)
+### Shared libraries (`../../dev`)
 
 | Module                       | Role                                                   |
 |------------------------------|--------------------------------------------------------|
@@ -377,4 +377,4 @@ At the shared-library extraction revision, the change added 17 bytes to the 13,0
 used no additional zero-page bytes and added at most 0.21% to the three
 render benchmarks. Game coordinate mapping, monster placement and save
 format remain in Maze3D. Shared modules are also exercised independently
-by `python3 ../dev/tests/test_hgr_native.py`.
+by `python3 ../../dev/tests/test_hgr_native.py`.

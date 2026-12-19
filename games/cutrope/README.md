@@ -7,7 +7,7 @@ and pop it, bounce it off trampolines, so that it lands in the frog's mouth, tou
 three stars as it can on the way. 25 levels, chosen from a menu;
 the stars won are kept on the disk.
 
-    make              # ../dist/CUTROPE.dsk (+ dist/woz/CUTROPE.woz), boots into the menu
+    make              # ../../dist/CUTROPE.dsk (+ dist/woz/CUTROPE.woz), boots into the menu
     make run          # in POM2 (Apple II+, an AppleMouse in slot 4)
     make test         # 6502 physics == the Python model, the disk in a2run, the mouse in a2shot
     make test-long    # every level's solution on the disk: cycles and cadence

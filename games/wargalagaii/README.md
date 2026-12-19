@@ -50,7 +50,7 @@ on commence en EASY, battre le boss du niveau 25 dans le mode le plus dur ouvert
 [`TODO.md`](TODO.md) ; référence du jeu modèle :
 [`docs/warblade-reference.md`](docs/warblade-reference.md).
 
-    make            # ../dist/WARGALAGAII.po
+    make            # ../../dist/WARGALAGAII.po
     make run        # POM2, //e enhanced
     make run-iic    # POM2, //c
     make test       # ~5 min : volume, cadence NTSC/PAL, oracles, banc, écrans, son, boutique, sous-jeux, titre, démo, records

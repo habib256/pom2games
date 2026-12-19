@@ -22,7 +22,7 @@ entre le plan et l’intégration sont résumés au § 10.
 | `tests/test_dhgr_cols.py` | primitives exécutées sur le cœur POM2 IIe, octet par octet |
 
 ```sh
-make -f dhgr.mk            # ../dist/NEODHGR_TEST.po (ProDOS) + variante page 2
+make -f dhgr.mk            # ../../dist/NEODHGR_TEST.po (ProDOS) + variante page 2
 make -f dhgr.mk test       # tests Python puis IIe (a2shot --iie, macOS)
 make -f dhgr.mk refs       # captures build/dhgr/ref_*.png et palette.png
 make -f dhgr.mk run        # démonstration dans POM2 (préréglage IIe)
@@ -30,7 +30,7 @@ make -f dhgr.mk run        # démonstration dans POM2 (préréglage IIe)
 
 ### Disque de démonstration ProDOS
 
-`../dist/NEODHGR_TEST.po` (ProDOS 8 2.4.3, 280 blocs, volume `/NEODHGR`)
+`../../dist/NEODHGR_TEST.po` (ProDOS 8 2.4.3, 280 blocs, volume `/NEODHGR`)
 contient `PRODOS`, `NEODHGR.SYSTEM` (SYS, `$2000`), `DHGRTEST` (le banc, BIN
 `$7400`), `SCENE` et `MOOD0`..`MOOD9` (scripts, BIN `$4000`). Au démarrage,
 ProDOS lance `NEODHGR.SYSTEM`, qui se recopie en `$0800`, refuse un ][/][+,

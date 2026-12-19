@@ -121,7 +121,7 @@ Requirements: cc65 (`ca65`, `ld65`), Python 3; tests additionally need a C compi
 and zlib. The mouse test links the POM2 core vendored in `dev/tools/a2shot`.
 
 ```sh
-make -C games/arkabreakout                # ../dist/ARKABREAKOUT.dsk
+make -C games/arkabreakout                # ../../dist/ARKABREAKOUT.dsk
 make -C games/arkabreakout run            # POM2, II+ with an AppleMouse II in slot 4
 make -C games/arkabreakout test           # native HGR, gameplay, DOS records, real mouse firmware
 make -C games/arkabreakout test-long      # 60-sector pilot

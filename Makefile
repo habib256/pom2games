@@ -42,10 +42,11 @@ TESTED := pinball chromabreak arkabreakout chess micro-sokoban light3dball wilde
 TESTED += cutrope maze3d
 # neowilderness: its XL suite, 74 tests in parallel (~1.5 min, ~2.5 min with a
 # cold LZ cache; 8 min in sequence). physics: smoke test on //e and //c,
-# NTSC and PAL (its disk stays in physics/build/, so it is not in DIRS).
+# NTSC and PAL (its disk stays in demos/physics/build/).
 TESTED += neowilderness physics
 
-all: games demos examples
+all:
+	@for d in $(DIRS); do $(MAKE) -C $$d || exit 1; done
 
 .PHONY: games demos examples help test-games test-demos
 games:
@@ -432,16 +433,16 @@ test-preshift-setup-full: $(A2RUN)
 
 
 profile-ii-plus:
-	@for d in $(II_PLUS_GAMES); do $(MAKE) -C $$d || exit 1; done
+	@for d in $(II_PLUS_GAMES); do $(MAKE) -C games/$$d || exit 1; done
 
 profile-iie-prodos:
-	@for d in $(IIE_PRODOS_GAMES); do $(MAKE) -C $$d || exit 1; done
+	@for d in $(IIE_PRODOS_GAMES); do $(MAKE) -C games/$$d || exit 1; done
 
 .PHONY: profile-ii-plus profile-iie-prodos
 
 test-techniques:
-	$(MAKE) -C arkabreakout
-	$(MAKE) -C micro-sokoban
+	$(MAKE) -C games/arkabreakout
+	$(MAKE) -C games/micro-sokoban
 	$(PYTHON) dev/tests/techniques/run.py
 
 .PHONY: test-techniques

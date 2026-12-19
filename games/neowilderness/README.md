@@ -338,7 +338,7 @@ plan complet, dont les actions et quantités d'OBJECTS, est dans le TODO.
 ## Construction
 
 ```sh
-make            # ../dist/NEOWILDERNESSXL.po (800 Ko, 1 600 blocs)
+make            # ../../dist/NEOWILDERNESSXL.po (800 Ko, 1 600 blocs)
 make run        # POM2, préréglage IIe enhanced
 make inspect    # catalogue du volume, enregistrements et placement auxiliaire
 make test       # suite XL a2shot sur //e : images DHGR, état comparé à la référence HGR

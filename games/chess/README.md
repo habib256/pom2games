@@ -6,7 +6,7 @@ or between two players. An Apple II port of the `sketchs/gen2/game_chess` sketch
 [POM1](https://github.com/habib256/pom1) (GEN2_Chess, VERHILLE Arnaud) and of
 its engine `dev/lib/games/chess`, with the piece bitmaps of cc65-Chess.
 
-    make            # -> ../dist/CHESS.dsk  (bootable 5.25" DOS 3.3 image)
+    make            # -> ../../dist/CHESS.dsk  (bootable 5.25" DOS 3.3 image)
     make run        # boot it in POM2 (Apple ][+ profile)
 
 ## Features
@@ -86,13 +86,13 @@ Planned improvements: see [`TODO.md`](TODO.md).
 
 ## Build and run
 
-Needs cc65 (`brew install cc65`) and python3; everything else is in `../dev`,
+Needs cc65 (`brew install cc65`) and python3; everything else is in `../../dev`,
 including the DOS 3.3 system tracks. The Makefile includes
-`../dev/cc65/apple2.mk` for the shared tool variables and targets.
+`../../dev/cc65/apple2.mk` for the shared tool variables and targets.
 
 | Target           | Effect                                                   |
 |------------------|----------------------------------------------------------|
-| `make`           | assemble, link and write `../dist/CHESS.dsk`             |
+| `make`           | assemble, link and write `../../dist/CHESS.dsk`             |
 | `make run`       | boot the disk in POM2 (`/Applications/POM2.app`, or `make run POM2=path/to/POM2`) |
 | `make test`      | castling, promotion, draw rules, turned board, joystick and speaker in a2run (`tests/test_game.py`) |
 | `make clean`     | remove `build/` (the disk stays)                         |
@@ -105,7 +105,7 @@ The link prints the binary size: `9,576 bytes at 0x6000`. On the disk,
 ## Tests and benchmarks
 
 `make test` plays the rules the front end handles itself in a2run
-(`tests/test_game.py`, on `../dev/tools/a2test.py`): a king-side castle after
+(`tests/test_game.py`, on `../../dev/tools/a2test.py`): a king-side castle after
 1.e4 e5 2.Nf3 Nc6 3.Bc4 Nf6, a castle refused once the rook has moved, the
 promotion prompt (queen, rook, knight, ESC), the 50-move rule, a
 king-against-king draw, the turned board of mode 3, joystick input and the
@@ -114,7 +114,7 @@ speaker toggle. It needs the label file the build writes
 
 `test/` runs the engine alone — no screen, no keyboard — on the POM2 core
 with exact 6502 cycle counts, through a small host program (`bench.cpp`,
-C++17, linked against the core SDK shipped with `../dev/tools/a2shot` and
+C++17, linked against the core SDK shipped with `../../dev/tools/a2shot` and
 the II+ ROM). `bench.s` is linked first so the host can patch a `JSR`, point
 the soft-reset vector at it and step until the routine returns. Twelve
 positions (the start position, the reply to 1.e4, the classic perft
@@ -141,7 +141,7 @@ counts aside). Seconds are computed at 1 020 484 cycles per second.
     src/chess.cfg          ld65 configuration
     src/hello.bas          HELLO: 10 PRINT CHR$(4);"BRUN CHESS"
     test/                  engine bench (see above)
-    ../dist/CHESS.dsk      the disk image
+    ../../dist/CHESS.dsk      the disk image
 
 **Memory map** (`src/chess.cfg`):
 
@@ -166,7 +166,7 @@ up to date by `make_move` / `unmake_move` (`mat_tot`). The front-end talks to
 the engine through `init_board`, `apply_user_move`, `ai_play_move`,
 `game_status`, `in_check`, `piece_at` and `undo_last_move`.
 
-**Shared libraries** from `../dev`:
+**Shared libraries** from `../../dev`:
 
 The HGR text adapter uses `lib/hgr/hgr_glyph8.asm` for raw glyph rows.
 It preserves the $20..$5F ASCII window, cursor advance and byte palette.

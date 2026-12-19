@@ -3,7 +3,7 @@
 Reconstruction de **Pinball Construction Set**, écrit par **Bill Budge**,
 à partir des sources Apple II qu'il a publiées dans
 [billbudge/PCS_AppleII](https://github.com/billbudge/PCS_AppleII).
-La disquette amorçable est [`../dist/PINBALL.dsk`](../../dist/PINBALL.dsk).
+La disquette amorçable est [`../../dist/PINBALL.dsk`](../../dist/PINBALL.dsk).
 Elle démarre dans l'éditeur, avec la table vide de l'original.
 
 ## Origine et licence
@@ -41,16 +41,16 @@ ces blocs, notamment les composants Apple DOS.
 du chargeur secondaire et du changement de modules est assemblé depuis les
 sources publiées.** Il n'est pas recopié depuis la disquette archivée.
 Le premier chargeur utilise le code standard Apple DOS du fichier partagé
-`../dev/tools/dos33_system.bin`, avec les paramètres de chargement de PCS.
-Les tables graphiques sont recalculées avec `../dev/tools/hgr_tables.py` ;
+`../../dev/tools/dos33_system.bin`, avec les paramètres de chargement de PCS.
+Les tables graphiques sont recalculées avec `../../dev/tools/hgr_tables.py` ;
 leur placement reste propre au constructeur PCS.
 
 ## Adaptation au DEVBENCH CC65
 
 La construction s'intègre au DEVBENCH du dépôt via
-`../dev/cc65/apple2.mk` : variables `CA65`, `LD65`, `PYTHON`, `BUILD`, `DIST`,
+`../../dev/cc65/apple2.mk` : variables `CA65`, `LD65`, `PYTHON`, `BUILD`, `DIST`,
 `POM2`, `A2RUN`, et cibles `run`, `clean`, `distclean`.
-Le pilote [`../dev/lib/mouse/mouse.s`](../../dev/lib/mouse/mouse.s) est lié
+Le pilote [`../../dev/lib/mouse/mouse.s`](../../dev/lib/mouse/mouse.s) est lié
 directement au programme ; son adaptateur est [`src/mouse.s`](src/mouse.s).
 Ces ajouts sont sous GPL-3.0, comme le DEVBENCH ; les sources amont restent MIT.
 Elle utilise uniquement **cc65 (`ca65` et `ld65`) et Python 3**.
@@ -88,7 +88,7 @@ pilote commun (0–139) sont converties en pixels HGR (0–278) pour la main.
 Le programme reste en **assembleur 6502**. Il n'a pas été réécrit en C et
 conserve ses adresses fixes, son code automodifiant et ses modules superposés.
 Le contexte de protection de la zéro-page et des boîtes de communication
-est partagé dans `../dev/lib/mouse/mouse_context.asm`. L’adaptateur conserve
+est partagé dans `../../dev/lib/mouse/mouse_context.asm`. L’adaptateur conserve
 les entrées PCS, la conversion des coordonnées, les paddles et le glissement.
 La configuration du gestionnaire DOS et des pages à effacer reste locale.
 
@@ -103,7 +103,7 @@ La configuration habituelle d'un binaire DEVBENCH à `$6000` ne convient donc
 pas à ce programme.
 
 `tools/build_disk.py` utilise le constructeur DOS partagé
-`../dev/tools/dos33.py` via `blank()`, `reserve_sectors()` et `write_fixed()`
+`../../dev/tools/dos33.py` via `blank()`, `reserve_sectors()` et `write_fixed()`
 pour le catalogue, le bitmap et le placement contrôlé des secteurs, puis
 place les modules aux secteurs attendus par le chargeur de PCS.
 Les pistes 0 à 15 sont réservées au programme : les sauvegardes ne peuvent

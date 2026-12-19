@@ -46,6 +46,6 @@ Finished work, moved out of [TODO.md](TODO.md) on 2026-11-16.
     levels. L2 reply to 1.e4 1.6 s -> 0.6 s, 1.5 s worst; L3 0.2 to 10 s
     (4 s after 1.e4), 34 s for the 12 positions.
   - level shown on the panel (`W WAI L2`), L2 by default and kept after `N`.
-- **2026-10-06** — Build rules (`../dev/cc65/apple2.mk`), the Beautiful Boot
-  font (`bbfont.inc`) and the test harness shared in `../dev`. Binary
+- **2026-10-06** — Build rules (`../../dev/cc65/apple2.mk`), the Beautiful Boot
+  font (`bbfont.inc`) and the test harness shared in `../../dev`. Binary
   8 942 bytes.

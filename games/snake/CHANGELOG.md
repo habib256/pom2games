@@ -43,5 +43,5 @@ Finished work, moved out of [TODO.md](TODO.md) on 2026-11-16.
   zero page restored by `crt0_apple2.s`).
 - [x] **GAME OVER timing**: ~4 s hold then a ~5 s key window, instead of the
   upstream ~13 s deaf / ~30 s total.
-- [x] **C runtime moved to `../dev/lib/hgrc`** and linked from an `ar65`
+- [x] **C runtime moved to `../../dev/lib/hgrc`** and linked from an `ar65`
   archive shared with the C demos: 10,218 → 8,573 bytes, zero page 99 → 80 bytes.

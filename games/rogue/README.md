@@ -16,7 +16,7 @@ au matériel, ajouté les sons, et séparé le jeu de son affichage pour qu'une
 **version DHGR** (Apple //e 128 Ko ou //c, sans la carte) partage le même
 cœur sur la même disquette.
 
-    make            # -> ../dist/ROGUE.dsk (+ ../dist/woz/ROGUE.woz)
+    make            # -> ../../dist/ROGUE.dsk (+ ../../dist/woz/ROGUE.woz)
     make run        # POM2 en Apple II+ avec la carte dans l'emplacement 4
     make test       # lanceur, détection, VRAM, timing VDP, sons, DHGR //e et //c, carte POM2, Mockingboard
 
@@ -161,7 +161,7 @@ Mockingboard ; ESC et Ctrl-RESET l'arrêtent avant de rendre la main à DOS.
 
 ## Dans POM2
 
-    make run                                    # = POM2 --preset ii+ --slot 4=ezcolor ../dist/ROGUE.dsk
+    make run                                    # = POM2 --preset ii+ --slot 4=ezcolor ../../dist/ROGUE.dsk
 
 ou, dans POM2, *Slot Config* : carte `ezcolor` dans un emplacement libre, puis
 *Display ▸ Card Monitor* pour voir le moniteur de la carte à côté de l'écran

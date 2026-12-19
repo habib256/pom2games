@@ -1796,7 +1796,7 @@ navigation fix, which takes 60 of them).
 - Command grid: SWIM, CLIMB, HANG FOOD and LOWER FOOD only appear where
   they can succeed (water or shore ahead, tree, bag carried or hung),
   like DOUSE with the fire; the grid follows the rotations.
-- 800 KB 3.5" disk: the shipped image (`../dist/NEOWILDERNESS.po`,
+- 800 KB 3.5" disk: the shipped image (`../../dist/NEOWILDERNESS.po`,
   296 blocks out of 1,600, the five saved games); `make disk140` keeps
   the 5.25" disk. a2shot boots an 819,200-byte image on the 3.5" SmartPort
   card in slot 5 that POM2 now exposes in `pom2_core` (POM2 commit

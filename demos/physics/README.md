@@ -28,7 +28,7 @@ top of the screen set how soft the boxes are and how long they wobble.
 | `tools/mkdisk.py` | Builds the `.dsk` by walking the loader's own `load_table` |
 | `tools/extract.py` | Rebuilds the memory image from the disk (same table), writes `work/loadmap.txt` |
 | `tools/gen.py`, `tools/annotations.py` | Source generator, and every name/comment/table layout |
-| [`../dev/tools/re6502/`](../../dev/tools/re6502/) | Shared opcode tables, code tracer, da65 info writer, physical-sector access; `cli.py trace / listing / refs` to explore the image |
+| [`../../dev/tools/re6502/`](../../dev/tools/re6502/) | Shared opcode tables, code tracer, da65 info writer, physical-sector access; `cli.py trace / listing / refs` to explore the image |
 | `tools/mkinfo.py`, `tools/da65check.sh` | Independent da65 cross-check (info file → da65 → ca65 → compare) |
 | `tools/compare_ram.py` | Compares the loaded pages with a RAM dump of the running program |
 | `orig/physics.dsk` | Copy of the original disk, used for the comparison |
@@ -48,7 +48,7 @@ make check-original # strict byte comparison; shipping //c patch differs intenti
 make regen       # archival operation: regenerate ORIGINAL sources, removing the //c fix
 ```
 
-Runtime tests need `../dev/tools/a2shot/a2shot` (`make -C ../dev/tools/a2shot`).
+Runtime tests need `../../dev/tools/a2shot/a2shot` (`make -C ../../dev/tools/a2shot`).
 Original analysis targets (`extract`, `da65check`, `ramcheck`, `check-original`,
 `regen`) require the local `orig/physics.dsk`, or `ORIG=/path/to/physics.dsk`.
 Missing originals fail explicitly. These original-image analysis tools do

@@ -72,7 +72,7 @@ Rules and screens: [docs/SPEC.md](docs/SPEC.md) (French). The Python model
 `tools/model.py` is the reference: the 6502 code matches it byte for byte.
 
 ```
-make            # ../dist/ROBOTSTATION.po
+make            # ../../dist/ROBOTSTATION.po
 make run        # POM2, //e enhanced, AppleMouse in slot 4
 make run-iic    # POM2, //c
 make test       # model, then lab and missions on //e and //c with a2shot (~1 min)

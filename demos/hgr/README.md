@@ -55,8 +55,8 @@ until it is initialised again.
 
 ## Adapting and checking
 
-Copy the folder; to place it next to the games, set `DEV ?= ../dev` and
-`DIST ?= ../dist`. Keep `crt0_apple2.o` first at link time. The Makefile adds
+Copy the folder; to place it next to the games, set `DEV ?= ../../dev` and
+`DIST ?= ../../dist`. Keep `crt0_apple2.o` first at link time. The Makefile adds
 `APPLE2C_FRAME_SRCS` to the archive for the frame-rate service. The sprite and
 its masks are precomputed, with no conversion during the animation.
 

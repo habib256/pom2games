@@ -65,7 +65,7 @@ grandissent et l'image passe à 5 balayages. Programme : 11,4 Ko (code
 
 ## Partir de là pour un jeu
 
-1. Copier le dossier (à côté de `chromabreak/`, mettre `DEV ?= ../dev`) et
+1. Copier le dossier (à côté de `chromabreak/`, mettre `DEV ?= ../../dev`) et
    renommer `ACTION.SYS` / `ACTION.SYSTEM` dans `src/boot.s` et le
    `Makefile`. `src/startup.s` déplace le programme en $6000 (sysreloc de
    `dev/lib/prodos`), `src/boot.s` est le lanceur ProDOS (`sysboot.s`).

@@ -40,7 +40,7 @@ Nothing scheduled: see Later and Ideas.
   `BOARDST` segment (currently `$CA` bytes used) or BSS can hold it.
 - **Save the game to the disk**: current position and move list in a DOS 3.3
   file, resumed at start-up, through `dos_cmd_new` / `dos_cmd_add` /
-  `dos_cmd_run` and `disk_protected` from `../dev/lib/apple2/dos.asm`.
+  `dos_cmd_run` and `disk_protected` from `../../dev/lib/apple2/dos.asm`.
 
 ## Ideas
 

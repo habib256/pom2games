@@ -3,16 +3,16 @@
 The classic Snake, written in **C with cc65** for a **48 KB Apple II+** on the
 native 280×192 hi-res (HGR) screen. It is the Apple II port of POM1's
 `sketchs/gen2/game_snake_telemetry` sketch (GEN2Snake, VERHILLE Arnaud), and
-the reference C program of the shared [`../dev/lib`](../../dev/README.md)
+the reference C program of the shared [`../../dev/lib`](../../dev/README.md)
 libraries: a whole game in one 9,755-byte `BRUN` file.
 
 | | |
 |---|---|
 | Machine | Apple II+ 48 KB or any later model, DOS 3.3 |
-| Disk | [`../dist/SNAKE.dsk`](../../dist/) — boots straight into the game |
+| Disk | [`../../dist/SNAKE.dsk`](../../dist/) — boots straight into the game |
 | Source | [`src/snake.c`](src/snake.c), one file |
 | Binary | `SNAKE`, 9,755 bytes, `BRUN` at `$6000`; `HISCORE`, the record (2 bytes) |
-| Libraries | [`../dev/lib/hgrc`](../../dev/lib/hgrc/README.md) (HGR runtime), [`../dev/lib/apple2c`](../../dev/lib/apple2c/README.md) (keyboard, speaker, joystick, DOS commands and exit) |
+| Libraries | [`../../dev/lib/hgrc`](../../dev/lib/hgrc/README.md) (HGR runtime), [`../../dev/lib/apple2c`](../../dev/lib/apple2c/README.md) (keyboard, speaker, joystick, DOS commands and exit) |
 
 ## How to play
 
@@ -78,14 +78,14 @@ the same codes with `Ctrl-K` / `Ctrl-J`).
 
 ## Build & run
 
-    make            # -> ../dist/SNAKE.dsk  (bootable 140 KB DOS 3.3 image)
+    make            # -> ../../dist/SNAKE.dsk  (bootable 140 KB DOS 3.3 image)
     make run        # boot it in POM2 (Apple ][+ preset)
     make test       # the scenarios of tests/test_snake.py in a2run (~30 s)
     make clean      # remove build/ (the disk stays)
     make distclean  # remove build/ and the disk
 
 Prerequisites: [cc65](https://cc65.github.io/) (`brew install cc65`) and
-python3. Everything else — DOS 3.3 system tracks included — is in `../dev`.
+python3. Everything else — DOS 3.3 system tracks included — is in `../../dev`.
 `make run` uses the installed POM2 (`/Applications/POM2.app`, or
 `make run POM2=path/to/POM2`).
 
@@ -104,13 +104,13 @@ new disk: the game `BLOAD`s it at start, and DOS would stop it if it were
 missing).
 
 [`tests/test_snake.py`](tests/test_snake.py) plays the shipped disk in
-`../dev/tools/a2run` and checks the speeds, the wrap, the turn queue, the
+`../../dev/tools/a2run` and checks the speeds, the wrap, the turn queue, the
 walls, apples and bonus with their sounds, the joystick (plugged in or not),
 pause and quit, the levels (the card, the wall layouts, the growth, the pace,
 apples never on a wall, the win), and the record saved, read back, or only
 kept in memory on a write-protected disk. The build adds `-g` so `build/snake.lbl` names the C
-statics the test peeks (the binary is the same). [`../dev/tools/dos33.py`](../../dev/tools/dos33.py)
-writes it from the DOS 3.3 master tracks in `../dev/tools/dos33_system.bin`.
+statics the test peeks (the binary is the same). [`../../dev/tools/dos33.py`](../../dev/tools/dos33.py)
+writes it from the DOS 3.3 master tracks in `../../dev/tools/dos33_system.bin`.
 
 ## Under the hood
 
@@ -137,7 +137,7 @@ calls thirteen functions of it:
 | `a2_dos_new/add/hex/run`, `a2_disk_protected` | `BLOAD` / `BSAVE HISCORE` at the address of the record |
 
 Text is the **Beautiful Boot 8×8 font** (ASCII `$20-$7F`, see
-[`../dev/lib/font`](../../dev/lib/font/README.md)) pixel-doubled to 16×16 cells on
+[`../../dev/lib/font`](../../dev/lib/font/README.md)) pixel-doubled to 16×16 cells on
 an 18-pixel pitch, drawn by one tinted pass of `hgr_blit_glyph`. The font covers
 lower case, which is why the in-game label reads `HGR Snake` in mixed case.
 Sprites are drawn *filled*: HGR colour is a byte-pattern artifact that keeps
@@ -164,7 +164,7 @@ stack ops, `zerobss`, `copydata`).
 
 ### Memory map
 
-From [`../dev/cc65/apple2_hgr_c.cfg`](../../dev/cc65/apple2_hgr_c.cfg) and
+From [`../../dev/cc65/apple2_hgr_c.cfg`](../../dev/cc65/apple2_hgr_c.cfg) and
 `build/snake.map`:
 
 | Range | Contents |
@@ -178,7 +178,7 @@ From [`../dev/cc65/apple2_hgr_c.cfg`](../../dev/cc65/apple2_hgr_c.cfg) and
 | `$9500-$95FF` | C argument stack, 256 bytes (`-D __STACKSIZE__=0x0100`; the peak over a whole game is 37), growing down from `$9600` |
 | `$9600-$BFFF` | DOS 3.3 |
 
-Startup is [`../dev/cc65/crt0_apple2.s`](../../dev/cc65/crt0_apple2.s), linked
+Startup is [`../../dev/cc65/crt0_apple2.s`](../../dev/cc65/crt0_apple2.s), linked
 first so its `__STARTUP__` / `_exit` replace `none.lib`'s: it saves the zero
 page and points RESET at `_exit`, so both `Q` and `Ctrl-RESET` return to a
 clean DOS prompt.
@@ -198,7 +198,7 @@ clean DOS prompt.
 ## The reference C consumer of dev/lib
 
 Snake is the smallest complete program built on the shared libraries and the
-one quoted in [`../dev/lib/hgrc/README.md`](../../dev/lib/hgrc/README.md): its
+one quoted in [`../../dev/lib/hgrc/README.md`](../../dev/lib/hgrc/README.md): its
 size table tracks the Snake binary (10,218 → 8,573 bytes, zero page 99 → 80
 bytes) as the library gained its asm kernels and archive linking. The
 [`Makefile`](Makefile) shows the canonical layout:
