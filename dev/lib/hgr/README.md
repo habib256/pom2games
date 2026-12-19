@@ -289,11 +289,10 @@ on a single page, without VBL sync: tearing during the scan
 remains possible. LOGO thus keeps its interpreter on HGR page 2 and its
 80-column console, on II+ as on IIe.
 
-`test_hgr_logo.py` compares lines and pixels against a reference, with the
-default scratch and the LOGO adapter. `test_hgr_sprite_update.py` checks
+`test_hgr_line16_defaults.py` compares lines and pixels against a reference with default scratch. `test_hgr_sprite_update.py` checks
 coloured backgrounds, overlap, transitions without an empty frame,
 erasure, HGR holes and the other page. These tests are part of
-`make test-hgr`; `make -C logo test` also checks the real commands.
+`make test-hgr`; [Logo tests in tool4pom2](https://github.com/habib256/tool4pom2/tree/main/logo/tests) cover the adapter and real commands.
 
 ## Cursorless native glyphs
 
@@ -327,7 +326,7 @@ CHESS and the MICRO-SOKOBAN titles use this contract for their fixed UI.
 CELL and OR are always truncated.
 
 `test_hgr_glyph8.py` covers both pages, the seven alignments, palettes,
-empty cells and edges. `test_logo_glyphs.py` checks the real adapter
+empty cells and edges. [test_logo_glyphs.py](https://github.com/habib256/tool4pom2/blob/main/logo/tests/test_logo_glyphs.py) checks the real adapter
 and its characters; the LOGO tests also check text under a sprite.
 
 ## Native XOR rectangles and glyphs

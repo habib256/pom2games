@@ -686,7 +686,7 @@ placement cycle. Synthetic layouts can cost up to 12 cycles per tick;
 the local saving is six cycles per active voice, before placement effects.
 
 MB TRACKER builds it with `AYSONG_VOICES = 6`, `AYSONG_CPU65C02 = 1` and
-`mb_irq.asm`'s `MB_IRQ_HUSH_BOTH = 1`; `mbtracker/tests/test_mbt.py` measures
+`mb_irq.asm`'s `MB_IRQ_HUSH_BOTH = 1`; [test_mbt.py](https://github.com/habib256/tool4pom2/blob/main/mbtracker/tests/test_mbt.py) measures
 the six-voice song above and separately checks real interrupt playback.
 PT3 modules convert to AYS with `dev/tools/audio/pt3import.py` (what maps,
 what is reported lost: its docstring; `dev/tests/test_pt3_import.py` checks

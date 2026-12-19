@@ -31,8 +31,8 @@
 PYTHON ?= python3
 
 II_PLUS_GAMES := arkabreakout micro-sokoban chess maze3d snake pinball light3dball wilderness dirtbike rogue
-IIE_PRODOS_GAMES := chromabreak wargalagaii robotspacestation mbtracker
-DIRS := $(II_PLUS_GAMES) $(IIE_PRODOS_GAMES) logo dev/examples/hello dev/examples/hgr dev/examples/dhgr dev/examples/perspective
+IIE_PRODOS_GAMES := chromabreak wargalagaii robotspacestation
+DIRS := $(II_PLUS_GAMES) $(IIE_PRODOS_GAMES) dev/examples/hello dev/examples/hgr dev/examples/dhgr dev/examples/perspective
 # DHGR compositor action demo: its disk stays in its build/ (not dist/).
 DIRS += dev/examples/dhgr_action
 # Verlet lunar lander, the lib/physics demo: its disk stays in its build/.
@@ -48,7 +48,7 @@ DIRS += cutrope
 # fetches the 1985 originals from archive.org on its first build (sprites, GO3).
 DIRS += neowilderness
 # Programs whose own `make test` / `make test-long` belong to the root tiers.
-TESTED := pinball chromabreak arkabreakout chess micro-sokoban light3dball wilderness logo mbtracker dirtbike \
+TESTED := pinball chromabreak arkabreakout chess micro-sokoban light3dball wilderness dirtbike \
           wargalagaii snake robotspacestation rogue
 TESTED += cutrope maze3d
 # neowilderness: its XL suite, 74 tests in parallel (~1.5 min, ~2.5 min with a
@@ -201,10 +201,9 @@ test-hgr:
 	$(PYTHON) dev/tests/test_hgr_x2_entry.py --iie
 	$(PYTHON) dev/tests/test_gfx_boundaries.py
 	$(PYTHON) dev/tests/test_gfx_outlines.py
-	$(PYTHON) dev/tests/test_hgr_logo.py
+	$(PYTHON) dev/tests/test_hgr_line16_defaults.py
 	$(PYTHON) dev/tests/test_hgr_glyph8.py
 	$(PYTHON) dev/tests/test_hgr_glyph8_native.py --negative
-	$(PYTHON) dev/tests/test_logo_glyphs.py
 	$(PYTHON) dev/tests/test_hgr_sprite_update.py
 	$(PYTHON) dev/tests/test_video_memory.py
 	$(PYTHON) dev/tests/test_lores_modes.py

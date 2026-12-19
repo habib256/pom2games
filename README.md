@@ -47,9 +47,7 @@ assembly and C; DIRTBIKE and ChromaBreak are tested on a real //e.
 | 📦 | [**MICRO-SOKOBAN**](micro-sokoban/README.md) — 454 Microban puzzles and a tutorial | II+ 48 KB | [▶ Play](https://habib256.github.io/pom2/wasm/?preset=ii%2B&url=https://raw.githubusercontent.com/habib256/pom2games/main/dist/MICRO-SOKOBAN.dsk) |
 | ♟️ | [**CHESS**](chess/README.md) — play the computer, a friend, or watch | II+ 48 KB | [▶ Play](https://habib256.github.io/pom2/wasm/?preset=ii%2B&url=https://raw.githubusercontent.com/habib256/pom2games/main/dist/CHESS.dsk) |
 | 🎯 | [**PINBALL**](pinball/README.md) — Bill Budge's Pinball Construction Set, with mouse | II+ 48 KB or //c | [▶ Play](https://habib256.github.io/pom2/wasm/?preset=ii%2B&url=https://raw.githubusercontent.com/habib256/pom2games/main/dist/PINBALL.dsk) |
-| 🐢 | [**LOGO**](logo/README.md) — turtle graphics in 16 tints, 80 columns on a //e | //e or II+ | [▶ Play](https://habib256.github.io/pom2/wasm/?preset=iie&url=https://raw.githubusercontent.com/habib256/pom2games/main/dist/LOGO.dsk) |
 | 🐍 | [**SNAKE**](snake/README.md) — the classic, five levels, in 9.5 KB of C | II+ 48 KB | [▶ Play](https://habib256.github.io/pom2/wasm/?preset=ii%2B&url=https://raw.githubusercontent.com/habib256/pom2games/main/dist/SNAKE.dsk) |
-| 🎵 | [**MB TRACKER**](mbtracker/README.md) — a Mockingboard tracker: write the AYS songs the games play, 3 or 6 voices, keyboard and mouse, PT3 import | //e or //c 128 KB, Mockingboard | [▶ Play](https://habib256.github.io/pom2/wasm/?preset=iie&url=https://raw.githubusercontent.com/habib256/pom2games/main/dist/MBTRACKER.po) |
 
 <table><tr>
 <td><img src="wargalagaii/screenshots/demo.png" width="200" alt="WARGALAGA II"></td>
@@ -67,6 +65,14 @@ or from [`dist/`](dist/): `.dsk` files are DOS 3.3 floppies for an Apple II+
 or later, `.po` files are ProDOS volumes for an enhanced //e or //c with 128 KB.
 They boot in AppleWin, MAME or Virtual ][, from a floppy or a floppy
 emulator. On **MiSTer**, use the `.woz` twins in [`dist/woz/`](dist/woz/).
+
+## Apple II applications
+
+[MB Tracker](https://github.com/habib256/tool4pom2/tree/main/mbtracker)
+and [Logo](https://github.com/habib256/tool4pom2/tree/main/logo) now live in
+[tool4pom2](https://github.com/habib256/tool4pom2), including their
+[bootable disks and WOZ images](https://github.com/habib256/tool4pom2/tree/main/images).
+The games still share the AYS audio engine and graphics libraries under `dev/`.
 
 ## 🛠️ For developers
 

@@ -5,7 +5,7 @@ patterns of up to 64 rows, up to 15 instruments, a handful of effects.
 Played by [`aysong.asm`](aysong.asm) (one `ays_tick` per 50 Hz tick,
 usually from [`mb_irq.asm`](mb_irq.asm)); written by
 [`dev/tools/audio/aysong.py`](../../tools/audio/aysong.py) (encoder, decoder,
-text/JSON import, `--asm` emitter) and by the native tracker (`mbtracker/`). The
+text/JSON import, `--asm` emitter) and by the native tracker ([MBTracker](https://github.com/habib256/tool4pom2/tree/main/mbtracker)). The
 Python module's docstring is the reference text; its `Player.tick()` is
 the bit-exact model of the asm (`dev/tests/test_aysong.py` compares them
 register for register).
