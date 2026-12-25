@@ -6,6 +6,7 @@
 #   make play       -> play a permanent copy outside build/ (one per map)
 #   make transfer   -> migrate records to a new player disk without overwriting
 #   make preview    -> reproducible local DSK + WOZ archive, seed 1985 level 4
+#   make preview-nodos -> tracks 3-34 and an offline installer for a local DOS
 #   make check-preview -> play the archived disks through victory and death
 #   make test-pom2-cli -> cold restore in the standalone POM2 executable
 #   make release-check -> offline II+ checks, including all ten levels
@@ -68,11 +69,15 @@ $(BUILD)/WILDERNESS.woz: $(DISK) $(DSK2WOZ_DEPS)
 
 # Local testing only. Never pick up the optional Journey artwork or copy a
 # player's saves into the archive. Keep the published XL disk separate.
-.PHONY: preview check-preview
+.PHONY: preview preview-nodos check-preview
 preview: $(BUILD)/WILDERNESS.woz
 	$(PYTHON) -I tools/preview.py
 
-check-preview: preview $(A2SHOT) $(A2RUN)
+preview-nodos: $(BUILD)/WILDERNESS.woz
+	$(PYTHON) -I tools/preview.py --no-dos
+
+check-preview: preview preview-nodos $(A2SHOT) $(A2RUN)
+	$(PYTHON) -I tests/test_installer.py
 	$(PYTHON) tests/test_preview.py
 	$(PYTHON) tests/test_checkpoint.py
 	$(PYTHON) tests/test_expedition.py

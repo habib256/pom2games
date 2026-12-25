@@ -70,7 +70,8 @@ make play            # lance une copie persistante dans POM2
 make playdisk        # prépare cette copie pour un autre émulateur
 make run             # lance l'image de travail dans POM2
 make preview         # crée build/WILDERNESS-IIplus.zip
-make check-preview   # vérifie l'archive et joue sur des copies DSK et WOZ
+make preview-nodos   # crée build/WILDERNESS-IIplus-sans-DOS.zip
+make check-preview   # vérifie les deux archives et joue sur DSK et WOZ
 make test-pom2-cli   # facultatif, deux processus POM2 externes par format
 make release-check   # enchaîne les contrôles hors ligne de la préversion
 make test            # tests rapides dans l'émulateur a2shot
@@ -111,6 +112,16 @@ longue, car une reconstruction ou un nettoyage peut la remplacer.
 Voir [Sauvegardes et récupération](docs/SAVE.md) et le
 [protocole d'essai](docs/RECETTE.md). L'archive reste destinée
 aux essais locaux en attendant la vérification des droits de diffusion.
+
+`make preview-nodos` applique les mêmes contrôles et omet les trois pistes
+système du ZIP. Il faut Python 3 et une copie locale de DOS 3.3 dont les
+pistes correspondent à l'empreinte attendue. Depuis le dossier extrait,
+`python3 -I install_preview.py DOS33.dsk partie.woz` crée une nouvelle WOZ.
+Utiliser `partie.dsk` pour une DSK. L'outil vérifie l'image entière avant
+l'écriture et refuse de remplacer un fichier. Voir
+[l'installation hors ligne](docs/INSTALLER.txt). L'archive ne contient
+aucune disquette amorçable et ne règle pas à elle seule les questions de
+diffusion du jeu.
 
 Le démarrage utilise un chargeur temporaire à `$5800`, qui installe les
 routines de forêt et décompresse les autres fichiers résidents depuis le

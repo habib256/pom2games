@@ -26,6 +26,8 @@ The lots below give the proposed order of work.
 - [x] Add water treatment, a portable tent and treatment of arm/leg fractures.
 - [x] Provide a reproducible offline playtest archive with locally drawn
   scenery, DSK, WOZ, instructions and checksums. See `make check-preview`.
+- [x] Offer an alternative kit without DOS system tracks. Check that the
+  offline installer reproduces both images using the user's own DOS.
 - [x] Keep the pending water step across commands and saves at an oblique
   bank. Check an attempted walk, changing direction and swimming on restore.
 - [x] Display the health reductions at defeat and test them on a WOZ.

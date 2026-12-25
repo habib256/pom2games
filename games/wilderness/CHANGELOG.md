@@ -9,6 +9,9 @@ tracked in [TODO.md](TODO.md) and the limits of the port in
 
 ### Local II+ playtest
 
+- Add an offline installer kit containing just the game tracks, tools and
+  documentation. Rebuild the verified DSK or WOZ from matching local DOS
+  system tracks without overwriting existing games.
 - Keep the travel map renderer resident during movement. Reuse the
   144 scan-line drawing routines' space, rebuild them before returning
   to the landscape and test both an immediate Escape and a mid-route win.
