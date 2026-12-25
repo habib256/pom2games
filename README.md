@@ -1,55 +1,55 @@
 # pom2games
 
-**New games for the Apple II — motocross, shoot'em up, survival, brick-breakers,
-dungeons, pinball and more. Play them right now in your browser.**
+**New games for the Apple II.** Play the three [released games](#released-games)
+in your browser or follow the [games in development](#games-in-development).
 
 [![build](https://github.com/habib256/pom2games/actions/workflows/build.yml/badge.svg)](https://github.com/habib256/pom2games/actions/workflows/build.yml)
 [![latest release](https://img.shields.io/github/v/release/habib256/pom2games?label=latest%20release)](https://github.com/habib256/pom2games/releases)
 [![licence: GPL-3.0](https://img.shields.io/badge/licence-GPL--3.0-blue.svg)](LICENSE)
 
-<p align="center">
-  <a href="https://habib256.github.io/pom2/wasm/?preset=ii%2B&url=https://raw.githubusercontent.com/habib256/pom2games/main/dist/DIRTBIKE.dsk"><img src="games/dirtbike/screenshots/demo1.gif" width="560" alt="DIRTBIKE: the demo rider jumps a hill in pixel-smooth HGR scrolling"></a>
-</p>
+## Released games
 
-Every **▶ Play** link below boots the game in
-[POM2 for the web](https://habib256.github.io/pom2/wasm/) on the right machine:
-nothing to download, nothing to type. Free software (GPL-3.0), written in 6502
-assembly and C; DIRTBIKE and ChromaBreak are tested on a real //e.
+Click a screenshot or **▶ Play in POM2** to start the game in your browser.
+POM2 loads the released disk automatically.
 
-[Games](games/) · [Technical demos](demos/) · [Development kit](dev/) · [Game disks](dist/) · [Demo disks](dist/demos/)
+| ChromaBreak 1.1 | Micro-Sokoban 1.3 | Dirt Bike 1.1 |
+|:---:|:---:|:---:|
+| [<img src="games/chromabreak/screenshots/demo1.gif" width="260" alt="Play ChromaBreak in POM2">][play-chromabreak] | [<img src="games/micro-sokoban/screenshots/1.3/demo1.gif" width="260" alt="Play Micro-Sokoban in POM2">][play-micro-sokoban] | [<img src="games/dirtbike/screenshots/demo1.gif" width="260" alt="Play Dirt Bike in POM2">][play-dirtbike] |
+| [**▶ Play in POM2**][play-chromabreak] | [**▶ Play in POM2**][play-micro-sokoban] | [**▶ Play in POM2**][play-dirtbike] |
+| Smash bricks across 60 sectors in 16 colours. | Push crates onto their targets in 454 Microban puzzles. | Race the clock and land jumps on 30 motocross tracks. |
+| Press `K` to start with the keyboard. Use the arrow keys to move the paddle. | Press `Space` to start. Use the arrow keys to move and push. | Hold `A` to accelerate. Lean with `J` and `L` and brake with `Space`. |
+| [Controls](games/chromabreak/README.md#controls) · [Release](https://github.com/habib256/pom2games/releases/tag/chromabreak-1.1) | [Controls](games/micro-sokoban/README.md#controls) · [Release](https://github.com/habib256/pom2games/releases/tag/micro-sokoban-1.3) | [Controls](games/dirtbike/README.md#controls) · [Release](https://github.com/habib256/pom2games/releases/tag/dirtbike-1.1) |
 
-## 🆕 Just released
+[play-chromabreak]: https://habib256.github.io/pom2/wasm/?preset=iic-pal&disk=bundled_disks/CHROMABREAK.po
+[play-micro-sokoban]: https://habib256.github.io/pom2/wasm/?preset=iic-pal&disk=bundled_disks/MICRO-SOKOBAN.dsk
+[play-dirtbike]: https://habib256.github.io/pom2/wasm/?preset=iic-pal&disk=bundled_disks/DIRTBIKE.dsk
 
-<table>
-<tr>
-<td align="center" width="33%"><img src="games/dirtbike/screenshots/demo1.gif" width="260" alt="DIRTBIKE demo"></td>
-<td align="center" width="33%"><img src="games/chromabreak/screenshots/demo1.gif" width="260" alt="ChromaBreak demo"></td>
-<td align="center" width="33%"><img src="games/micro-sokoban/screenshots/1.3/demo1.gif" width="260" alt="MICRO-SOKOBAN demo"></td>
-</tr>
-<tr>
-<td align="center"><b>🏍️ DIRTBIKE 1.1</b><br>Motocross with real physics, now with paddles<br><a href="https://habib256.github.io/pom2/wasm/?preset=ii%2B&url=https://raw.githubusercontent.com/habib256/pom2games/main/dist/DIRTBIKE.dsk">▶ Play</a> · <a href="https://github.com/habib256/pom2games/releases/tag/dirtbike-1.1">release</a></td>
-<td align="center"><b>🌈 ChromaBreak 1.1</b><br>16-colour brick-breaker, smooth joystick<br><a href="https://habib256.github.io/pom2/wasm/?preset=iie&url=https://raw.githubusercontent.com/habib256/pom2games/main/dist/CHROMABREAK.po">▶ Play</a> · <a href="https://github.com/habib256/pom2games/releases/tag/chromabreak-1.1">release</a></td>
-<td align="center"><b>📦 MICRO-SOKOBAN 1.3</b><br>454 puzzles, sturdier saves<br><a href="https://habib256.github.io/pom2/wasm/?preset=ii%2B&url=https://raw.githubusercontent.com/habib256/pom2games/main/dist/MICRO-SOKOBAN.dsk">▶ Play</a> · <a href="https://github.com/habib256/pom2games/releases/tag/micro-sokoban-1.3">release</a></td>
-</tr>
-</table>
+### On a real Apple II or another emulator
 
-## 🎮 All the games
+Download the disk from the game's **Release** link above. ChromaBreak (`.po`)
+requires an enhanced Apple //e or //c with 128 KB. Micro-Sokoban and Dirt Bike
+(`.dsk`) run on an Apple II+ with 48 KB or later. Dirt Bike and ChromaBreak
+have also been tested on a real //e.
 
-| | Game | Machine | |
-|---|---|---|---|
-| 🏍️ | [**DIRTBIKE**](games/dirtbike/README.md) — side-view motocross, 30 tracks, flips and wheelies | II+ 48 KB | [▶ Play](https://habib256.github.io/pom2/wasm/?preset=ii%2B&url=https://raw.githubusercontent.com/habib256/pom2games/main/dist/DIRTBIKE.dsk) |
-| 👾 | [**WARGALAGA II**](games/wargalagaii/README.md) — Warblade-style shooter, 100 levels, bosses, Mockingboard | //e or //c 128 KB | [▶ Play](https://habib256.github.io/pom2/wasm/?preset=iie&url=https://raw.githubusercontent.com/habib256/pom2games/main/dist/WARGALAGAII.po) |
-| 🤖 | [**ROBOT SPACE STATION**](games/robotspacestation/README.md) — program maintenance drones from the inside: logic gates, chips you burn, twenty missions | //e or //c 128 KB, mouse | [▶ Play](https://habib256.github.io/pom2/wasm/?preset=iie&url=https://raw.githubusercontent.com/habib256/pom2games/main/dist/ROBOTSTATION.po) |
-| 🏔️ | [**NEOWILDERNESS XL**](games/neowilderness/README.md) — *Wilderness* (1985) reborn in 16-colour 3D | //e or //c 128 KB | [▶ Play](https://habib256.github.io/pom2/wasm/?preset=iie&url=https://raw.githubusercontent.com/habib256/pom2games/main/dist/NEOWILDERNESSXL.po) |
-| 🌈 | [**CHROMABREAK**](games/chromabreak/README.md) — 60 sectors in double hi-res at 30 fps | //e or //c 128 KB | [▶ Play](https://habib256.github.io/pom2/wasm/?preset=iie&url=https://raw.githubusercontent.com/habib256/pom2games/main/dist/CHROMABREAK.po) |
-| 🧱 | [**ARKABREAKOUT**](games/arkabreakout/README.md) — ChromaBreak squeezed into 48 KB HGR | II+ 48 KB | [▶ Play](https://habib256.github.io/pom2/wasm/?preset=ii%2B&url=https://raw.githubusercontent.com/habib256/pom2games/main/dist/ARKABREAKOUT.dsk) |
-| 💡 | [**LIGHT3DBALL**](games/light3dball/README.md) — keep the ball alive down a 3D corridor | II+ 48 KB | [▶ Play](https://habib256.github.io/pom2/wasm/?preset=ii%2B&url=https://raw.githubusercontent.com/habib256/pom2games/main/dist/LIGHT3DBALL.dsk) |
-| 🐉 | [**MAZE3D**](games/maze3d/README.md) — wire-frame dungeon crawler, a dragon at the bottom | II+ 48 KB | [▶ Play](https://habib256.github.io/pom2/wasm/?preset=ii%2B&url=https://raw.githubusercontent.com/habib256/pom2games/main/dist/MAZE3D.dsk) |
-| 🗡️ | [**ROGUE**](games/rogue/README.md) — roguelike from POM1: 13 floors, a demon, sounds (on a Mockingboard if present); on the E-Z Color (TMS9918A) card in any slot, or in double hi-res | II+ 48 KB + E-Z Color, or //e //c 128 KB | [disk](dist/ROGUE.dsk) |
-| 📦 | [**MICRO-SOKOBAN**](games/micro-sokoban/README.md) — 454 Microban puzzles and a tutorial | II+ 48 KB | [▶ Play](https://habib256.github.io/pom2/wasm/?preset=ii%2B&url=https://raw.githubusercontent.com/habib256/pom2games/main/dist/MICRO-SOKOBAN.dsk) |
-| ♟️ | [**CHESS**](games/chess/README.md) — play the computer, a friend, or watch | II+ 48 KB | [▶ Play](https://habib256.github.io/pom2/wasm/?preset=ii%2B&url=https://raw.githubusercontent.com/habib256/pom2games/main/dist/CHESS.dsk) |
-| 🎯 | [**PINBALL**](games/pinball/README.md) — Bill Budge's Pinball Construction Set, with mouse | II+ 48 KB or //c | [▶ Play](https://habib256.github.io/pom2/wasm/?preset=ii%2B&url=https://raw.githubusercontent.com/habib256/pom2games/main/dist/PINBALL.dsk) |
-| 🐍 | [**SNAKE**](games/snake/README.md) — the classic, five levels, in 9.5 KB of C | II+ 48 KB | [▶ Play](https://habib256.github.io/pom2/wasm/?preset=ii%2B&url=https://raw.githubusercontent.com/habib256/pom2games/main/dist/SNAKE.dsk) |
+## Games in development
+
+**These games have no public release yet and are not available to play online.**
+Each title links to the project's development notes.
+
+| Project | Description | Target machine |
+|---|---|---|
+| [ARKABREAKOUT](games/arkabreakout/README.md) | A 48 KB version of ChromaBreak in hi-res | II+ 48 KB |
+| [CHESS](games/chess/README.md) | Chess against the computer or a friend, with a spectator mode | II+ 48 KB |
+| [CUTROPE](games/cutrope/README.md) | Cut ropes and bounce candy into a frog's mouth across 25 levels | II+ 48 KB |
+| [LIGHT3DBALL](games/light3dball/README.md) | Keep a ball in play down a 3D corridor | II+ 48 KB |
+| [MAZE3D](games/maze3d/README.md) | A wireframe dungeon with a dragon at the bottom | II+ 48 KB |
+| [NEOWILDERNESS XL](games/neowilderness/README.md) | A 16-colour 3D adaptation of *Wilderness* (1985) | //e or //c 128 KB |
+| [PINBALL](games/pinball/README.md) | Bill Budge's Pinball Construction Set with mouse support | II+ 48 KB or //c |
+| [ROBOT SPACE STATION](games/robotspacestation/README.md) | Wire logic gates inside maintenance drones to complete 20 missions | //e or //c 128 KB, mouse |
+| [ROGUE](games/rogue/README.md) | Explore 13 dungeon floors and face a demon | II+ 48 KB with E-Z Color, or //e or //c 128 KB |
+| [SNAKE](games/snake/README.md) | Five levels of classic Snake in 9.5 KB of C | II+ 48 KB |
+| [WARGALAGA II](games/wargalagaii/README.md) | A space shooter with 100 levels, bosses and Mockingboard audio | //e or //c 128 KB |
+| [WILDERNESS II+](games/wilderness/README.md) | Survive a plane crash and navigate to the ranger station | II+ 48 KB |
 
 <table><tr>
 <td><img src="games/wargalagaii/screenshots/demo.png" width="200" alt="WARGALAGA II"></td>
@@ -59,14 +59,6 @@ assembly and C; DIRTBIKE and ChromaBreak are tested on a real //e.
 <td><img src="games/robotspacestation/screenshots/drone.png" width="200" alt="ROBOT SPACE STATION"></td>
 <td><img src="games/rogue/screenshots/dungeon.png" width="200" alt="ROGUE on the E-Z Color card"></td>
 </tr></table>
-
-## 💾 On a real Apple II or another emulator
-
-Take the disks from the [Releases](https://github.com/habib256/pom2games/releases)
-or from [`dist/`](dist/): `.dsk` files are DOS 3.3 floppies for an Apple II+
-or later, `.po` files are ProDOS volumes for an enhanced //e or //c with 128 KB.
-They boot in AppleWin, MAME or Virtual ][, from a floppy or a floppy
-emulator. On **MiSTer**, use the `.woz` twins in [`dist/woz/`](dist/woz/).
 
 ## Technical demos
 
@@ -85,18 +77,20 @@ The games still share the AYS audio engine and graphics libraries under `dev/`.
 
 ## 🛠️ For developers
 
-Everything builds from source with [cc65](https://cc65.github.io/), Python 3 and a
-C/C++ compiler (`fhpack` for the LZ4FH titles, `a2run` for the tests);
-the shared libraries, the headless emulator `a2shot` and the test harness live
-in [`dev/`](dev/). Each game folder has its own `README.md`, most also a
-`TODO.md`.
+The [games](games/) are written in 6502 assembly and C. Build them with
+[cc65](https://cc65.github.io/), Python 3 and a C/C++ compiler.
+The [development kit](dev/) includes the shared libraries, the headless
+emulator `a2shot`, the test harness, `fhpack` for LZ4FH titles and `a2run` for tests.
+
+[`dist/`](dist/) contains development builds, including [WOZ images for MiSTer](dist/woz/).
+For published versions, use the [release links](#released-games) above.
 
     make                 # games, demos and Hello
     make games           # games only
     make demos           # graphics, audio and physics
     make test-games      # fast tests for games
     make test-demos      # tests for all nine demos
-    make -C games/chess run    # build one game and run it in POM2
+    make -C games/dirtbike run    # build one game and run it in POM2
     make test            # fast tests (make test-all: both tiers, about an hour)
     make check           # rebuild those disks, fail if dist/ does not match
 
