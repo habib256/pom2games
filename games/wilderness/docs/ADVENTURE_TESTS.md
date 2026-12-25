@@ -1,10 +1,9 @@
 # Comparaison des aventures avec l'original
 
 La parité d'une aventure complète n'est **pas validée**. La suite compare les mêmes
-commandes dans les deux jeux Apple II. Les cinq scénarios courts et une marche
-native jusqu’à x70/y86 concordent, mais ils ne couvrent pas encore
-le trajet complet crash → rangers. Les tests du port contre un
-modèle Python ne suffisent pas à établir cette parité.
+commandes dans les deux jeux Apple II. Elle couvre cinq scénarios courts,
+une marche jusqu’à x70/y86 et un voyage jusqu’à x97/y88. Le trajet complet
+du crash aux rangers reste à comparer.
 
 ## Exécution
 
@@ -61,7 +60,8 @@ Chaque étape conserve mémoire, capture d'écran et état normalisé. On compar
 heure, date, temps écoulé, santé, température corporelle, frissons/sueur,
 compteurs de boisson/repas/repos, déficits, énergie, position, direction,
 objets et stocks accessibles, charge, hasard partagé, cadence de santé,
-air, vent, ressenti et intérieur/extérieur. Les flottants
+air, vent, ressenti, état du ciel, visibilité, calendrier des fronts,
+immersion, crédit d'eau par once, tolérance et intérieur/extérieur. Les flottants
 ont une tolérance de 0,000002 ; la direction admet une demi-unité du port
 (560 azimuts contre 360 degrés). Les autres différences sont rapportées.
 
@@ -85,14 +85,14 @@ mange 8 oz de fromage depuis le sac puis se repose une heure.
 | Scénario | Points observés | Résultat |
 |---|---:|---|
 | `opening` | 6 | 0 différence |
-| `camp` | 12 | 0 différence |
+| `camp` | 17 | 0 différence, y compris au changement de jour |
 | `overnight` | 10 | 0 différence |
 | `travel` | 10 | 0 différence |
 | `discovery` | 10 | 0 différence |
 | `march` | 61 | 0 différence jusqu’à x70/y86 |
-| `encounter` | 83 | 0 différence jusqu’à x80/y86, ours, crotale, échecs de SCARE, venin et soins |
+| `encounter` | 109 | 0 différence jusqu’à x97/y88, ours, crotale, soins, pluie, traversée et seconde nage |
 
-Les sept scénarios totalisent 185 commandes et sept contrôles de départ.
+Les sept scénarios totalisent 216 commandes et sept contrôles de départ.
 Ils ont été rejoués avec les mêmes empreintes des trois images des deux
 moteurs. Ils utilisent la géographie Sierra native, sans cabane ajoutée
 ni déplacement imposé dans la mémoire du jeu. L’exécution avec
@@ -104,6 +104,15 @@ mêmes tirages aléatoires et la même cadence de santé. WALK utilise la charge
 la santé, la météo et la pente originales, avec des pas d’une unité native
 (une demi-case du port). Un dernier pas admis peut dépasser la durée demandée.
 Les actions sans déplacement conservent leurs propres tirages de ressources.
+
+Dans `encounter`, le premier orage interrompt le repos. Le trajet continue
+pendant la nuit, avec une rencontre et des soins, puis jusqu'à l'eau.
+La commande 100 parcourt quatre unités de carte en vingt minutes. Le dernier
+mouvement de nage examine la terre ferme sans déplacer le nageur hors de
+l'eau. La marche suivante coûte 35 minutes. Le second pas de 23 minutes
+se divise en 20 puis 3 minutes, avec un seul déplacement et un seul décompte
+de distance. La seconde nage dure 17 minutes. La comparaison inclut les
+deux commandes de boussole suivantes pour déceler un décalage du hasard.
 
 ## Géographie et portée des preuves
 
@@ -124,17 +133,13 @@ collecte d’eau, rencontre, nuit et sortie sur la rive opposée.
 
 ## Validation encore à terminer
 
-Le prolongement de `march` vers la rivière et les rangers est en cours.
-Les 83 premiers points concordent, y compris la marche après l’ours,
-SCARE RATTLER, le venin, USE SNAKEBITE KIT et le hasard partagé.
-Le repos suivant diverge : l’original interrompt après quatre heures
-quand la météo se dégrade, alors que le port poursuit deux heures de plus
-avant une découverte. Le dernier
-rapport est `build/parity-native-prefix/report.json`, arrêté à la différence.
-Les réactions animales, la collecte/consommation d’eau sauvage, la vie des
-rencontres et les transitions rive/eau doivent concorder dans ce trajet.
-Il doit aussi inclure une cabane découverte naturellement, les nuits,
-les repas et l’hydratation, puis une victoire observée dans les deux jeux.
+Le voyage se termine encore dans l'eau. Dans l'original, à cet endroit,
+`WALK` est refusé avant la demande de durée. Le pilote du port demande
+encore une durée. La suite doit couvrir cette distinction, la sortie de
+l'eau, une cabane découverte naturellement, d'autres nuits et enfin
+une victoire observée dans les deux jeux. Les scénarios vérifient les
+champs décrits plus haut. Ils ne comparent pas tous les textes, les sons
+ou la position exacte de chaque animal.
 Les variantes de mort, blessures/soins et reprise de sauvegarde restent
 à compléter. Voir [TODO.md](../TODO.md).
 

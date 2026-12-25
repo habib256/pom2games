@@ -70,9 +70,11 @@ make playdisk        # prépare cette copie pour un autre émulateur
 make run             # lance l'image de travail dans POM2
 make preview         # crée build/WILDERNESS-IIplus.zip
 make check-preview   # vérifie l'archive et joue sur des copies DSK et WOZ
+make release-check   # enchaîne les contrôles hors ligne de la préversion
 make test            # tests rapides dans l'émulateur a2shot (environ une minute)
 make test-long       # scénarios longs dont l'arrivée et les sauvegardes
 make test-maps       # sauvegardes et changements de carte aux dix niveaux
+make test-routes     # dix arrivées et une défaite tardive au clavier
 make test-endurance  # deux voyages avec redémarrage après chaque action
 make fuzz            # comparaisons de rendu plus longues
 make SEED=7 LEVEL=8   # autre carte, difficulté 1 à 10
@@ -109,12 +111,12 @@ routines de forêt et décompresse les autres fichiers résidents depuis le
 tampon de la future page HGR à `$2000`. La
 disquette place les listes de secteurs avant les données et utilise un ordre
 de secteurs adapté aux lectures DOS. Sur la carte par défaut, les blocs résidents
-et leur remplissage occupent 24 798 octets et deviennent 16 237 octets
+et leur remplissage occupent 24 814 octets et deviennent 16 325 octets
 répartis dans deux fichiers. L'entrelacement
 de neuf secteurs reçoit un décalage d'un secteur physique entre pistes.
-La première invite arrive en 45,55 s en DSK et 45,10 s en WOZ dans le
+La première invite arrive en 44,18 s en DSK et 43,61 s en WOZ dans le
 cœur POM2 à la vitesse Apple II, premier rendu compris. Le moteur démarre
-respectivement à 19,70 s et 19,55 s. Pour refaire ces mesures, lancer
+respectivement à 19,74 s et 19,58 s. Pour refaire ces mesures, lancer
 `python3 tools/profile_loading.py build/WILDERNESS.dsk build/WILDERNESS.woz`.
 `python3 tests/test_boot.py` vérifie chaque octet après décompression et
 couvre aussi une carte qui exige un fichier de plus.
@@ -129,14 +131,14 @@ de modules, indépendamment du nombre de secteurs lus ou écrits.
 | Commande | Secondes | Chargements |
 |---|---:|---:|
 | VIEW | 5,70 | 0 |
-| LOOK R | 7,95 | 2 |
-| STATUS | 9,34 | 3 |
-| REST 1 H | 37,93 | 10 |
-| SLEEP 8 H | 51,06 | 14 |
-| WALK 1 H | 65,56 | 18 |
-| RUN 1 H | 89,02 | 25 |
-| SAVE sur disquette vierge | 26,07 | 4 |
-| RESTORE sans sauvegarde | 20,69 | 4 |
+| LOOK R | 8,17 | 2 |
+| STATUS | 9,77 | 3 |
+| REST 1 H | 28,57 | 6 |
+| SLEEP 8 H | 35,88 | 8 |
+| WALK 1 H | 60,16 | 16 |
+| RUN 1 H | 84,04 | 23 |
+| SAVE sur disquette vierge | 26,71 | 4 |
+| RESTORE sans sauvegarde | 21,12 | 4 |
 
 `python3 tools/profile_actions.py` relève les cycles, les chargements,
 l'état et l'empreinte de l'image pour les six premières lignes.
@@ -389,9 +391,11 @@ en aventure complète.
 STATUS affiche `DONE` : 0 % au crash, progression selon la distance directe
 restante, 100 % après une arrivée effective. `TO … CELLS` indique cette
 distance arrondie au-dessus, fractions de case comprises. Un détour peut
-faire redescendre la progression. Le score d’efficacité hérité de l’original
-est conservé dans le bilan final sous `NATIVE JOURNEY SCORE` : ce score
-n’est pas une mesure du chemin parcouru.
+faire redescendre la progression. Sur les cartes générées, le bilan reprend
+cette mesure sous `ROUTE DONE`, suivie du nombre de cases restantes sous
+`LEFT`. Tant que les rangers ne vous ont pas accueilli, le jeu limite la
+progression à 99 %. Seule la disquette de comparaison Sierra affiche encore
+le score d’efficacité de l’original sous `NATIVE JOURNEY SCORE`.
 
 `FILL CANTEEN` et `REFILL CANTEEN` remplissent la gourde transportée à 64 OZ
 (2 quarts), sans quantité. L’eau doit être sur la case ou dans l’une des huit
@@ -450,11 +454,12 @@ réussite ATTACK interprétée comme défense restent des adaptations du port.
 La chasse et la récupération d’une carcasse ne sont pas implémentées.
 Les filtres, taux, réglage NATURE et remplacements Sierra sont conservés.
 
-L’arrivée ouvre un écran dédié : accueil des rangers, durée totale en
-minutes, pas effectués, distance cumulée en cases, nombre de rencontres, santé et provisions finales,
-puis score natif. Il reste affiché jusqu’à une touche explicite. La mort a
-également son bilan. La distance compte une demi-case par pas de marche ou de
-nage, affichée avec `.5` si nécessaire.
+À l’arrivée, les rangers vous accueillent. Le bilan rappelle la durée du
+voyage, les pas effectués, la distance cumulée, les rencontres, la santé
+et les provisions finales. Chaque pas de marche ou de nage compte pour
+une demi-case. En cas de décès, le bilan détaille aussi les pertes de santé.
+Appuyez sur `R` pour repartir du crash ou sur Entrée pour revenir au DOS.
+Le redémarrage conserve la sauvegarde. Tapez `RESTORE` pour la reprendre.
 
 Le ciel violet, la terre verte, l’eau violette et la neige blanche sont les
 couleurs explicitement définies dans `src/wild.s`.
@@ -469,8 +474,8 @@ La comparaison avec Sierra nécessite des images locales distinctes.
 prépare les données de travail. Ensuite
 `make test-original` exécute les mêmes commandes dans le jeu original et
 le port, sur des copies privées des disques locaux. Les cinq scénarios courts,
-la marche jusqu’à x70/y86 et les rencontres jusqu’à x80/y86 concordent sur
-192 contrôles, y compris le vent, le ressenti, la charge et le hasard partagé.
+la marche jusqu’à x70/y86 et les rencontres jusqu’à x97/y88 couvrent
+223 contrôles, y compris le vent, le ressenti, la charge et le hasard partagé.
 La comparaison d'une
 aventure complète crash → rangers reste à faire. Les scénarios,
 preuves et limites sont décrits dans [ADVENTURE_TESTS.md](docs/ADVENTURE_TESTS.md).

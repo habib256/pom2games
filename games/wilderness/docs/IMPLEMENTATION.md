@@ -125,9 +125,12 @@ blessures/équipement restent à comparer sur une aventure complète. Les pas de
 ne sont pas encore pris en charge par l'interface de simulation.
 Manger et boire réduisent les déficits selon les conversions actuelles :
 la nourriture crédite `0,8 × kcal / poids`, l'eau 0,38 heure par once au
-départ, et l'humidité des aliments contribue à l'hydratation. La conversion
-d'eau varie dans l'original avec la transpiration : cette variation reste
-à porter. Boire à la gourde ne prend aucun temps ; un repas dure 16 minutes,
+départ, et l'humidité des aliments contribue à l'hydratation. Sur Sierra,
+la température maximale quotidienne ajuste la tolérance au manque d'eau
+et le crédit par once. La collecte à la rivière peut être partielle et le
+risque lié à l'eau non traitée utilise le même générateur que la météo.
+Les cartes générées gardent le remplissage de dix minutes et le risque
+indépendant de 1 sur 8. Boire à la gourde est instantané. Un repas dure 16 minutes,
 avec métabolisme 2,31 kcal/min. Les transferts d'objets ne consomment pas
 encore de temps.
 
@@ -155,15 +158,27 @@ etc.) passent directement de l'analyse numérique au code résident, sans
 charger le vocabulaire puis recharger l'analyse numérique. `SLEEP` seul
 utilise également ce chemin et demande la durée. Les commandes qualifiées
 conservent l'analyse complète. Sur la première scène, le sommeil de huit
-heures utilise quatorze chargements de modules. `test_sleep.py` compare la
-santé, l'inventaire et l'image à un REST avec invite.
+heures utilise huit chargements de modules avec `NATURE 0`. L'absence
+d'animal économise un aller-retour vers WILDTRE au début et à chacun
+des deux contrôles de santé. `test_sleep.py` compare la santé,
+l'inventaire et l'image à un REST avec invite.
 
-Les tests différentiels [d'aventure](ADVENTURE_TESTS.md) vérifient ces règles
-dans les deux exécutables. Les premiers compteurs concordent, mais le test
-global échoue encore sur la météo et la marche. Le choix du pas ne porte
-pas encore tous les plafonds météo, thermiques et pathologiques de l'original.
-LOOK cardinal ajoute la déclinaison magnétique de l'en-tête ; l'erreur
-aléatoire de précision de la boussole originale reste absente.
+Les tests différentiels [d'aventure](ADVENTURE_TESTS.md) vérifient le
+changement de jour, les interruptions de repos et deux mises à l'eau.
+Les plafonds de durée en cas de blessure et les réactions animales
+restent à vérifier au-delà de ces trajets. La boussole tenue en main
+introduit une erreur aléatoire. Sur Sierra, `LOOK AZ` ajoute la déclinaison
+et l'erreur à l'angle en degrés avant l'arrondi au 1/560 de tour.
+
+Sur Sierra, la pente à l'entrée de la rivière détermine la vitesse de nage.
+Le dernier mouvement jusqu'à la rive consomme du temps et inspecte la terre
+ferme. Le joueur reste dans la dernière demi-case d'eau. Le contrôle
+suivant intervient après 20 minutes, avec des vêtements mouillés. Un pas
+long peut comporter plusieurs intervalles de simulation. Seul le premier
+compte dans la distance et déclenche les rencontres de déplacement.
+La nage plafonne la durée de chaque intervalle à 15 minutes. Un effort
+au-dessus de 0,04 × poids corporel ajoute au déficit de repos 1,3 ×
+le rapport entre métabolisme et seuil, à chaque contrôle de santé.
 
 ### Objets et charge
 
@@ -1118,8 +1133,8 @@ La saisie vérifie le seuil d’admission de 4 minutes pour un pas de 9 minutes,
 le refus à 3 minutes et un budget exact. Le trajet vers la cabane utilise
 six demi-pas en 54 minutes ; le retour après repos contrôle le nombre de
 pas malgré le changement de santé et de cadence. La marche de quatre heures
-vérifie 25 demi-pas, 237 minutes consommées, les mises à jour de santé,
-les chargements des modules et les écritures différentielles de MAP.
+vérifie 26 demi-pas, 236 minutes consommées, les trois mises à jour de
+santé, les 14 chargements de MAP et les écritures différentielles.
 
 ## Transitions vidéo
 

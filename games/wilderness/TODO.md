@@ -33,8 +33,13 @@ The lots below give the proposed order of work.
   treatment, five reboots and two crossings. Verify saves at levels 1–10.
 - [x] Record keyboard routes to the rangers for seed 1985 at all ten
   difficulties. Keep the failed level-seven attempt as a control.
-- [ ] Decide how to present the native score. The level-seven heat loss
-  also reaches 100%, so the score alone cannot identify a victory.
+- [x] Reserve 100% for arrival on generated maps. Show cells remaining
+  and exercise both outcomes on level seven. Keep the historical score
+  on the local comparison disk only.
+- [x] Restart from the result screen, recover a save, win again and
+  return to DOS. Transfer WLS 1 records to a new disk of the same map.
+- [x] Group offline tests in `make release-check`. Require both emulators
+  and reject custom build options before running the suite.
 - [ ] Observe a first playthrough by someone unfamiliar with the route.
   Evaluate navigation, travel time, energy costs and incentives to camp.
 - [ ] Confirm redistribution terms for all inputs, including the DOS tracks.
@@ -48,12 +53,15 @@ The lots below give the proposed order of work.
 The `make test-original` driver runs the original on ROM and the port with
 the same commands. It keeps the observations and fails on every
 difference, without ignoring an unfinished command. The five short scenarios,
-the native walk to x70/y86 and the encounter sequence to x80/y86 match
-at 192 checkpoints. Arrival at the rangers remains to be compared.
+the native walk to x70/y86 and the encounter sequence to x97/y88 cover
+223 checkpoints. Arrival at the rangers remains to be compared.
 See [ADVENTURE_TESTS.md](docs/ADVENTURE_TESTS.md).
 
-- [ ] Compare the compass error with a compass in hand, raster walking steps
-  and costs across a full adventure. Check remembered and accessible stocks.
+- [x] Check a storm interruption, overnight hydration, a failed bear
+  response, water collection, a crossing, wet clothes and an uphill step
+  split across a health check. Compare the next magnetic bearings.
+- [ ] Continue swimming toward the next dry bank. Check midstream refusals,
+  raster steps, energy costs and remembered stocks on the rest of the route.
 - [ ] Keep the geography and sites of the original map without losing
   the odd cells; establish a replayable crash → rangers route.
 - [ ] Compare this route up to the victory, with meals, hydration,

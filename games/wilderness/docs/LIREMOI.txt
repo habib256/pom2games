@@ -18,6 +18,8 @@ région, nord en haut. MAP permet d'explorer les environs avec les flèches.
 Échap ramène à la vue. Pour un cap précis, tapez USE COMPASS, puis LOOK AZ.
 Saisissez un angle entre 0 et 359 degrés depuis le nord magnétique.
 Les flèches gauche et droite tournent la vue quand la ligne est vide.
+Dans STATUS, DONE indique votre progression vers le poste et TO indique
+la distance restante en cases. Un détour peut faire baisser DONE.
 
 AVANCER
 WALK 30 MIN    Marcher une demi-heure. RUN 30 MIN est plus rapide
@@ -57,7 +59,12 @@ est inutilisable. Gardez une copie de la disquette avant toute réparation.
 Si l'émulateur fonctionne en lecture seule ou oublie les écritures à la
 fermeture, utilisez un support persistant. Les sauvegardes ne sont pas
 synchronisées entre DSK et WOZ. QUIT puis Y quitte sans sauvegarde.
-Après le bilan, appuyez sur une touche puis redémarrez sur la disquette.
+
+FIN DE PARTIE
+ROUTE DONE atteint 100 % à l'arrivée chez les rangers. En cas de décès,
+LEFT indique la distance restante. Lisez aussi les pertes de santé.
+Appuyez sur R pour repartir du crash ou sur Entrée pour revenir au DOS.
+R conserve la sauvegarde. Tapez RESTORE à la nouvelle invite pour reprendre.
 
 PÉRIMÈTRE
 Ce port propose le voyage du crash aux rangers sur une région générée.

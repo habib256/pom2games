@@ -99,8 +99,10 @@ Les crédits sont appliqués avant cette actualisation. REST soustrait
 déficit alimentaire, avec apport d'eau selon l'humidité de l'aliment ; sa
 date vaut `elapsed + 16 × 0,017`. Son compteur vaut d'abord 0, puis remonte
 au minimum 0,5 lors de l'actualisation. Boire à la gourde crédite initialement
-0,38 heure par once et remet son compteur à 0,5. La conversion hydrique
-change avec la transpiration dans l'original, ce qui reste à porter.
+0,38 heure par once et remet son compteur à 0,5. Au changement de jour
+sur Sierra, pour k = maximum thermique journalier / 120, la tolérance
+passe à 264 − 216 × k² et le crédit par once à 0,73 − 0,6 × k. Le trajet
+de référence passe ainsi à 186,24 heures et 0,37 heure par once.
 Les déficits négatifs sont conservés jusqu'au calcul de santé, qui les borne
 à zéro ; effacer un crédit dès la commande change le résultat du prochain pas.
 
@@ -188,12 +190,16 @@ les premiers écarts du port. Un déficit non positif donne 100 %.
 | 17 | Starvation | 100 · (1 − (A1[23] / A2[23])²), tolérance 480 |
 | 18 | Exhaustion | 100 · (1 − (A1[24] / A2[24])²), tolérance 68 |
 | 19 | Altitude sickness | 100 si A×10 < 5·H + 100 ; sinon 100 · (1 − 0,00144 · A²), A = altitude en milliers de pieds ; 100 aussi quand l'objet 49 (OXYGEN) est en usage (table `$4098`) |
-| 20 | Hypothermia | 100 − 1,2 · d², d = 98,6 − T (d/2 si soignée) |
-| 21 | Hyperthermia | 100 − 2,7 · d² (d/2 si soignée) |
+| 20 | Hypothermia | 100 − ENT(2,7 · d²), d = max(0, 98,6 − T) |
+| 21 | Hyperthermia | 100 − ENT(1,2 · d²), d = max(0, T − 98,6) |
 
-T = température corporelle `$4C70` (°F). L'affectation 16 = déshydratation /
-17 = inanition (tolérances 190,5 / 480 h) mérite confirmation **(?)** :
-l'ordre suit les libellés, mais les durées surprennent.
+T est la température corporelle en °F (`$4C70`). Les deux dernières
+lignes décrivent le cas sans soins. `tests/test_temperature_health.py
+--original` mesure les facteurs de T0B/S0D sur 113 températures. Sur les
+106 valeurs où la perte tient dans un octet, les résultats concordent.
+De 87,25 à 88,75 °F par quarts de degré, le compteur de l'original
+déborde et rétablit une partie de la santé. Le port borne le facteur à
+zéro pour ces sept valeurs. Cette règle concerne la simulation du jeu.
 
 Mesuré : santé 100 → 98 % à la première heure (vent et 42 °F au départ), puis
 stable au repos ; 100 → 97 % après la première marche.
@@ -394,8 +400,10 @@ SWIM. `m0AC:$5BC0-$5BEC` conserve ce 2, sinon choisit 0/1 selon l'événement
 `m0B2` choisit alors la table sèche `$4AE6` ou mouillée `$4AF2` et double la
 perte globale dans le cas 2. Les anciennes mentions de « grotte » et de
 « sac de couchage » étaient erronées : le +25 vient du drapeau du feu,
-second jeu d'objets B2[13] (nom FIRE = 88). Le sélecteur d’immersion est maintenant intégré ; les fronts de pluie et
-leurs protections restent à relier au modèle météo.
+second jeu d'objets B2[13] (nom FIRE = 88). Le port applique la protection
+de l'imperméable et des abris. Sierra utilise le ciel précédant la mise à
+jour du front. Le premier contrôle de santé après une traversée applique
+l'état mouillé, même quand la pluie a cessé.
 
 
 ### Vêtements mouillés et immersion vérifiés sur la ROM

@@ -118,7 +118,7 @@ une nuit en cabane, la tente, les deux traversées et cinq redémarrages.
 et vérifie les refus entre cartes incompatibles.
 
 `make test-endurance` rejoue les deux itinéraires d'abord en continu,
-puis avec 13 et 37 redémarrages. Chaque fois, le test ouvre la dernière
+puis avec 19 et 37 redémarrages. Chaque fois, le test ouvre la dernière
 image écrite dans un nouveau processus. Il vérifie les numéros de génération,
 le contenu des deux fichiers, les données restaurées, le texte et l'image.
 La consultation de STATUS doit rendre la vue exacte qu'elle vient de

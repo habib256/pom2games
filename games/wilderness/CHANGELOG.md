@@ -9,6 +9,22 @@ tracked in [TODO.md](TODO.md) and the limits of the port in
 
 ### Local II+ playtest
 
+- Add a safe migration path for WLS 1 records to a clean DSK with the same
+  map. The source and existing destination files remain untouched.
+- Allow replay from the end screen with R and keep the last save. Return
+  to BASIC with Return. On generated maps show progress and distance left,
+  reserving 100% for arrival.
+- Fix cold and heat damage, including whole-point rounding. Clamp extreme
+  cold damage at zero health. Recheck all ten wins and the late loss.
+- Skip redundant wildlife overlay reads. Eight hours of uninterrupted sleep
+  at the crash now need eight module loads instead of fourteen at NATURE 0.
+- Extend the optional Sierra route through the storm, the next day and
+  two swims. Account for strenuous effort, the wet interval after swimming,
+  the last stroke at the bank and long steps spanning a health check.
+- Compress the screen, status and medical modules on the comparison disk
+  to keep room for 24 terrain banks. Group offline checks in
+  `make release-check`.
+
 - Build five original drawings offline and keep the optional Journey
   comparison assets separate. Package deterministic DSK and WOZ images,
   instructions, the code licence and checksums with `make preview`.
@@ -33,7 +49,7 @@ tracked in [TODO.md](TODO.md) and the limits of the port in
   hours, minutes and ounces in action reports.
 - Exercise five cold resumes on a second expedition from the ZIP, a loss
   from waiting on WOZ and saved games on twenty generated maps.
-- Compare uninterrupted play with 50 cold restores across both expeditions.
+- Compare uninterrupted play with 56 cold restores across both expeditions.
 - Record a successful route at every difficulty for seed 1985 and a second
   level-seven route ending in defeat. Replay them with `tests/test_routes.py`.
 - Prepare optional Sierra comparisons from local program and Journey

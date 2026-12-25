@@ -69,26 +69,27 @@ Voir [Sauvegardes](SAVE.md).
 
 Depuis `games/wilderness`, une construction ordinaire n'a besoin d'aucune
 disquette de référence. Utiliser une arborescence vierge ou conserver les
-parties à part. Exécuter les cibles successivement si elles partagent le
-même dossier de compilation.
+parties à part. Pour tout exécuter dans l'ordre, lancer
+`make release-check TEST_JOBS=4`. Pour isoler une étape, les cibles
+suivantes partagent le même dossier de compilation.
 
 ```sh
-make preview
-make test
-make test-long TEST_JOBS=4
-make test-maps
 make check-preview
+make test
+make test-maps
+make test-routes
 make test-endurance
+make test-long TEST_JOBS=4
 ```
 
-Le dernier essai compare deux trajets continus à leur reprise après chaque
+`test-endurance` compare deux trajets continus à leur reprise après chaque
 action, disque réouvert dans un nouveau processus. Les tests de fidélité
 à Sierra font l'objet d'un [protocole distinct](ADVENTURE_TESTS.md).
 
 ### Rejouer les dix niveaux
 
-Après la construction du jeu et de `a2run` par `make test-maps`, lancer
-`python3 tests/test_routes.py` pour tous les niveaux ou
+Lancer `make test-routes` pour tous les niveaux. Une fois le jeu et
+`a2run` construits, on peut lancer
 `python3 tests/test_routes.py 1 7` pour une sélection. Le fichier des
 [parcours](../tests/fixtures/generated_routes.json) révèle les solutions.
 Le pilote d'exploration a utilisé les coordonnées du joueur pour estimer
@@ -96,9 +97,12 @@ les caps. Le rejeu suit les commandes enregistrées sans consulter la position
 pour décider. Il contrôle la fréquence des rencontres, la cabane, le type
 de fin et les sept valeurs affichées au bilan.
 
-Au niveau 7, deux séquences reproduisent une défaite par hyperthermie et une
-victoire après une nuit supplémentaire. Toutes deux obtiennent 100 % au
-score natif. Lire le titre du bilan et la santé finale pour les distinguer.
+Au niveau 7, les deux séquences partagent le début du voyage. L’une aboutit
+à une victoire, l’autre à une mort à quatre cases des rangers. Vérifier
+`ROUTE DONE` à 100 % et 95 % respectivement. Sur le bilan, vérifier qu'une
+touche sans action laisse le texte visible. Avec `R`, retrouver le crash
+puis la dernière sauvegarde via `RESTORE`. Avec Entrée, vérifier le retour
+à BASIC et l'exécution de `PRINT 13+29`.
 
 ## Relever un incident
 

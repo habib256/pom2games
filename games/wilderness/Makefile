@@ -7,6 +7,8 @@
 #   make transfer   -> migrate records to a new player disk without overwriting
 #   make preview    -> reproducible local DSK + WOZ archive, seed 1985 level 4
 #   make check-preview -> play the archived disks through victory and death
+#   make release-check -> offline II+ checks, including all ten levels
+#   make test-routes -> replay recorded wins and a late loss
 #   make test-maps  -> cold saves and cross-map refusals at all difficulties
 #   make test-endurance -> compare both trips with a reboot after each action
 #   make test       -> fast tier in a2shot (about a minute): boot, map, the
@@ -79,6 +81,23 @@ test-endurance: preview $(A2RUN)
 .PHONY: test-routes
 test-routes: all $(A2RUN)
 	$(PYTHON) tests/test_routes.py
+
+# These targets write to the same build and time cache. Run them in order,
+# even under make -j. TEST_JOBS still parallelizes each emulator suite.
+.PHONY: release-check
+release-check:
+ifeq ($(A2SHOT_HOST),)
+	$(error release-check requires a2shot on macOS arm64 or Linux x86_64)
+endif
+ifneq ($(ART)/$(SEED)/$(LEVEL),local/1985/4)
+	$(error release-check expects ART=local SEED=1985 LEVEL=4)
+endif
+	$(MAKE) check-preview
+	$(MAKE) test
+	$(MAKE) test-maps
+	$(MAKE) test-routes
+	$(MAKE) test-endurance
+	$(MAKE) test-long
 
 $(BUILD)/wild.o: src/medical.s src/hazards.s src/care.s
 $(BUILD)/wild.o: src/clock.inc
