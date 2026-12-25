@@ -10,6 +10,7 @@ HERE = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(HERE / 'tools'), str(HERE.parents[1] / 'dev/tools')]
 from dos33 import catalog, read_file
 from dsk2woz import woz_of
+from graphical_topo import render
 from pack_overlay import unpack
 from scenery import SPRITES
 from transfer_save import template, verify_empty
@@ -23,7 +24,10 @@ def verify(image):
         raise SystemExit('Preview requires SEED=1985 LEVEL=4.')
     if (BUILD / 'art.args').read_text().strip() != 'local':
         raise SystemExit('Preview requires ART=local.')
-    signature = zlib.crc32((BUILD / 'map.bin').read_bytes())
+    grid = (BUILD / 'map.bin').read_bytes()
+    signature = zlib.crc32(grid)
+    if read_file(image, 'WILDTOP') != render(grid):
+        raise SystemExit('WILDTOP does not match the playtest map.')
     sprites = ('WILDPLN', 'WILDBER', 'WILDCOU', 'WILDRAT', 'WILDHUT')
     for name, draw in zip(sprites, SPRITES, strict=True):
         if unpack(read_file(image, name)) != draw().encode():
