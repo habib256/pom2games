@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
 """Build a reproducible local playtest archive, never a saved game."""
-import binascii
 import hashlib
 from pathlib import Path
-import struct
 import sys
 import zipfile
 import zlib
 
 HERE = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(HERE / 'tools'), str(HERE.parents[1] / 'dev/tools')]
-from dos33 import catalog, file_sectors, read_file
+from dos33 import catalog, read_file
 from dsk2woz import woz_of
 from pack_overlay import unpack
 from scenery import SPRITES
+from transfer_save import template, verify_empty
 
 BUILD = HERE / 'build'
 ARCHIVE = BUILD / 'WILDERNESS-IIplus.zip'
@@ -31,16 +30,13 @@ def verify(image):
             raise SystemExit(f'Unexpected artwork in {name}.')
     if len([name for name, *_ in catalog(image) if name.startswith('WILDPAK')]) != 2:
         raise SystemExit('Stock map must fit in two boot packages.')
-    template = read_file(image, 'WILDSAV')[3:15]
-    address, length, magic, crc = struct.unpack('<HH4sI', template)
-    if (address, magic, crc) != (0x2000, b'WLS\x01', signature) or not 12 <= length <= 2044:
-        raise SystemExit('Invalid or incompatible save module.')
-    empty = template + bytes(length-10)
-    empty += struct.pack('<H', binascii.crc_hqx(empty, 0xffff))
-    for name in ('WSAVE.A', 'WSAVE.B'):
-        raw = b''.join(image[pos:pos+256] for pos in file_sectors(image, name))
-        if raw != empty.ljust(len(raw), b'\0'):
-            raise SystemExit(f'{name} is not empty. Keep your disk and build in a fresh checkout.')
+    try:
+        header = template(image)
+        if int.from_bytes(header[8:12], 'little') != signature:
+            raise ValueError('Save module bound to a different map.')
+        verify_empty(image, header)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
 
 
 def main():

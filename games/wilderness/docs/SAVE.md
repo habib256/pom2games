@@ -32,6 +32,45 @@ la persistance au niveau de l'hôte, ni une panne matérielle commune aux
 deux fichiers. Les deux générations servent à la récupération automatique.
 Il n'y a qu'un emplacement de jeu sélectionnable.
 
+## Reprendre une partie après une mise à jour
+
+Avec les sources du dépôt, fermez l'émulateur et lancez les commandes
+depuis `games/wilderness/`. Elles utilisent le disque créé par `make play`
+et la nouvelle compilation de la même carte.
+
+```sh
+make transfer
+make play PLAYDISK=parties/WILDERNESS-1985-4-updated.dsk
+```
+
+Entrez `RESTORE`, vérifiez la date, la position et les réserves. Les anciens
+fichiers restent intacts. Conservez-les le temps de valider la reprise.
+Le prochain `make play` sans argument reprend toujours le fichier d'origine.
+Pour une autre carte ou pour choisir les deux noms de fichier, précisez la
+graine et le niveau de la partie.
+
+```sh
+make transfer SEED=7 LEVEL=8 PLAYDISK=parties/montagne.dsk NEW_DISK=parties/suite.dsk
+make play SEED=7 LEVEL=8 PLAYDISK=parties/suite.dsk
+```
+
+Pour utiliser une DSK vierge déjà extraite d'une archive, vous pouvez
+appeler directement l'outil fourni avec les sources.
+
+```sh
+python3 -I tools/transfer_save.py ancienne.dsk suite.dsk --base WILDERNESS.dsk
+```
+
+Le format accepté est la DSK DOS 3.3 de 140 Ko avec sauvegardes WLS 1.
+Les WOZ restent jouables sur leur version. Le transfert vérifie la
+signature de carte et chaque enregistrement, puis relit la nouvelle
+image. Il copie uniquement les données des sauvegardes valides. Une copie
+abîmée est signalée et laissée vierge dans l'image produite. Aucune
+sortie n'est créée si les deux copies sont inutilisables, si le disque
+de base contient déjà une partie, si la carte diffère ou si le fichier
+de destination existe. En cas d'échec à l'écriture, choisissez un autre
+nom et gardez le disque initial.
+
 ## Format WLS 1
 
 Le module `WILDSAV` s'exécute dans la fenêtre `$5800–$5FFF`. Pendant

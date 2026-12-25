@@ -4,6 +4,7 @@
 #   make ART=journey -> local reference artwork, for comparison only
 #   make run        -> boot the build image in POM2
 #   make play       -> play a permanent copy outside build/ (one per map)
+#   make transfer   -> migrate records to a new player disk without overwriting
 #   make preview    -> reproducible local DSK + WOZ archive, seed 1985 level 4
 #   make check-preview -> play the archived disks through victory and death
 #   make test-maps  -> cold saves and cross-map refusals at all difficulties
@@ -45,6 +46,12 @@ playdisk: $(DISK)
 
 play: playdisk
 	$(POM2) --preset $(APPLE2_PRESET) $(APPLE2_RUN_FLAGS) "$(PLAYDISK)"
+
+NEW_DISK ?= parties/WILDERNESS-$(SEED)-$(LEVEL)-updated.dsk
+.PHONY: transfer
+transfer: $(DISK)
+	@mkdir -p parties
+	$(PYTHON) -I tools/transfer_save.py "$(PLAYDISK)" "$(NEW_DISK)" --base "$(DISK)"
 
 $(BUILD)/WILDERNESS.woz: $(DISK) $(DSK2WOZ_DEPS)
 	$(PYTHON) $(DEV)/tools/dsk2woz.py $< $@
@@ -192,6 +199,7 @@ FAST_TESTS := \
 	'tests/test_swim_energy.py' \
 	'tests/test_swim_raster.py'
 LONG_TESTS := \
+	'tests/test_transfer.py' \
 	'tests/test_interrupt.py' \
 	'tests/test_splint.py' \
 	'tests/test_camp.py' \

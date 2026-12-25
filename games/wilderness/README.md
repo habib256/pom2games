@@ -88,8 +88,12 @@ Les images de référence et les extractions restent hors Git.
 `make play` crée `parties/WILDERNESS-1985-4.dsk` au premier lancement
 pour la graine et le niveau par défaut. Les lancements suivants réutilisent
 la même image, y compris sa version du moteur. `make clean` laisse les
-parties intactes. Pour démarrer une nouvelle partie sur une construction
-plus récente, déplacez d'abord l'ancienne image sous un autre nom.
+parties intactes. Pour reprendre une partie sur le nouveau moteur, fermez
+l'émulateur et lancez `make transfer`. La copie créée dans
+`parties/WILDERNESS-1985-4-updated.dsk` se joue avec
+`make play PLAYDISK=parties/WILDERNESS-1985-4-updated.dsk`, puis
+`RESTORE`. Le transfert refuse d'écraser un fichier existant. Voir
+[les options pour une autre carte ou un autre fichier](docs/SAVE.md).
 
 `make preview` exige les réglages par défaut et deux sauvegardes vierges.
 L'archive contient la même partie en deux formats, le guide, la licence du
