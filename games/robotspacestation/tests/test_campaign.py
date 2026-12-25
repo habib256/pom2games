@@ -21,7 +21,7 @@ import a2test
 from model import BEST_SLOTS, MISSIONS, SAVE_SIZE, Zone, compile_board, save_bytes
 from test_lab import BOOT, MACHINE, POKE, SYNC, check, click, idle, run
 from test_model import EMPTY, TECH, solution
-from test_zone import ROOM_Y, disk_with_save
+from test_zone import ROOM_Y, after_victory, disk_with_save, victory
 
 # The technician's second place in the goal-technician missions: the
 # charger, once the drones have opened his way (tests/test_model.py).
@@ -72,17 +72,22 @@ def mission(m, L):
     disk = disk_with_save(save_bytes(EMPTY, reached=m, drone=a, drone2=b), f'campaign{m + 1}')
     steps = [BOOT, 'wait:60'] + title_click(m) + ['wait:150', idle(L), L.peek('_mission')]
     steps += tech_at(L, TECH_FIRST.get(m)) + ['key:M']
-    # (4 to 7 frames a turn: more with an object held or two drones drawn;
-    # the game stops at its win, so waiting longer changes nothing)
+    # Allow for two drones and a carried object. Sample the winning turn
+    # during the congratulations, before the next room replaces it.
     if m in TECH_GOAL:
         steps += [f'wait:{OPEN_TICKS * 10}', L.peek('_door_open', 2)] + tech_at(L, TECH_GOAL[m])
-    steps += [f'wait:{t * 10 + 600}', idle(L, 3000), L.peek('_won'),
+    steps += victory(L, t * 12 + 600) + [L.peek('_won'),
               L.peek('_drone_x', 2), L.peek('_drone_y', 2), L.peek('_obj_x', 4), L.peek('_obj_y', 4),
               L.peek('_persist', SAVE_SIZE)]
+    steps += after_victory(L) + [L.peek('_mission'), L.peek('_screen'), L.peek('_running')]
     r = run(disk, steps)
     name = MISSIONS[m][0]
     fails = check(f'{m + 1} {name}: loaded', r.mem(L['_mission'], 1), bytes((m,)))
     fails += check(f'{m + 1} {name}: won (model turn {t})', r.mem(L['_won'], 1), b'\x01')
+    last = m + 1 == len(MISSIONS)
+    fails += check(f'{m + 1} {name}: automatic transition',
+                   r.mem(L['_mission'], 1, 1) + r.mem(L['_screen'], 1) + r.mem(L['_running'], 1),
+                   bytes((m, 3, 0) if last else (m + 1, 1, 0)))
     if m in TECH_GOAL:          # the drones opened his door before he went
         fails += check(f'{m + 1} {name}: his door open', bytes((any(r.mem(L['_door_open'], 2)),)), b'\x01')
     n = len(z.drones)

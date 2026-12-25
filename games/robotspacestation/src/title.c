@@ -1,75 +1,160 @@
 /* Robot Space Station — the title screen: the station among the stars and
  * the missions, won, next or still locked. */
+#include <string.h>
+#include "apple2frame.h"
 #include "dhgr.h"
 #include "sim.h"
 #include "ui.h"
 #include "zone.h"
 #include "title.h"
+#include "orbit.h"
 
 #define LIST_Y 92u              /* mission m on row LIST_Y + 9 * (m % LIST_N), */
 #define LIST_N 7u               /* column 72 * (m / LIST_N): two columns */
 #define LIST_DX 72u
 
-static void stars(void)
+/* Each half of the title illustration is 35 colour pixels (20 bytes)
+ * wide. Stage the rows outside the video pages in the idle disk buffer. */
+extern unsigned char iobuf[1024];
+
+static void panel(unsigned char bx, const unsigned char *data)
 {
-    static unsigned char i, x, y;
-    static unsigned seed;
-    seed = 0x2A5Bu;
-    for (i = 0u; i < 60u; ++i) {
-        seed = seed * 109u + 89u;                  /* the same sky every time */
-        x = (unsigned char)(seed >> 8) % 140u;
-        y = (unsigned char)seed % 80u;
-        dhgr_plot_color(x, y, i & 3u ? DHGR_GRAY2 : DHGR_WHITE);
+    static unsigned char y;
+    for (y = 4u; y < 76u; y += 24u) {
+        memcpy(iobuf, data, 480);
+        dhgr_write_block(bx, y, 20, 24, iobuf, 20);
+        data += 480;
+        ui_latch();
     }
 }
 
-static void station(void)
-{
-    static unsigned char i;
-    dhgr_fill_rect(12, 44, 108 + 8, 2, DHGR_GRAY1);         /* truss */
-    for (i = 0u; i < 2u; ++i) {                              /* solar wings */
-        dhgr_fill_rect(i ? 112u : 6u, 34, 18, 22, DHGR_DARKBLUE);
-        dhgr_fill_rect(i ? 112u : 6u, 44, 18, 2, DHGR_BLUE);
-    }
-    dhgr_fill_rect(56, 36, 28, 18, DHGR_GRAY2);              /* the hub */
-    dhgr_fill_rect(58, 38, 24, 14, DHGR_GRAY1);
-    for (i = 0u; i < 4u; ++i)                                /* windows */
-        dhgr_fill_rect(60u + i * 6u, 42, 3, 3, i == 2u ? DHGR_ORANGE : DHGR_YELLOW);
-    dhgr_fill_rect(36, 40, 14, 10, DHGR_GRAY2);              /* modules */
-    dhgr_fill_rect(90, 40, 14, 10, DHGR_GRAY2);
-    dhgr_fill_rect(92, 43, 2, 2, DHGR_GREEN);
-    dhgr_fill_rect(66, 54, 8, 10, DHGR_GRAY1);               /* the dock */
-}
+/* Each scanline of a title letter is an eight-bit mask. At the DHGR
+ * aspect ratio, double the rows and keep one shadow pixel below. */
+static const unsigned char glyphs[][7] = {
+    {0xfc,0xc6,0xc6,0xfc,0xd8,0xcc,0xc6},  /* R */
+    {0x7e,0xc3,0xc3,0xc3,0xc3,0xc3,0x7e},  /* O */
+    {0xfc,0xc6,0xc6,0xfc,0xc3,0xc3,0xfe},  /* B */
+    {0xff,0xff,0x18,0x18,0x18,0x18,0x18},  /* T */
+    {0x7f,0xc0,0xc0,0x7e,0x03,0x03,0xfe},  /* S */
+    {0xfe,0xc3,0xc3,0xfe,0xc0,0xc0,0xc0},  /* P */
+    {0x3c,0x66,0xc3,0xc3,0xff,0xc3,0xc3},  /* A */
+    {0x7e,0xc3,0xc0,0xc0,0xc0,0xc3,0x7e},  /* C */
+    {0xff,0xc0,0xc0,0xfc,0xc0,0xc0,0xff},  /* E */
+    {0x7e,0x18,0x18,0x18,0x18,0x18,0x7e},  /* I */
+    {0xc3,0xe3,0xf3,0xdb,0xcf,0xc7,0xc3},  /* N */
+    {0xc3,0xc3,0xc3,0xc3,0x66,0x3c,0x18},  /* V */
+    {0x18,0x18,0x18,0x18,0x18,0x00,0x18},  /* ! */
+};
+static const unsigned char robot[] = {0,1,2,1,3};
+static const unsigned char space[] = {4,5,6,7,8};
+static const unsigned char station[] = {4,3,6,3,9,1,10};
+static const unsigned char bravo[] = {2,0,6,11,1,12};
 
-/* The title's words in the compact font, each dot a 2 x 2 block (10
- * pixels a character): not dhgr_puts, whose 8 x 8 font and code (~1.3 KB
- * of main memory) served only these two lines. */
-static void __fastcall__ big_text(const char *s, unsigned char x, unsigned char y)
+static void big_text(const unsigned char *word, unsigned char n, unsigned char y,
+                     unsigned char color)
 {
     static const unsigned char *g;
-    static unsigned char r, c, bits;
-    for (; *s; ++s, x += 10u) {
-        g = dhgr_small_font + (unsigned)(*s - 32) * DHGR_SMALL_FONT_STRIDE;
-        for (r = 0u; r < DHGR_SMALL_HEIGHT; ++r)
-            for (c = 0u, bits = g[r]; bits; ++c, bits >>= 1)
-                if (bits & 1u) dhgr_fill_rect(x + 2u * c, y + 2u * r, 2, 2, DHGR_WHITE);
-    }
+    static unsigned char x, r, bits, xx, yy, start;
+    x = 71u - 5u * n;
+    do {
+        g = glyphs[*word++];
+        for (r = 0u; r < 7u; ++r) {
+            xx = x; yy = y + 2u * r;
+            bits = g[r];
+            while (bits) {
+                while (!(bits & 128u)) { bits <<= 1; ++xx; }
+                start = xx;
+                while (bits & 128u) { bits <<= 1; ++xx; }
+                dhgr_fill_rect(start, yy + 2u, xx - start, 2, DHGR_DARKBLUE);
+                dhgr_fill_rect(start, yy, xx - start, 2, color);
+            }
+        }
+        x += 10u;
+        ui_latch();
+    } while (--n);
+}
+
+static void star(unsigned char x, unsigned char y)
+{
+    dhgr_fill_rect(x, y - 2u, 1, 5, DHGR_BLUE);
+    dhgr_fill_rect(x - 1u, y, 3, 1, DHGR_WHITE);
 }
 
 /* Fourteen missions a page (PAGE on the title turns them). */
 #define PAGE_N (2u * LIST_N)
 unsigned char title_page;
 
+static void backdrop(void)
+{
+    panel(0, orbit);
+    panel(60, orbit + sizeof orbit / 2);
+    star(3, 13);
+    star(33, 22);
+    star(26, 64);
+    star(104, 7);
+    star(136, 49);
+}
+
+static void centered(const char *line, unsigned char y)
+{
+    static unsigned char n;
+    for (n = 0u; line[n]; ++n) {}
+    dhgr_puts_small(line, (140u - 5u * n) / 2u, y);
+}
+
+static void caption(unsigned char id, unsigned char y)
+{
+    text_open(id);
+    text_line();
+    centered(text_buf, y);
+}
+
+/* About 2.5 seconds at 60 Hz. Keep polling during the countdown so
+ * taps here cannot start a walk or press a button in the next room. */
+extern unsigned char saved_ok;
+void __fastcall__ victory_show(const char *score)
+{
+    static unsigned char next, frame;
+    next = mission + 1u;
+    title_page = next >= PAGE_N;
+    screen_clear();
+    backdrop();
+    big_text(bravo, sizeof bravo, 25u, DHGR_YELLOW);
+    caption(T_H_WON, 51u);
+    dhgr_fill_rect(0, 77, 140, 1, DHGR_DARKBLUE);
+    centered(score, 88u);
+    if (!saved_ok) caption(T_WON_NS, 99u);
+    if (next < mission_count()) {
+        caption(T_H_NEXT, 117u);
+        caption(T_NAME + next, 130u);
+        caption(T_GOAL_DRONE + mission_goal(next), 150u);
+    } else {
+        caption(T_ALL_DONE, 132u);
+    }
+    dhgr_fill_rect(10, 174, 120, 3, DHGR_DARKBLUE);
+    sfx(SFX_WIN);
+    a2_frame_set_delay(A2_FRAME_DEFAULT_DELAY);
+    for (frame = 0u; frame < 150u; ++frame) {
+        a2_frame_wait();
+        ui_poll();
+        hide();
+        if (key == 0x11u) break;
+        if (frame % 5u == 0u)
+            dhgr_fill_rect(10u + frame / 5u * 4u, 174, 4, 3, DHGR_AQUA);
+    }
+    a2_frame_set_delay(40u);
+}
+
 void title_draw(void)
 {
     static unsigned char m, k, x, y;
     static char num[2];
-    stars();
-    ui_latch();
-    big_text("ROBOT SPACE", 16, 4);
-    big_text("STATION", 36, 17);
-    station();
-    ui_latch();
+    backdrop();
+    big_text(robot, sizeof robot, 9, DHGR_WHITE);
+    big_text(space, sizeof space, 30, DHGR_AQUA);
+    big_text(station, sizeof station, 51, DHGR_ORANGE);
+    dhgr_fill_rect(0, 77, 140, 1, DHGR_DARKBLUE);
+    dhgr_fill_rect(0, 88, 140, 1, DHGR_DARKBLUE);
     text_at(title_page ? T_H_MISSIONS2 : T_H_MISSIONS, 0, LIST_Y - 10u);
     num[1] = 0;
     for (m = title_page * PAGE_N, k = 0u; m < mission_count() && k < PAGE_N; ++m, ++k) {

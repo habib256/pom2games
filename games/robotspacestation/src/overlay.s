@@ -3,8 +3,8 @@
 ; auxiliary memory when a screen of another group opens (src/game.cfg):
 ; 1 PLAY (zone.c, sprites.c, sprites_asm.s and the DHGR compositor's
 ; DHGRSPRCODE: the room and the drones) from aux $4000,
-; 2 FRONT (title.c, help.c, the briefing and boot parts of main.c) from
-; aux $A000. RSS.OVL put both there at boot. Their state lives in
+; 2 FRONT (title, help, briefing, boot, pointer init and the lab's chip
+; burner) from aux $A000. RSS.OVL put both there at boot. Their state lives in
 ; resident BSS/DATA: a copy only replaces code and tables.
 ; Rule: code in an overlay never makes a switch happen (directly or by a
 ; call) and then goes on: it would come back into the other overlay.

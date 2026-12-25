@@ -11,6 +11,7 @@ HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE.parents[1] / 'dev/tools'))
 sys.path.insert(0, str(HERE / 'tools'))
 import a2test
+from apple2img import dhgr_to_rgb
 from model import (AND, OR, XOR, NOT, FLIP, CHIP0, SAVE_SIZE, Board, Chip, Sim, burn,
                    compile_board, flat_bytes, layout_bytes, save_bytes)
 
@@ -63,11 +64,7 @@ SYNC = []                       # main(): wait for the main loop before a move
 POKE = []                       # [labels]: click through the test hook instead
 
 
-def click(x, y):
-    if POKE:
-        L = POKE[0]
-        return SYNC + [L.poke('_test_x', x), L.poke('_test_y', y), L.poke('_test_click', 1),
-                       'wait:30']
+def point(x, y):
     steps = list(SYNC)
     if POS[0] is not None:
         px, py = POS[0]
@@ -76,8 +73,15 @@ def click(x, y):
             steps += [f'mouse:{px + (x - px) * k // (n + 1)},{py + (y - py) * k // (n + 1)},0',
                       'wait:6']
     POS[0] = (x, y)
-    return steps + [f'mouse:{x},{y},0', 'wait:6', f'mouse:{x},{y},0', f'mouse:{x},{y},1',
-                    'wait:8', f'mouse:{x},{y},0', 'wait:30']
+    return steps + [f'mouse:{x},{y},0', 'wait:6', f'mouse:{x},{y},0']
+
+
+def click(x, y):
+    if POKE:
+        L = POKE[0]
+        return SYNC + [L.poke('_test_x', x), L.poke('_test_y', y), L.poke('_test_click', 1),
+                       'wait:30']
+    return point(x, y) + [f'mouse:{x},{y},1', 'wait:8', f'mouse:{x},{y},0', 'wait:30']
 
 
 def title(button):
@@ -179,7 +183,8 @@ def parts_in_hand(disk, L):
     # Pick a slot with the existing gate lifted, then reopen it over a changed board.
     steps += ['key:G', 'wait:30'] + click(chip_x(0), 156) + ['wait:90', idle(L, 3000),
               L.peek('_persist', 1, offset=5), L.peek('_parts', 3)]
-    steps += clicks((PALETTE[OR], 156), cell(2, 2)) + drop + click(68, 76)
+    # As in the half-adder test, let the card settle after the disk write.
+    steps += ['wait:60'] + clicks((PALETTE[OR], 156), cell(2, 2)) + drop + click(68, 76)
     steps += ['key:O', 'wait:30'] + click(chip_x(0), 156) + [idle(L), L.peek('_parts', 6),
                                                               L.peek('_mode')]
     r = run(disk, steps)
@@ -188,6 +193,72 @@ def parts_in_hand(disk, L):
                    r.mem(L['_persist'] + 5, 1) + r.mem(L['_parts'], 3), bytes((2, AND, 1, 1)))
     return fails + check('open with a lifted gate restores the burned layout',
                          r.mem(L['_mode'], 1) + r.mem(L['_parts'], 6, 1), bytes((0, AND, 1, 1, 0, 0, 0)))
+
+
+def wire_traces(disk, L):
+    """Read the actual DHGR colours, including the pixels under a crossing."""
+    snapshot = ['wait:20', idle(L), 'ram:main:2000:8192', 'ram:aux:2000:8192']
+    # Cross E2 -> S1 with E1 -> S2. Move between two pins with the same tip.
+    steps = [BOOT] + title(1) + clicks(term(1, 0), term(0, 1), term(0, 0), term(1, 1))
+    steps += point(*term(0, 1)) + snapshot + point(*term(1, 1)) + snapshot
+    # Keep the pointer over E2, then leave it without advancing the clock.
+    steps += clicks(toggle(1)) + snapshot + point(60, 125) + snapshot
+    # A straight wire across the centre of the board has no elbow there.
+    steps += button('efface') + button('efface')
+    steps += clicks(term(1, 0), term(1, 1), term(0, 0), term(2, 1)) + button('pas') + snapshot
+    # Probe right on the bridge, then one pixel beside the vertical (keyboard).
+    steps += point(69, 40) + snapshot + point(70, 49) + snapshot
+    # Obstruct an existing straight wire, then loop the NOT back to itself.
+    steps += button('efface') + button('efface')
+    steps += clicks(term(0, 0), term(0, 1), (PALETTE[NOT], 156),
+                    cell(2, 0), pin_out(2, 0), pin_in(2, 0, 12))
+    steps += point(*term(0, 1)) + snapshot + point(*pin_out(2, 0)) + snapshot
+    # Keep tracing the feedback wire across a rising and a falling edge.
+    steps += (['key:P'] + snapshot) * 2
+    steps += button('pas') + snapshot
+    pages = run(disk, steps).dumps
+    first, second, switched, normal, straight, across, along, detour, loop, high, low, tick = [
+        dhgr_to_rgb(main, aux, range(16)) for main, aux in zip(pages[::2], pages[1::2])]
+    white, blue, orange, yellow = 15, 6, 9, 13
+    # A highlighted run keeps stripes of the original signal colour.
+    def trace(row, start, end):
+        return all(row[i] == (blue if i % 8 < 2 else white) for i in range(start, end))
+    x = next(x for x in range(20, 120) if all(first[y][x] == (blue if 32 <= y <= 35 else white)
+                                             for y in range(22, 41)))
+    y = next(y for y in range(23, 40) if trace(second[y], 20, 120))
+    fails = check('pin to pin: only the selected wire is white',
+                  bytes((first[y][30], second[22][110])), bytes((blue, blue)))
+    fails += check('white trace still shows OFF or ON in the key',
+                   bytes((first[7][50], first[7][80], switched[7][50], switched[7][80],
+                          switched[22][110], normal[7][80])), bytes((white, 0, 0, white, white, 0)))
+    fails += check('switch lights the cable and both ends before STEP',
+                   bytes((normal[39][10], normal[40][10], normal[40][16], normal[40][18],
+                          normal[21][128], normal[22][128], normal[23][128])),
+                   bytes((yellow, orange, yellow, orange, yellow, orange, yellow)))
+    fails += check('leaving the switch restores the bridge and both signal colours',
+                   bytes(normal[j][x] for j in range(y - 2, y + 3)), bytes((orange, 0, blue, 0, yellow)))
+    fails += check('crossing at the middle of a straight wire',
+                   bytes(straight[j][x] for j in range(38, 43)), bytes((blue, 0, orange, 0, blue)))
+    fails += check('probing the bridge selects the live horizontal, then the low vertical',
+                   bytes((across[40][30], across[40][32], across[7][80], along[40][30],
+                          along[45][x], along[48][x], along[7][50])),
+                   bytes((white, orange, white, orange, white, blue, white)))
+    bypass = next(y for y in range(16, 40) if trace(detour[y], 20, 120))
+    feedback = next(y for y in range(16, 40) if trace(loop[y], 58, 80))
+    fails += check('separate bypass and feedback around the gate',
+                   bytes((bypass != feedback, tick[bypass][70], tick[feedback][70])), bytes((1, blue, orange)))
+    fails += check('the white loop stays selected as its level and input lamp change',
+                   bytes(c for p in (high, low) for c in (p[feedback][70], p[7][80], p[7][50], p[23][59])),
+                   bytes((white, white, 0, yellow, white, 0, white, 0)))
+    fails += check('STEP lights the NOT output and the input it feeds',
+                   bytes((detour[23][59], detour[23][77], tick[23][59], tick[23][77])),
+                   bytes((0, 0, yellow, yellow)))
+    fails += check('NOT probe tracks its input and output and clears on departure',
+                   bytes(p[179][x] for p in (high, low, tick) for x in (50, 100, 135)),
+                   bytes((orange, 0, orange, blue, 0, blue, 0, 0, 0)))
+    return fails + check('recolouring both paths leaves the NOT intact',
+                         bytes(c for row in tick[18:31] for c in row[61:77]),
+                         bytes(c for row in detour[18:31] for c in row[61:77]))
 
 
 def main():
@@ -206,6 +277,7 @@ def main():
     fails = 0 if args.iic else small_machine(args.disk)
 
     fails += parts_in_hand(args.disk, L)
+    fails += wire_traces(args.disk, L)
 
     # 1. Build it, set E1 = E2 = 1, one step: S1 = 0, S2 = 1.
     steps = [BOOT] + title(1) + half_adder_steps() + clicks(toggle(0), toggle(1)) + button('pas') \

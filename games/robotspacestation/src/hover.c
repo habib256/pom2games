@@ -1,6 +1,6 @@
 /* Robot Space Station — the message line follows the pointer: what it is
  * over (a terminal, a part, a button, a tile...), or else what to do next.
- * A message the game shows itself (a burn, an error, a win) stays until
+ * A message the game shows itself (a burn, an error) stays until
  * the pointer moves onto something else. */
 #include "sim.h"
 #include "ui.h"
@@ -10,7 +10,6 @@
 #define ROOM_GOALS
 #include "room.h"
 
-extern unsigned char won;              /* main.c */
 unsigned char hover_force, hover_sync;
 static unsigned char hover_last = NONE;
 
@@ -29,7 +28,10 @@ static unsigned char sinks_wired(void)
 
 static unsigned char hover_text(void)
 {
-    static unsigned char t;
+    static unsigned char t, board_tip;
+    /* Update the wire trace even on a move directly to a button or
+     * another pin with the same description. */
+    if (screen == S_LAB || screen == S_DRONE) board_tip = board_hover();
     if (py >= BTN_Y - 1u && py < BTN_Y + 8u) {
         t = button_at(px);
         if (t != NONE) return btn_tip[t];
@@ -46,15 +48,13 @@ static unsigned char hover_text(void)
     case S_ZONE:
         t = zone_hover(px, py);
         if (t) return t;
-        if (won) return T_G_WON;
         if (running) return T_G_RUN;
         return board_parts() ? T_G_TRY : T_G_ENTER;
     }
     if (mode == M_BURN) return T_BURN_ASK;
     if (mode == M_OPEN) return T_OPEN_ASK;
     if (mode == M_CLEAR) return T_CLEAR_ASK;
-    t = board_hover(px, py);
-    if (t) return t;
+    if (board_tip) return board_tip;
     if (held_src != NONE) return T_G_WIRE;
     if (held_kind || held_part != NONE) return T_G_PLACE;
     if (!board_parts()) return T_G_EMPTY;

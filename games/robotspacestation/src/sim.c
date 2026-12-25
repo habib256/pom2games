@@ -14,8 +14,11 @@ unsigned char gate_base[PARTS];
 Persist persist;
 #pragma bss-name (pop)
 
+/* Scratch, written in full before use. LOW8BSS is not cleared at boot. */
+#pragma bss-name (push, "LOW8BSS")
 static unsigned char ins[4];
 static unsigned char fresh[BOARD_GATES];
+#pragma bss-name (pop)
 
 unsigned char __fastcall__ part_inputs(unsigned char kind)
 {
@@ -60,11 +63,14 @@ unsigned char part_at(unsigned char x, unsigned char y)
     return NONE;
 }
 
+/* Only CLEAR in the lab. */
+#pragma code-name (push, "FRONTCODE")
 void board_clear(void)
 {
     memset(parts, 0, sizeof parts);
     memset(wires, NONE, sizeof wires);
 }
+#pragma code-name (pop)
 
 /* Layout source id -> flat source id (bases already assigned). */
 static unsigned char __fastcall__ resolve(unsigned char s)
@@ -135,6 +141,9 @@ unsigned char board_compile(void)
     return 1u;
 }
 
+/* Only the lab burns chips. Keep its encoder in FRONT with the lab UI
+ * to leave resident space for routing wires on both kinds of board. */
+#pragma code-name (push, "FRONTCODE")
 /* Flat id -> chip-local id: 0-3 inputs, 4+g gate g, CHIP_POWER the
  * board's POWER; lab sources 4-6 = 0. */
 static unsigned char __fastcall__ local(unsigned char s)
@@ -181,6 +190,7 @@ unsigned char __fastcall__ board_burn(unsigned char c)
     memcpy(chip_layout[cc] + sizeof parts, wires, sizeof wires);
     return 1u;
 }
+#pragma code-name (pop)
 
 void board_tick(void)
 {

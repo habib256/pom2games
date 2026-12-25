@@ -20,14 +20,14 @@
 
 /* Buttons (ui.c: button 0 reads RUN or PAUSE), and the text each one
  * shows on the message line while the pointer is over it. */
-static const char b_run[] = "RUN  ", b_step[] = "STEP", b_menu[] = "MENU", b_play[] = "PLAY",
-    b_lab[] = "LAB", b_goal[] = "GOAL";
+static const char b_run[] = "RUN  ", b_step[] = "STEP", b_menu[] = "MENU", b_goal[] = "GOAL";
+#pragma rodata-name (push, "FRONTDATA")
+static const char b_play[] = "PLAY", b_lab[] = "LAB";
 static const char *const lab_buttons[] = {b_run, b_step, "BURN", "CLEAR", "TEST"};
 static const unsigned char lab_tips[] = {T_B_RUN, T_B_STEP, T_B_BURN, T_B_CLEAR, T_B_TRY};
+#pragma rodata-name (pop)
 static const char *const zone_buttons[] = {b_run, b_step, "RESET", b_goal, b_menu};
 static const unsigned char zone_tips[] = {T_B_RUN, T_B_STEP, T_B_RESET, T_B_GOAL, T_B_MENU};
-static const char *const won_buttons[] = {b_run, b_step, "NEXT", b_goal, b_menu};
-static const unsigned char won_tips[] = {T_B_RUN, T_B_STEP, T_B_NEXT, T_B_GOAL, T_B_MENU};
 static const char *const drone_buttons[] = {b_run, b_step, "EXIT"};
 static const unsigned char drone_tips[] = {T_B_RUN, T_B_STEP, T_B_LEAVE};
 /* The title's, help's and briefing's in the FRONT overlay (src/overlay.s):
@@ -49,6 +49,7 @@ unsigned char pending_x, pending_y;      /* inside: click done on arrival */
 static unsigned char lab_running, drone_running, frames;
 static unsigned char board_owner;       /* S_LAB or S_DRONE: whose board is loaded */
 unsigned char won, saved_ok;            /* this mission won; last save written */
+static const char *score;              /* resident record text across PLAY -> FRONT */
 static unsigned char loaded;            /* last mission screen (S_ZONE or S_DRONE), zero before PLAY */
 static unsigned char brief_m, brief_back, hints;   /* the briefing: its mission, */
                                         /* the screen it came from, hints shown */
@@ -60,9 +61,11 @@ static const char text_name[] = "\x09RSS.TEXT1";
 static const char ovl_name[] = "\x07RSS.OVL";
 
 #define W_NONE 0u
-#define W_WALK 1u               /* zone: just walk */
+#define W_WALK 1u               /* just walk: room or return to the toolbox */
 #define W_CLICK 2u              /* inside: then click the board */
 #define W_EXIT 3u               /* inside: then leave by the door */
+#define EXIT_X (DOOR_X + (DOOR_W - SUIT_W) / 2u)
+#define EXIT_Y (DOOR_Y - SUIT_H - 1u)
 
 void game_shutdown(void)
 {
@@ -77,12 +80,15 @@ static void __fastcall__ save_layout(unsigned char *buf)
     memcpy(buf + sizeof parts, wires, sizeof wires);
 }
 
+/* Layouts are loaded at boot or by use_board, always in FRONT. */
+#pragma code-name (push, "FRONTCODE")
 static void __fastcall__ load_layout(const unsigned char *buf)
 {
     memcpy(parts, buf, sizeof parts);
     memcpy(wires, buf + sizeof parts, sizeof wires);
     board_compile();
 }
+#pragma code-name (pop)
 
 /* -- the save file ------------------------------------------------------- */
 
@@ -208,6 +214,8 @@ static void empty_hands(void)
 
 /* -- screens --------------------------------------------------------------- */
 
+/* The lab opens only from the title, a briefing or help, all in FRONT. */
+#pragma code-name (push, "FRONTCODE")
 static void enter_lab(void)
 {
     screen = S_LAB;
@@ -218,6 +226,7 @@ static void enter_lab(void)
     hover_force = 1u;
 }
 
+/* Only the title, briefing or lab can switch board owners. */
 /* Load the lab's or the drone's board, keeping the other in its record. */
 static void __fastcall__ use_board(unsigned char owner)
 {
@@ -240,6 +249,7 @@ static void __fastcall__ use_board(unsigned char owner)
     }
     board_owner = owner;
 }
+#pragma code-name (pop)
 
 static void enter_title(void)
 {
@@ -253,6 +263,7 @@ static void enter_title(void)
     hover_force = 1u;
 }
 
+#pragma code-name (push, "FRONTCODE")
 /* The help's pages (title.h), then the records (S_HELP); help_back: the
  * screen to go back to (S_TITLE, S_BRIEF or S_LAB). */
 static unsigned char help_page, help_back;
@@ -261,14 +272,12 @@ static void __fastcall__ enter_help(unsigned char page)
     screen = S_HELP;
     running = 0u;
     help_page = page;
-    overlay_use(OV_FRONT);
     screen_clear();
     help_draw(page);
     buttons_set(help_buttons, help_tips, page == RECORDS_PAGE ? 1u : 3u);
     hover_force = 1u;
 }
 static void enter_brief_again(void);
-static void enter_lab(void);
 static void help_done(void)
 {
     if (help_back == S_BRIEF) enter_brief_again();
@@ -287,7 +296,6 @@ static void __fastcall__ open_help(unsigned char page)
 }
 
 /* The briefing's drawing in the FRONT overlay: enter_brief() loads it. */
-#pragma code-name (push, "FRONTCODE")
 #pragma rodata-name (push, "FRONTDATA")
 /* The hints shown so far, under the briefing. */
 static void draw_hints(void)
@@ -347,7 +355,7 @@ static void enter_zone(void)
     screen_clear();
     zone_draw();
     ui_room();
-    if (won) buttons_set(won_buttons, won_tips, 5); else buttons_set(zone_buttons, zone_tips, 5);
+    buttons_set(zone_buttons, zone_tips, 5);
     hover_force = 1u;
 }
 
@@ -362,7 +370,6 @@ static unsigned char __fastcall__ start_mission(unsigned char m)
     board_swap();
     board_compile();
     board_swap();
-    won = 0u;
     running = 0u;
     return 1u;
 }
@@ -386,8 +393,8 @@ static void __fastcall__ enter_drone(unsigned char d)
         cur_drone = d;
     }
     empty_hands();
-    act_x = DOOR_X + 5u;
-    act_y = DOOR_Y - ACT_H - 1u;
+    act_x = EXIT_X;
+    act_y = EXIT_Y;
     draw_drone();
 }
 
@@ -444,11 +451,13 @@ static void lab_test(void)
     enter_zone();
 }
 
+#pragma code-name (push, "FRONTCODE")
 static void go_lab(void)
 {
     use_board(S_LAB);
     enter_lab();
 }
+#pragma code-name (pop)
 
 static void leave_drone(void)
 {
@@ -463,20 +472,35 @@ static void leave_drone(void)
 
 /* -- actions --------------------------------------------------------------- */
 
+/* Only called in the room and inside drones. */
+#pragma code-name (push, "PLAYCODE")
 /* After a turn or a step of the technician: the mission's goal reached? */
 static void check_won(void)
 {
-    static const char *text;
-    if (won || !zone_won()) return;
-    text = zone_won_text();
-    if (!text) return;                  /* a participating board is over capacity */
+    if (!zone_won()) return;
+    score = zone_won_text();
+    if (!score) return;                 /* a participating board is over capacity */
     won = 1u;
-    running = 0u;
-    sfx(SFX_WIN);
+    running = pressed = 0u;
+    empty_hands();
     if (persist.reached <= mission) persist.reached = mission + 1u;
     begin_draw();
-    if (screen == S_ZONE) buttons_set(won_buttons, won_tips, 5); else buttons_draw();
-    if (game_save()) message(text); else msg(T_WON_NS);
+    game_save();
+}
+#pragma code-name (pop)
+
+/* Resident: only change overlays once the winning step has returned.
+ * The automatic transition also takes the technician out of either drone. */
+void mission_complete(void)
+{
+    screen = S_WIN;
+    loaded = 0u;
+    overlay_use(OV_FRONT);
+    victory_show(score);
+    won = 0u;
+    if (key == 0x11u) return;
+    if (mission + 1u < MISSIONS_MAX) go_mission(mission + 1u);
+    else enter_title();
 }
 
 static void step(void)
@@ -541,11 +565,7 @@ static void click_button(unsigned char b)
             lab_test();
         }
     } else if (screen == S_ZONE) {
-        if (b == 2u && won && mission + 1u >= MISSIONS_MAX) {
-            msg(T_ALL_DONE);
-        } else if (b == 2u && won) {
-            enter_brief(mission + 1u, NONE);
-        } else if (b == 2u) {
+        if (b == 2u) {
             go_mission(mission);
         } else if (b == 3u) {
             show_brief();
@@ -554,8 +574,8 @@ static void click_button(unsigned char b)
         }
     } else {
         walking = W_EXIT;
-        walk_x = DOOR_X + 5u;
-        walk_y = DOOR_Y - ACT_H - 1u;
+        walk_x = EXIT_X;
+        walk_y = EXIT_Y;
         msg(T_TO_DOOR);
     }
 }
@@ -576,9 +596,9 @@ static void click(unsigned char x, unsigned char y)
         /* The technician walks there first; his hand is at his right. */
         walking = W_CLICK;
         pending_x = x; pending_y = y;
-        walk_x = x > ACT_W + 1u ? x - ACT_W - 1u : 0u;
-        walk_y = y > BOARD_TOP + 4u ? y - 4u : BOARD_TOP;
-        if (walk_y > DOOR_Y - ACT_H) walk_y = DOOR_Y - ACT_H;
+        walk_x = x > SUIT_W + 1u ? x - SUIT_W - 1u : 0u;
+        walk_y = y > BOARD_TOP + 10u ? y - 10u : BOARD_TOP;
+        if (walk_y > DOOR_Y - SUIT_H) walk_y = DOOR_Y - SUIT_H;
         return;
     }
     if (y >= ROOM_Y && y < ROOM_Y + ROOM_H) {
@@ -589,6 +609,7 @@ static void click(unsigned char x, unsigned char y)
     }
 }
 
+#pragma code-name (push, "PLAYCODE")
 /* Inside the drone nothing blocks him: straight to the target, 6 pixels
  * per frame on each axis. */
 static unsigned char __fastcall__ toward(unsigned char a, unsigned char b)
@@ -604,6 +625,7 @@ static unsigned char inside_step(void)
     act_y = toward(act_y, walk_y);
     return act_x != walk_x || act_y != walk_y;
 }
+#pragma code-name (pop)
 
 static void walk(void)
 {
@@ -622,8 +644,13 @@ static void walk(void)
     if (inside_step()) return;
     begin_draw();                       /* (the pointer was kept while he walked) */
     if (walking == W_EXIT) { leave_drone(); return; }
-    walking = W_NONE;
-    board_click(pending_x, pending_y);
+    if (walking == W_CLICK) {
+        board_click(pending_x, pending_y);
+        /* Clear the work area. A new click can redirect him immediately. */
+        walk_x = EXIT_X;
+        walk_y = EXIT_Y;
+        walking = W_WALK;
+    } else walking = W_NONE;
 }
 
 int main(void)
@@ -653,6 +680,7 @@ int main(void)
     overlay_use(OV_PLAY);
     zone_init();
     overlay_use(OV_FRONT);
+    pointer_init();
     game_load();
     title_page = persist.reached >= 14u;   /* the next mission's page */
     load_layout(persist.lab);
@@ -660,10 +688,16 @@ int main(void)
     enter_title();
     show();
     for (;;) {
+        if (won) {
+            mission_complete();
+            if (key == 0x11u) return 0;
+            continue;                         /* discard input from the win screen */
+        }
         ui_poll();
         if (key == 0x11u) return 0;            /* Ctrl-Q: back to ProDOS */
         if (running && ++frames >= (screen == S_LAB ? LAB_TICK : fast ? 1u : DRONE_TICK)) frames = 0u;
         if (running && !frames) step();         /* draws only what changed */
+        if (won) continue;
         line = hover_poll();
         busy = line || pressed || walking || (screen == S_HELP && key) || key == KC_ESC
             || key == 'M' || key == 'S' || key == 'V' || key == 'H' || key == 'P' || key == 'G' || key == 'O' || (key >= '0' && key <= '9');
@@ -714,6 +748,7 @@ int main(void)
         }
         if (pressed) click(px, py);
         if (walking) walk();
+        if (won) continue;
         actor_hide();
         if (line && !hover_sync) hover_draw();
         actor_show();
