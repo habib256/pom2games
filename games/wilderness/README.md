@@ -214,7 +214,9 @@ Les limites sont 255 heures, 15 300 minutes ou 255 onces. Échap revient à la
 vue depuis STATUS, TOPO ou n'importe quelle page d'INVENTORY.
 
 Pour régler un cap chiffré, taper `USE COMPASS`, puis `LOOK AZ` et entrer
-un angle de 0 à 359 degrés depuis le nord magnétique. Sur les cartes
+un angle de 0 à 359 degrés depuis le nord magnétique, sans unité.
+`AIMING FOR` confirme la consigne. Consultez `HEAD` dans `MAP` pour lire
+le cap obtenu. Sur les cartes
 générées, la vitesse nominale de course est le triple de celle de la
 marche. Le débit énergétique de base est multiplié par quatre en courant.
 Le coût de la montée et celui des frissons s'ajoutent séparément. Ce

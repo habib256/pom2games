@@ -9,6 +9,8 @@ tracked in [TODO.md](TODO.md) and the limits of the port in
 
 ### Local II+ playtest
 
+- Clear the LOOK AZ question on success. Confirm the requested bearing,
+  point to MAP for the actual course and distinguish a retry from a new command.
 - Show the MAP bearing in the same degrees as LOOK AZ. Keep TOPO site
   markers readable against rivers, dense contours and the sheet edges.
 - Skip parser disk reads on simple RUN, SAVE and RESTORE commands. At

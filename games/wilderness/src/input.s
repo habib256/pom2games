@@ -218,7 +218,7 @@ input_number_idle:
         beq     input_cancel
         jsr     input_parse
         bcc     input_validate
-        jsr     input_bad
+        jsr     input_bad_number
         jmp     input_read
 
 input_validate:
@@ -271,7 +271,7 @@ input_validate:
         clc
         rts
 input_invalid:
-        jsr     input_bad
+        jsr     input_bad_number
         lda     input_argument
         jeq     input_read
         sec
@@ -473,6 +473,11 @@ module_look_az:
         ldx     #>look_az_range
         jmp     message
 @valid:
+        ; The question would otherwise survive the redraw and look like
+        ; a second prompt. The compass can introduce a small bearing error.
+        lda     #<look_az_target
+        ldx     #>look_az_target
+        jsr     message
         lda     MAP+37
         jne     native_azimuth
         ; Preserve the course of existing generated journeys and saves.
@@ -488,5 +493,14 @@ module_look_az:
         sta     heading+1
         jmp     tree_look_aim
 look_az_compass: .byte "USE COMPASS FIRST, THEN LOOK AZ.",0
-look_az_range: .byte "ENTER AN AZIMUTH FROM 0 TO 359.",0
+input_bad_number:
+        lda     input_mode
+        cmp     #3
+        jne     input_bad
+        lda     #<look_az_retry
+        ldx     #>look_az_retry
+        jmp     message
+look_az_range: .byte "OUT OF RANGE. TYPE LOOK AZ TO RETRY.|USE A NUMBER FROM 0 TO 359.",0
+look_az_retry: .byte "ENTER 0 TO 359 WITHOUT UNITS.|ESC CANCELS.",0
+look_az_target: .byte "AIMING FOR # DEG MAGNETIC.|CHECK MAP FOR ACTUAL HEADING.",0
 look_az_prompt: .byte "DEGREES FROM MAGNETIC NORTH (0-359)?",0
