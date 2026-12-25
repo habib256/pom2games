@@ -1,5 +1,27 @@
 # WARGALAGA II — history
 
+## Arcade controls, formations and boss fights (2026-12-26)
+
+- All difficulties are available on a new disk. M cycles through them.
+  A toggles automatic fire every ten ticks. AUTO FIRE and NOVA still
+  reduce that interval to four ticks. R at GAME OVER restarts the same
+  mode or practice duel after handling any qualifying score.
+- Dives accelerate after the last entrance. The final one to three
+  attackers commit to fixed lanes. Some later bombs aim at the ship's
+  position at launch. An integer accumulator spreads the horizontal
+  distance across the flight. Bosses reserve ten slots for spreads,
+  two for aimed shots and one for the escort.
+- At half health RAY doubles its speed, CLAW closes both pincers, MOTH
+  calls in reinforcements and DOOM dives into a vertical barrage.
+  Only hits that deal damage flash.
+- The eight-digit score rewards chains and low interceptions. Spare cash
+  now pays ten points per credit. Version 1 records expand in place on
+  load and are written as version 2 on the next save.
+- The //e stress test with Mockingboard measured 66 late frames out of
+  1,765 at level 97 and 68 out of 1,766 at level 100. All six cases
+  remain below 5%. The tests also cover the last loop, the four boss
+  transitions, overlapping volleys and records above one million.
+
 ## Combat clarity and frame pacing (2026-12-25)
 
 - Bombs have a wide head and a short tail. They keep the covered bytes

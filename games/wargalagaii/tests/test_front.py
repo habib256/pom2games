@@ -75,7 +75,7 @@ def title(disk, L):
         assert page[a:a + 40] == hgr[a:a + 40], f'title row {y}'
     assert text_at(page, 12, 6, 'RETURN OR FIRE TO PLAY') and text_at(page, 14, 22, 'KEYBOARD')
     assert text_at(page, 13, 6, '1-4  BOSS PRACTICE  25/50/75/100')
-    assert text_at(page, 15, 22, 'ON ') and text_at(page, 20, 9, 'WAR   50000  L 10')
+    assert text_at(page, 15, 22, 'ON ') and text_at(page, 20, 9, 'WAR     50000  L 10')
     assert r.mem(L['joy_mode'], 1, 0)[0] == 1 and text_at(r.mem(0x2000, 8192, 1), 14, 22, 'JOYSTICK')
     help_page = r.mem(0x2000, 8192, 2)
     assert r.mem(L['fr_panel'], 1, 1)[0] == HELP and text_at(help_page, 11, 2, '<- -> OR J L MOVE, Z X FINE AIM')
@@ -156,7 +156,7 @@ def idle(disk, L):
     page = r.mem(0x2000, 8192)
     assert r.mem(L['fr_panel'], 1)[0] == SCORES and text_at(page, 11, 14, 'HIGH SCORES')
     for k, (name, score, level) in enumerate(R.DEFAULTS):
-        assert text_at(page, 13 + k, 6, f'{k + 1}. {name}  {score:6d}  L{level:3d}'), (k, name)
+        assert text_at(page, 13 + k, 6, f'{k + 1}. {name}  {score:8d}  L{level:3d}'), (k, name)
     print('PASS idle title: menu, then the high scores (defaults), then the demo')
 
 
@@ -212,9 +212,9 @@ def demo_stop(disk, L):
                            (300, ['btn:1,1', 'wait:4', 'btn:1,0']),
                            (2950, ['key:A']), (2950, ['btn:0,1', 'wait:4', 'btn:0,0'])):
         r = a2test.run(disk, [L.until('main', 3000), L.until('demo_init', 4000), f'wait:{refreshes}', *how,
-                              L.until('front_main', 30), 'wait:60', L.peek('fr_panel'), L.peek('score', 3)],
+                              L.until('front_main', 30), 'wait:60', L.peek('fr_panel'), L.peek('score', 4)],
                        iie=True)
-        assert r.mem(L['fr_panel'], 1)[0] == MENU and r.mem(L['score'], 3) != b'\0\0\0'
+        assert r.mem(L['fr_panel'], 1)[0] == MENU and r.mem(L['score'], 4) != b'\0\0\0'
     print('PASS demo stopped by a key, by the button: the title, no record')
 
 
@@ -240,8 +240,8 @@ def record_keyboard(disk, L):
     r = a2test.run(disk, steps, iie=True, timeout=300)
     assert r.mem(L['fr_panel'], 1, 0)[0] == ENTRY
     page = r.mem(0x2000, 8192, 0)
-    assert text_at(page, 12, 14, 'NEW RECORD!') and text_at(page, 14, 14, ' 19999  L  7'), 'entry panel'
-    assert r.mem(L['fr_panel'], 1, 1)[0] == SCORES and text_at(r.mem(0x2000, 8192, 1), 17, 6, '5. XYZ   19999  L  7')
+    assert text_at(page, 12, 14, 'NEW RECORD!') and text_at(page, 14, 14, '   19999  L  7'), 'entry panel'
+    assert r.mem(L['fr_panel'], 1, 1)[0] == SCORES and text_at(r.mem(0x2000, 8192, 1), 17, 6, '5. XYZ     19999  L  7')
     assert r.mem(L['rec_buf'], R.REC_SIZE, 0) == want and r.mem(L['rec_err'], 1)[0] == 0
     assert r.mem(L['fr_panel'], 1, 2)[0] == MENU, 'score 0: no record'
     assert r.mem(L['rec_buf'], R.REC_SIZE, 1) == want, 'HIGHSCORES read back'
@@ -251,8 +251,7 @@ def record_keyboard(disk, L):
 def record_stick(disk, L):
     """Joystick chosen on the title; a write-protected disk: the controls
     and the record can't be saved (error $2B), the table stays in memory."""
-    # (level 100 reached in EASY: NORMAL opens, byte 2 bit 1)
-    want = R.encode(R.insert(R.DEFAULTS, 'BZA', 123456, 100), 1 | 2)
+    want = R.encode(R.insert(R.DEFAULTS, 'BZA', 123456, 100), 1)
     down = ['joy:0,1', 'wait:4', 'joy:0,0', 'wait:4']
     up = ['joy:0,-1', 'wait:4', 'joy:0,0', 'wait:4']
     btn = ['btn:0,1', 'wait:4', 'btn:0,0', 'wait:4']
@@ -275,63 +274,107 @@ def record_stick(disk, L):
           'table kept in memory')
 
 
-def modes(disk, L):
-    """2026-10-30: a new player has EASY only (M keeps it); a game that
-    beat the boss of level 25 opens NORMAL (named on the menu, saved in
-    HIGHSCORES byte 2); M then cycles EASY / NORMAL; the mode is the
-    game's (model.MODES)."""
-    page = lambda r, k: r.mem(0x2000, 8192, k)
-    steps = START(L) + [L.peek('mode'), 'peek:2000:8192', 'key:M', 'wait:20', L.peek('mode')]
-    steps += play_and_quit(L, 0, 25, loop='fr_loop') + ['wait:10', L.peek('mode'), L.peek('rec_buf', 3),
-                                                         'peek:2000:8192']
-    # Exercise the old byte counter at its wrap boundary.
-    steps += [L.poke('rec_dirty', 255), 'key:M', 'wait:20', L.peek('rec_dirty'),
-              L.peek('mode'), L.peek('rec_buf', 3), 'peek:2000:8192',
-              'key:\\r', L.until('game_tick', 600), 'wait:30', L.peek('mode'), L.peek('dive_gap'), L.peek('rec_dirty')]
+def legacy_scores(disk, L):
+    """Put the previous 64-byte file on a private disk and upgrade on save."""
+    import tempfile
+    table = [('OLD', 998877, 255)] + R.DEFAULTS[1:]
+    legacy = b'W\x01\x0a' + b''.join(name.encode() + R.bcd(score)[:3] + bytes([level])
+                                      for name, score, level in table)
+    legacy = legacy.ljust(64, b'\0')
+    assert R.decode(legacy) == (table, 10)
+    data = bytearray(disk.read_bytes())
+    # A ProDOS seedling file. Follow its directory key, not the copy in WG2.AUX.
+    entry = data.index(b'\x1aHIGHSCORES', 1024, 1536)
+    block = int.from_bytes(data[entry+17:entry+19], 'little') * 512
+    assert data[block:block+R.REC_SIZE] == R.encode(R.DEFAULTS)
+    data[entry+21:entry+24] = len(legacy).to_bytes(3, 'little')
+    data[block:block+len(legacy)] = legacy
+    with tempfile.TemporaryDirectory() as tmp:
+        old = Path(tmp) / 'legacy.po'
+        old.write_bytes(data)
+        steps = START(L) + [L.peek('rec_buf', R.REC_SIZE), L.peek('mode'), 'key:M', 'wait:20',
+                            'key:\\r', L.until('game_tick', 600), L.peek('hi_score', 4), 'wait:12',
+                            L.poke('rec_state', 0), L.poke('rec_buf', 0), 'key:\\e', L.until('fb_wait', 600),
+                            'key: ', L.until('fr_loop', 600), L.peek('rec_buf', R.REC_SIZE)]
+        r = a2test.run(old, steps, iie=True, timeout=300)
+    assert r.mem(L['rec_buf'], R.REC_SIZE, 0) == R.encode(table, 10)
+    assert r.mem(L['mode'], 1)[0] == M.NORMAL and r.mem(L['hi_score'], 4) == R.bcd(998877)
+    assert r.mem(L['rec_buf'], R.REC_SIZE, 1) == R.encode(table, 18)
+    print('PASS 64-byte legacy records: names, levels, settings and scores preserved after save/reload')
+
+
+def arcade_controls(disk, L):
+    """Latch fire in NORMAL, steer, then retry with a seven-digit record."""
+    steps = START(L) + ['key:M', 'wait:20', 'key:\\r', L.until('game_tick', 600),
+                        'key:A', 'wait:18', L.peek('trigger'), L.peek('ship_c'), 'press:L', 'wait:12',
+                        L.peek('ship_c'), L.peek('shot_y', 10), L.peek('hud_seen', 128),
+                        'press:J', 'wait:12', L.peek('ship_c'), 'key:A', 'wait:8', L.peek('trigger'),
+                        L.poke('game_over', 1), L.poke('score', 0x01, 3), 'key:R', L.until('rn_loop', 600),
+                        'key:A', 'wait:6', 'key:B', 'wait:6', 'key:C', L.until('game_tick', 900),
+                        L.peek('rec_buf', R.REC_SIZE), L.peek('hi_score', 4), L.peek('score', 4),
+                        L.peek('lives'), L.peek('mode'), L.peek('retry')]
     r = a2test.run(disk, steps, iie=True, timeout=300)
-    assert r.mem(L['mode'], 1, 0)[0] == M.EASY and text_at(page(r, 0), 16, 22, 'EASY  ')
-    assert text_at(page(r, 0), 16, 9, 'M  MODE') and r.mem(L['mode'], 1, 1)[0] == M.EASY, 'EASY only'
-    assert r.mem(L['mode'], 1, 2)[0] == M.EASY and r.mem(L['rec_buf'], 3, 0)[2] == 0b00010
-    assert text_at(page(r, 1), 19, 15, 'NOW OPEN:') and text_at(page(r, 1), 19, 25, 'NORMAL')
+    assert r.mem(L['trigger'], 1, 0)[0] and not r.mem(L['trigger'], 1, 1)[0]
+    assert r.mem(L['hud_seen'], 128)[34] == ord('A') and any(r.mem(L['shot_y'], 10))
+    a, b, c = [r.mem(L['ship_c'], 1, i)[0] for i in range(3)]
+    assert a < b > c
+    assert r.mem(L['rec_buf'], R.REC_SIZE) == R.encode(R.insert(R.DEFAULTS, 'ABC', 1000000, 1), 8)
+    assert r.mem(L['hi_score'], 4) == R.bcd(1000000) and r.mem(L['score'], 4) == bytes(4)
+    assert r.mem(L['lives'], 1)[0] == M.LIVES and r.mem(L['mode'], 1)[0] == M.NORMAL
+    assert not r.mem(L['retry'], 1)[0]
+    print('PASS A locks fire through steering, R records 1000000 before restarting in NORMAL')
+
+
+def modes(disk, L):
+    """The first disk offers every mode. Persist NORMAL and reload it."""
+    steps = START(L) + [L.peek('mode'), 'peek:2000:8192', L.poke('rec_dirty', 255)]
+    for _ in range(5):
+        steps += ['key:M', 'wait:20', L.peek('mode'), 'peek:2000:8192']
+    steps += [L.peek('rec_dirty'), 'key:\\r', L.until('game_tick', 600), 'wait:30',
+              L.peek('dive_gap'), L.peek('rec_dirty'), L.poke('rec_state', 0), L.poke('rec_buf', 0, 2),
+              'key:\\e', L.until('front_main', 300), L.until('fb_wait', 600), 'key: ',
+              L.until('fr_loop', 300), L.peek('mode'), L.peek('rec_buf', 3)]
+    r = a2test.run(disk, steps, iie=True, timeout=300)
+    for k, name in enumerate(('EASY', 'NORMAL', 'HARD', 'ACE', 'EASY', 'NORMAL')):
+        assert r.mem(L['mode'], 1, k)[0] == M.MODES[k % 4]
+        assert text_at(r.mem(0x2000, 8192, k), 16, 22, name.ljust(6)), name
     assert r.mem(L['rec_dirty'], 1, 0)[0] and not r.mem(L['rec_dirty'], 1, 1)[0], 'dirty until saved'
-    assert r.mem(L['mode'], 1, 3)[0] == M.NORMAL and r.mem(L['rec_buf'], 3, 1)[2] == 0b01010
-    assert text_at(page(r, 2), 16, 22, 'NORMAL')
-    assert r.mem(L['mode'], 1, 4)[0] == M.NORMAL and r.mem(L['dive_gap'], 1, 0)[0] == M.level_params(0, 0)[0]
-    print('PASS modes: EASY at first, level 26 reached opens NORMAL (NOW OPEN, saved), M chooses it, '
-          'the game plays it')
+    assert r.mem(L['dive_gap'], 1)[0] == M.level_params(0, 0)[0]
+    assert r.mem(L['mode'], 1, 6)[0] == M.NORMAL and r.mem(L['rec_buf'], 3)[2] == 8
+    print('PASS modes: all four selectable from boot, NORMAL used in play and read back')
 
 
 def bonuses(disk, L):
-    """Lot 10, GAME BONUSES (Warblade's end of game): credits x 100, rank x
+    """Lot 10, GAME BONUSES (Warblade's end of game): credits x 10, rank x
     10 000, perfect bonus levels x 5 000, added to the score before the
-    records: 1 000 + 12 300 + 70 000 + 10 000 = 93 300, a record (1st)."""
+    records: 1 000 + 1 230 + 70 000 + 10 000 = 82 230, a record (1st)."""
     steps = START(L) + ['key:\\r', L.until('game_tick', 600), 'wait:30', L.poke('score', 0x00),
                         L.poke('score', 0x10, 1), L.poke('score', 0, 2), L.poke('credits', 0x23),
                         L.poke('credits', 0x01, 1), L.poke('rank', 7), L.poke('perfects', 2),
                         'btn:0,1', 'key:\\e', L.until('front_main', 300), L.until('fb_wait', 600), 'wait:10',
-                        L.peek('fr_panel'), 'peek:2000:8192', L.peek('score', 3), 'btn:0,0', 'wait:6', 'btn:0,1',
+                        L.peek('fr_panel'), 'peek:2000:8192', L.peek('score', 4), 'btn:0,0', 'wait:6', 'btn:0,1',
                         L.until('rn_loop', 300), L.peek('fr_panel')]
     r = a2test.run(disk, steps, iie=True, timeout=300)
     page = r.mem(0x2000, 8192)
     assert r.mem(L['fr_panel'], 1, 0)[0] == 4 and text_at(page, 11, 14, 'GAME BONUSES')
-    def line(label, count, times, amount):     # front.s: columns 4, 17-20, 22, 30-35
-        return f'{label:<13}{count:>4} {times:<7} {amount:>6}'
-    for row, text in ((13, line('CASH LEFT', '123', 'X 100', '12300')),
+    def line(label, count, times, amount):     # front.s: columns 4, 17-20, 22, 30-37
+        return f'{label:<13}{count:>4} {times:<7} {amount:>8}'
+    for row, text in ((13, line('CASH LEFT', '123', 'X 10', '1230')),
                       (14, line('RANK', '7', 'X 10000', '70000')),
                       (15, line('PERFECTS', '2', 'X 5000', '10000')),
-                      (17, line('BONUS POINTS', '', '', '92300')), (19, line('SCORE', '', '', '93300'))):
+                      (17, line('BONUS POINTS', '', '', '81230')), (19, line('SCORE', '', '', '82230'))):
         assert text_at(page, row, 4, text), (row, text)
-    assert r.mem(L['score'], 3) == bytes([0x00, 0x33, 0x09]), r.mem(L['score'], 3).hex()
+    assert r.mem(L['score'], 4) == bytes([0x30, 0x22, 0x08, 0x00]), r.mem(L['score'], 4).hex()
     assert r.mem(L['fr_panel'], 1, 1)[0] == ENTRY, 'a record with the bonuses'
-    print('PASS GAME BONUSES: 123 credits, rank 7, 2 perfects: +92 300, score 93 300 -> a record')
+    print('PASS GAME BONUSES: 123 credits, rank 7, 2 perfects: +81 230, score 82 230 -> a record')
 
 
 def hi_at_start(disk, L):
     """Bug hunt 2026-10-30: HI started every game at 000000 (hi_score was in
     game_vars, cleared by new_game): it is the best record (WAR 50000)."""
-    r = a2test.run(disk, START(L) + ['key:\\r', L.until('game_tick', 600), 'wait:10', L.peek('hi_score', 3)],
+    r = a2test.run(disk, START(L) + ['key:\\r', L.until('game_tick', 600), 'wait:10', L.peek('hi_score', 4)],
                    iie=True)
-    assert r.mem(L['hi_score'], 3) == bytes((0x00, 0x00, 0x05)), r.mem(L['hi_score'], 3).hex()
+    assert r.mem(L['hi_score'], 4) == bytes((0x00, 0x00, 0x05, 0x00)), r.mem(L['hi_score'], 4).hex()
     print('PASS HI at the start of a game: the best record (50000)')
 
 
@@ -353,6 +396,8 @@ def main():
     record_stick(a.disk, L)
     bonuses(a.disk, L)
     modes(a.disk, L)
+    legacy_scores(a.disk, L)
+    arcade_controls(a.disk, L)
     hi_at_start(a.disk, L)
     demo_oracle(a.disk, L)
 

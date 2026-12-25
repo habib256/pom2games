@@ -856,6 +856,6 @@ low_boot:
         AUXMOVE LOW2_AUX, LOW2_AUX+LOW2_LEN-1, __LOW2_START__, AUX_TO_MAIN, jmp
 
 storm_template:                  ; Meteor Storm's row 0 (lot 11)
-        .byte "000000      SPEED   0%          $0000   "
+        .byte "00000000    SPEED   0%          $0000   "
 .assert * - storm_template = 40, error, "storm HUD template: 40 characters"
 .code

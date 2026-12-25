@@ -294,7 +294,7 @@ def game_over(disk, L):
     r = a2test.run(disk, [*boot(L), L.peek('ram_unit'), L.peek('zp_save', 80), 'peek:0:256', wait_end,
                           L.peek('game_over'), L.peek('lives'), L.peek('msg_drawn', 2),
                           L.peek('hud_seen', 2 * HUD_N), L.peek('over_wait'), *skip_bonuses(L), 'key: ', 'wait:30',
-                          L.peek('game_over'), L.peek('lives'), L.peek('score', 3),
+                          L.peek('game_over'), L.peek('lives'), L.peek('score', 4),
                           L.peek('msg_drawn', 2), 'wait:30', L.peek('_a2_vbl_mode'),
                           L.peek('ram_unit'), L.peek('zp_save', 80)], iie=True, timeout=900)
     assert r.mem(L['game_over'], 1, 0) == b'\x01' and r.mem(L['lives'], 1, 0) == b'\x00'
@@ -305,7 +305,7 @@ def game_over(disk, L):
     for page in (hud[:HUD_N], hud[HUD_N:]):
         assert page[:6] == b'000000' and page[lives:lives + 4] == b'    ', page
     assert r.mem(L['game_over'], 1, 1) == b'\x00' and r.mem(L['lives'], 1, 1) == b'\x03'
-    assert r.mem(L['score'], 3, 0) == b'\0\0\0' and r.mem(L['msg_drawn'], 2, 1) == b'\0\0'
+    assert r.mem(L['score'], 4, 0) == bytes(4) and r.mem(L['msg_drawn'], 2, 1) == b'\0\0'
     # render_init/game_init once cleared whole pages past their variables:
     # the clock (//e fell back to delays after a restart), /RAM's unit and
     # crt0's saved zero page (bug hunt 2026-10-23).
@@ -657,18 +657,18 @@ def stick_off_centre(disk, L):
 
 
 def score_cap(disk, L):
-    """The score stops at 999 999 (bug hunt 6: it wrapped to 0)."""
+    """The score stops at 99 999 999 (bug hunt 6: it wrapped to 0)."""
     steps = [*boot(L), L.poke('score', 0x90), L.poke('score', 0x99, 1),
-             L.poke('score', 0x99, 2), L.poke('shot_limit', 10), L.poke('weapon', 2)]
+             L.poke('score', 0x99, 2), L.poke('score', 0x99, 3), L.poke('shot_limit', 10), L.poke('weapon', 2)]
     for _ in range(60):
         steps += [L.poke('invul_t', 60), 'press: ', 'wait:20']
-    steps += [L.peek('score', 3)]
+    steps += [L.peek('score', 4)]
     for _ in range(60):
         steps += [L.poke('invul_t', 60), 'press: ', 'wait:20']
-    r = a2test.run(disk, steps + [L.peek('score', 3)], iie=True)
-    assert r.mem(L['score'], 3, 0) == r.mem(L['score'], 3, 1) == b'\x99\x99\x99', \
-        (r.mem(L['score'], 3, 0).hex(), r.mem(L['score'], 3, 1).hex())
-    print('PASS score stops at 999999 (from 999990, still there 60 shots later)')
+    r = a2test.run(disk, steps + [L.peek('score', 4)], iie=True)
+    assert r.mem(L['score'], 4, 0) == r.mem(L['score'], 4, 1) == b'\x99' * 4, \
+        (r.mem(L['score'], 4, 0).hex(), r.mem(L['score'], 4, 1).hex())
+    print('PASS score stops at 99999999 (from 99999990, still there 60 shots later)')
 
 
 def joystick_delay(disk, L):
@@ -813,6 +813,80 @@ def boss_patterns(disk, L):
     print('PASS four boss patterns, alternating waves, with both guns and after losing one')
 
 
+def rush_and_score(disk, L):
+    """Three final attackers aim at fixed lanes. Intercept near the hull."""
+    M = model
+    steps = boot(L) + [L.poke('entry_w', M.ROWS), L.poke('dive_gap', 40), L.poke('dive_t', 1)]
+    for i in range(3):
+        steps += [L.poke('a_state', M.FORM, i), L.poke('a_x', 24, i), L.poke('a_y', 60, i)]
+    steps += [L.until('logic_done', 10), L.peek('a_plo', 3), L.peek('a_state', 3), L.peek('dive_gap'),
+              L.poke('ship_c', 10), L.until('game_tick', 10), L.until('logic_done', 10),
+              L.peek('a_plo', 3), L.peek('a_y', 3)]
+    r = a2test.run(disk, steps, iie=True)
+    assert r.mem(L['a_state'], 3) == bytes([M.DIVE]*3) and r.mem(L['dive_gap'], 1)[0] == 30
+    assert r.mem(L['a_plo'], 3, 0) == r.mem(L['a_plo'], 3, 1) == bytes([62, 42, 52])
+    assert r.mem(L['a_y'], 3) == bytes([66]*3)
+
+    # Start just below the old six-digit limit. The second interception,
+    # one row lower, earns the extra 200 as well as a 100-point link.
+    steps = boot(L) + [L.poke('score', n, i) for i, n in enumerate(M.bcd(999950, 4))]
+    for i, y in enumerate((127, 128, 128, 128)):
+        steps += [L.until('logic_step', 10), L.poke('a_state', M.DIVE, i), L.poke('a_y', y-3, i),
+                  L.poke('a_x', 30, i), L.poke('a_plo', 30, i), L.poke('a_phi', 0, i),
+                  L.poke('shot_y', y + M.SHOT_DY), L.poke('shot_c', 33),
+                  L.until('logic_done', 10), L.peek('score', 4)]
+    r = a2test.run(disk, steps, iie=True)
+    for k, expected in enumerate((1000050, 1000450, 1000950, 1001550)):
+        assert r.mem(L['score'], 4, k) == M.bcd(expected, 4), (k, r.mem(L['score'], 4, k))
+    print('PASS final three commit to fixed lanes, risk and chain points carry through one million')
+
+
+def boss_phases(disk, L):
+    """Cross half HP in a live game, then check each second attack."""
+    M = model
+    for level in sorted(M.BOSS_LEVELS):
+        steps = [L.until('main', 3000), L.poke('front_skip', 1), L.poke('start_level', level),
+                 L.until('game_tick', 3000), L.peek('boss_hp'), L.peek('boss_half')]
+        half = M.Game(level).boss_hp // 2
+        for hp in (half + 1, half):
+            steps += [L.poke('boss_hp', hp), L.poke('boss_mv', 1), L.poke('boss_t', 1),
+                      L.poke('boss_wave', 0), L.until('logic_done', 10), L.peek('boss_mv'),
+                      L.peek('boss_y'), L.peek('a_state', 20), L.peek('e_y', M.E_SHOTS),
+                      L.peek('e_dx', M.E_SHOTS), L.until('game_tick', 10)]
+        r = a2test.run(disk, steps, iie=True)
+        assert r.mem(L['boss_hp'], 1)[0] // 2 == r.mem(L['boss_half'], 1)[0] == half
+        assert r.mem(L['boss_mv'], 1, 0)[0] == (16 if level == 99 else 8)
+        assert r.mem(L['boss_mv'], 1, 1)[0] == (4 if level == 24 else 8)
+        assert r.mem(L['boss_y'], 1, 0)[0] == M.BOSS_Y
+        assert r.mem(L['boss_y'], 1, 1)[0] == M.BOSS_Y + (8 if level == 99 else 0)
+        assert r.mem(L['a_state'], 20, 1)[18:] == (bytes([M.PASS]*2) if level == 74 else bytes(2))
+        y = M.BOSS_Y + M.BOSS_H + (8 if level == 99 else 0)
+        assert r.mem(L['e_y'], M.E_SHOTS, 1)[:5] == bytes([y]*5)
+        angles = {24: (0, 0, 255, 1), 49: (1, 255, 1, 255), 74: (1,)*4, 99: (0,)*4}
+        assert r.mem(L['e_dx'], M.E_SHOTS, 1)[:5][::-1] == bytes((0, *angles[level])), level
+    print('PASS half-health attacks: RAY speed, CLAW pincers, MOTH escorts, DOOM descent and wall')
+
+
+def aimed_salvos(disk, L):
+    """Aim one cell right across 43 ticks. Two spreads must coexist."""
+    M = model
+    steps = [L.until('main', 3000), L.poke('front_skip', 1), L.poke('start_level', 24),
+             L.poke('mode', M.EASY), L.until('game_tick', 3000), L.poke('invul_t', 100), L.peek('ship_c')]
+    for tick in range(1, 81):
+        steps += [L.until('logic_step', 10), L.until('logic_done', 10)]
+        if tick in (20, 40, 63, 80):
+            steps += [L.peek('e_y', M.E_SHOTS), L.peek('e_c', M.E_SHOTS)]
+    r = a2test.run(disk, steps, iie=True)
+    target = r.mem(L['ship_c'], 1)[0] + 3
+    assert r.mem(L['e_c'], M.E_SHOTS, 0)[11] == target - 1
+    assert r.mem(L['e_c'], M.E_SHOTS, 2)[11] == target
+    assert r.mem(L['e_y'], M.E_SHOTS, 2)[11] == 181
+    for k in (1, 3):
+        assert r.mem(L['e_y'], M.E_SHOTS, k)[:10].count(M.BOSS_Y + M.BOSS_H) == 5
+    assert all(r.mem(L['e_y'], M.E_SHOTS, 3)[:10])
+    print('PASS RAY: aimed shot reaches the captured cell, two full five-shot spreads overlap')
+
+
 def boss_guns(disk, L):
     """Keep the boss in place. Destroy each gun, shoot the wreckage and
     check the next spread. Finish the core just as a bomb reaches the ship."""
@@ -830,11 +904,12 @@ def boss_guns(disk, L):
         if offset == 12:
             steps.extend([L.poke('boss_hp', 1), L.poke('e_y', M.SHIP_Y - 2),
                           L.poke('e_dx', 0), L.poke('e_c', M.SHIP_MAX // 2 + 3)])
-        steps.append(L.until('logic_done', 10))
+        steps.extend([L.poke('hit_t', 0), L.until('logic_done', 10), L.peek('hit_t')])
         if spread or offset == 12:
-            steps.extend([L.peek('boss_gun', 2), L.peek('boss_hp'), L.peek('score', 3),
+            steps.extend([L.peek('boss_gun', 2), L.peek('boss_hp'), L.peek('score', 4),
                           L.peek('e_y', M.E_SHOTS), L.peek('e_c', M.E_SHOTS), L.peek('lives')])
 
+    tick(7)  # inert hull
     tick(spread=True)
     samples.append(([6, 6], 60, 0, [1, 4, 12, 19, 22]))
     for offset in (0, 23):
@@ -845,10 +920,13 @@ def boss_guns(disk, L):
     tick(12)
     samples.append(([0, 0], 0, 12020, []))
     r = a2test.run(disk, steps, iie=True)
+    # No flash on the hull, spent guns or the ticks between hits.
+    flashes = [r.mem(L['hit_t'], 1, k)[0] for k in range(19)]
+    assert flashes == [0, 0] + ([3] * 6 + [0, 0]) * 2 + [3], flashes
     for i, (guns, hp, score, cells) in enumerate(samples):
         assert r.mem(L['boss_gun'], 2, i) == bytes(guns)
         assert r.mem(L['boss_hp'], 1, i)[0] == hp
-        assert r.mem(L['score'], 3, i) == M.bcd(score, 3)
+        assert r.mem(L['score'], 4, i) == M.bcd(score, 4)
         bombs = zip(r.mem(L['e_y'], M.E_SHOTS, i), r.mem(L['e_c'], M.E_SHOTS, i))
         assert sorted(c - M.BOSS_X0 for y, c in bombs if y) == cells
         assert r.mem(L['lives'], 1, i)[0] == M.LIVES
@@ -905,7 +983,7 @@ def main():
     for start, why, count in ((0, 'normal', 3000), (2, 'big aliens', 3000), (7, 'bonus', 3000),
                               (3, 'kamikaze', 3000), (24, 'boss', 4500), (99, 'boss of level 100, loop', 6000)):
         # With parallel pairs, seed 5 takes a rank mark on level 3.
-        game, seen = level_oracle(a.disk, L, start, count, every=10, seed=9 if start == 99 else 5)
+        game, seen = level_oracle(a.disk, L, start, count, every=10, seed=3 if start == 99 else 5)
         assert len(seen) >= 2, (why, seen)
         # (bug hunt 2026-10-23: kamikaze aliens died on their first step)
         need = {7: model.PASS, 3: model.KAMI}.get(start)
@@ -934,6 +1012,9 @@ def main():
     bonus_effects(a.disk, L)
     nova(a.disk, L)
     boss_patterns(a.disk, L)
+    rush_and_score(a.disk, L)
+    boss_phases(a.disk, L)
+    aimed_salvos(a.disk, L)
     boss_guns(a.disk, L)
     early_boss(a.disk, L)
     bench(a.disk, L)

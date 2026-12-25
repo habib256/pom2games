@@ -50,6 +50,7 @@ gun_dx:                         ; two spreads of four shots per boss
         .byte 1,255,0,0,1,255,0,0
         .byte 1,1,1,1,255,255,255,255
         .byte 1,255,255,1,0,0,1,255
+        .byte 1,255,1,255, 0,0,0,0   ; phase two: CLAW, DOOM
 burst_x:
         .byte 255,22,255,22,255,9,21,9,0,18,0,18,2,9,16,9,6,12,6,12
 burst_y:

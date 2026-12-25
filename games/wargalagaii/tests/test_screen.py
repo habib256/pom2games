@@ -85,7 +85,7 @@ def hud_state(st):
     word = lambda b: b[0] | b[1] << 8
     out = {name: st[name] for name in ('lives', 'armour', 's_level', 'shot_limit', 't_level', 'extra_bits', 'weapon',
                                         'storm', 'm_speed', 'level', 'loop', 'lkind', 'mode', 'demo',
-                                        'boss_hp', 'boss_gun', 'boss_t', 'chain', 'nova_t')}
+                                        'boss_hp', 'boss_gun', 'boss_t', 'chain', 'nova_t', 'trigger')}
     out.update(score=st['score'], credits=st['credits'], hi_score=st['hi_score'], m_dist=st['m_dist'],
                m_time=st['m_time'], m_held=st['m_held'], m_rel=st['m_rel'][0],
                mult=st['mult'][0], rank=st['rank'][0], marks=st['marks'][0],
@@ -153,7 +153,7 @@ def expected(st, T, glyphs):
                 row[:3] = [0] * 3
             if not st['boss_gun'][1]:
                 row[5:] = [0] * (len(row) - 5)
-        put(rows, cell_byte(x), M.BOSS_Y, 'sta')
+        put(rows, cell_byte(x), st['boss_y'], 'sta')
     msg = b' GAME OVER  ' if st['game_over'] else level_text(st) if st['phase'] else \
         b'METEOR STORM' if st['storm'] and st['m_wait'] else \
         b'    DEMO    ' if st['demo'] else b''
@@ -227,18 +227,18 @@ def expected(st, T, glyphs):
 
 M_OVER_WAIT = 60                 # game.s OVER_WAIT: fire counts from then
 FIELDS = {'ship_c': 1, 'shot_limit': 1, 'shot_y': M.MAX_SHOTS, 'shot_c': M.MAX_SHOTS,
-          'hit_y': 1, 'hit_t': 1, 'hit_col': 1,
+          'trigger': 1, 'boss_y': 1, 'hit_y': 1, 'hit_t': 1, 'hit_col': 1,
           'star_y': M.NSTARS, 'star_col': M.NSTARS, 'a_state': M.NALIENS, 'a_x': M.NALIENS,
           'a_y': M.NALIENS, 'a_timer': M.NALIENS, 'row_anim': M.ROWS, 'e_y': M.E_SHOTS,
           'e_c': M.E_SHOTS, 'lives': 1, 'armour': 1, 'ship_state': 1, 'invul_t': 1,
-          'game_over': 1, 'score': 3, 'credits': 2, 'obj_y': M.N_OBJ, 'obj_k': M.N_OBJ,
+          'game_over': 1, 'score': 4, 'credits': 2, 'obj_y': M.N_OBJ, 'obj_k': M.N_OBJ,
           'obj_kind': M.N_OBJ, 's_level': 1, 't_level': 1, 'extra_bits': 1, 'shield_t': 2,
           'level': 1, 'loop': 1, 'phase': 1, 'a_big': M.NALIENS, 'boss_hp': 1, 'boss_x': 1,
           'lkind': 1, 'mode': 1, 'boss_gun': 2, 'weapon': 1, 'boss_t': 1, 'chain': 1, 'nova_t': 1,
           'boss_boom': 1, 'hurry': 1, 'h_x': 1, 'storm': 1, 'm_wait': 1, 'm_speed': 1, 'm_dist': 2,
           'm_time': 2, 'm_held': 2, 'm_rel': 1,
           'demo': 1, 'pick_msg': 1, 'pick_t': 1, 'mult': 1, 'mult_t': 2, 'autofire_t': 2, 'freeze_t': 2,
-          'rank': 1, 'marks': 1, 'hi_score': 3}
+          'rank': 1, 'marks': 1, 'hi_score': 4}
 
 
 def check(disk, labels, frames=120, seed=1, every=7, start=None, hurry=False, cheats=(), demo=False):
@@ -299,7 +299,7 @@ def check(disk, labels, frames=120, seed=1, every=7, start=None, hurry=False, ch
                      's_level', 't_level', 'extra_bits', 'level', 'loop', 'phase', 'boss_hp',
                      'boss_x', 'boss_boom', 'hurry', 'h_x', 'storm', 'm_wait', 'm_speed', 'demo',
                      'pick_msg', 'pick_t', 'mode', 'lkind', 'weapon', 'boss_t', 'chain', 'nova_t',
-                     'hit_y', 'hit_t', 'hit_col'):
+                     'trigger', 'boss_y', 'hit_y', 'hit_t', 'hit_col'):
             st[name] = st[name][0]
         st['step_count'] = r.mem(L['step_count'], 2, n)[0]
         states.update(st['a_state'])
@@ -493,6 +493,8 @@ def main():
     assert M.KAMI in check(a.disk, a.labels, 80, a.seed, every=9, start=3), 'kamikaze drawn'
     check(a.disk, a.labels, 80, a.seed, every=9, start=2)      # big aliens (sway, dives, shots)
     check(a.disk, a.labels, 30, a.seed, every=17, start=2, cheats=[('mode', M.EASY)])
+    for level in (74, 99):  # MOTH reinforcements, DOOM crossing both page backgrounds
+        check(a.disk, a.labels, 75, a.seed, every=9, start=level, cheats=[('boss_hp', 20)])
     check(a.disk, a.labels, 240, a.seed, every=11, start=24)   # the boss, its fall
     check(a.disk, a.labels, 60, a.seed, every=5, start=0, hurry=True)   # the saucer
     # Meteor Storm, all of it (lot 11: gauge, distance bar, prize, both wiped after)

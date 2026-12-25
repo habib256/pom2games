@@ -5,11 +5,11 @@ HIGHSCORES (ProDOS BIN, REC_SIZE bytes), as src/front.s reads and writes it:
   0     'W' (a file of this game)
   1     REC_VERSION
   2     settings: bit 0 the controls (0 keyboard, 1 joystick); bits 1-2
-        the modes open after EASY (2026-10-30: 0-3), bits 3-4 the one
+        reserved for legacy unlock flags, bits 3-4 the one
         chosen (0 EASY, 1 NORMAL, 2 HARD, 3 ACE)
-  3..   REC_N entries of 7 bytes, best first: initials (3 ASCII), score
-        (3 BCD bytes, low first), level reached (1..255)
-  rest  zeros
+  3..   REC_N entries of 8 bytes, best first: initials (3 ASCII), score
+        (4 BCD bytes, low first), level reached (1..255)
+  Version 1 has 7-byte entries, 3 score bytes and zero padding to 64 bytes.
 
 A new score enters the table when it beats an entry (an equal score goes
 below the old one); the entries under it move down, the last one leaves.
@@ -20,19 +20,20 @@ from pathlib import Path
 import sys
 
 REC_N = 8
-REC_ENTRY = 7
-REC_SIZE = 64
-REC_VERSION = 1
+REC_ENTRY = 8
+REC_SIZE = 3 + REC_N * REC_ENTRY
+REC_VERSION = 2
 DEFAULTS = [('WAR', 50000, 10), ('GAL', 40000, 8), ('AGA', 30000, 6), ('POM', 20000, 5),
             ('APL', 15000, 4), ('HGR', 10000, 3), ('ZAP', 5000, 2), ('ACE', 2000, 1)]
 
 
 def bcd(v):
-    return bytes(int(f'{v:06d}'[k:k + 2], 16) for k in (4, 2, 0))
+    assert 0 <= v <= 99999999
+    return bytes.fromhex(f'{v:08d}')[::-1]
 
 
 def unbcd(b):
-    return int(f'{b[2]:02x}{b[1]:02x}{b[0]:02x}')
+    return int(b[::-1].hex())
 
 
 def encode(table, joy=0):
@@ -45,10 +46,16 @@ def encode(table, joy=0):
 
 def decode(data):
     """-> (table, joy)."""
+    if data[:2] == b'W\x01' and len(data) == 64:
+        stride = 7
+    elif data[:2] == bytes((87, REC_VERSION)) and len(data) == REC_SIZE:
+        stride = REC_ENTRY
+    else:
+        raise ValueError('bad HIGHSCORES version or length')
     table = []
     for k in range(REC_N):
-        e = data[3 + REC_ENTRY * k:3 + REC_ENTRY * (k + 1)]
-        table.append((e[:3].decode('latin-1'), unbcd(e[3:6]), e[6]))
+        e = data[3 + stride * k:3 + stride * (k + 1)]
+        table.append((e[:3].decode('latin-1'), unbcd(e[3:-1]), e[-1]))
     return table, data[2]
 
 

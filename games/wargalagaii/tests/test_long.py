@@ -106,8 +106,7 @@ def main():
     L = a2test.labels(a.labels, strip=True)
     # the last loop: level 100 of loop 255 shot through, loop 255 again
     # (bug hunt 6: 255 + 1 was loop 0, the game easy again)
-    # This replay is still in the boss explosion at step 6000.
-    game, seen = test_game.level_oracle(a.disk, L, 99, 6300, every=30, seed=12, cheats=[('loop', 255)])
+    game, seen = test_game.level_oracle(a.disk, L, 99, 6300, every=30, seed=3, cheats=[('loop', 255)])
     assert seen[0] == (99, 255) and seen[1:] and all(p == 255 for l, p in seen), seen
     print(f'PASS level oracle, loop 255: levels {[l + 1 for l, p in seen]} of loop 255 == model')
     for mockingboard in (False, True):

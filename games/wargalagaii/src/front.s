@@ -7,14 +7,12 @@
 ; Page 1: the title picture (tools/title.py, LZ4FH-packed) on rows
 ; 0..PANEL_TOP-1, a panel below: menu, high scores or help, in turn while
 ; nobody plays (menu, scores, then the demo). Keys: RETURN, SPACE or button
-; 0 plays; J (or TAB) keyboard / joystick; M the mode (those open); S
+; 0 plays; J (or TAB) keyboard / joystick; M the mode; S
 ; sound; H help; B pickup guide; ESC quits to ProDOS (elsewhere than the menu: back to the
 ; menu).
 ;
-; Modes (2026-10-30, model.MODES): EASY at first; a game that beat the boss
-; of level 25 in the hardest mode open opens the next (NORMAL, HARD, ACE).
-; HIGHSCORES byte 2 (FR_SET): bit 0 the joystick, bits 1-2 the modes open
-; after EASY (0-3), bits 3-4 the one chosen (0 EASY .. 3 ACE).
+; All four modes are available immediately. HIGHSCORES byte 2:
+; bit 0 joystick, bits 1-2 legacy flags, bits 3-4 chosen mode.
 ;
 ; HIGHSCORES: tools/records.py has the layout and the rules (8 entries,
 ; initials, BCD score, level reached; the controls). Read once, written
@@ -30,9 +28,9 @@ FR_ENTRY   = 3
 FR_BONUS   = 4                   ; lot 10: GAME BONUSES (after a game)
 FR_ITEMS   = 5                   ; three illustrated pages, B cycles them
 REC_N      = 8                   ; tools/records.py
-REC_ENTRY  = 7
-REC_SIZE   = 64
-REC_VERSION = 1
+REC_ENTRY  = 8
+REC_SIZE   = 3 + REC_N * REC_ENTRY
+REC_VERSION = 2
 FR_SET     = 2                   ; settings byte: controls, modes
 FR_TABLE_LINE = 13
 FR_NAME_COL = 26                 ; initials on the entry panel
@@ -54,7 +52,9 @@ lz4fh_length = tmp2
 front_main:
         ldx practice
         beq :+
-        stz practice             ; a drill never awards records or modes
+        ldx retry
+        jne fr_play              ; repeat this drill, keep start_level
+        stz practice             ; a drill never awards records
         stz start_level
         lda #0
 :
@@ -78,12 +78,13 @@ front_main:
         lda #FR_MENU
         ldx fr_why
         beq :+
-        jsr fr_unlock
         lda $C061                ; fire held at game over does not skip the bonus panel
         and #$80
         sta fr_btn
         jsr fr_bonuses           ; (the score is final after it)
         jsr rec_new
+        ldx retry                ; never bypass a new record or its initials
+        jne fr_play
         lda #FR_MENU
         bcc :+
         lda #FR_SCORES           ; a record: the table first
@@ -211,9 +212,9 @@ fi_btn: bit $C010                ; every key up: no more lock
         lda #KEY_RETURN
 :       rts
 
-; GAME BONUSES (lot 10, as Warblade's end of game): the credits left x 100,
+; GAME BONUSES (lot 10, as Warblade's end of game): the credits left x 10,
 ; the rank x 10 000, the perfect bonus levels x 5 000, their sum added to
-; the score (999 999 at most); until a key or FR_BONUS's time.
+; the score (99 999 999 at most); until a key or FR_BONUS's time.
 FB_AMOUNT = 30                   ; column of the amounts
 fr_bonuses:
         lda #FR_BONUS
@@ -221,7 +222,9 @@ fr_bonuses:
         stz fb_sum
         stz fb_sum+1
         stz fb_sum+2
-        lda #13*8                ; cash: credits (BCD) x 100
+        stz fb_sum+3
+        stz fb_val+3
+        lda #13*8                ; cash: credits (BCD) x 10
         sta sh_row
         stz sh_lead
         ldy #17
@@ -229,11 +232,17 @@ fr_bonuses:
         jsr sh_bcd
         lda credits
         jsr sh_bcd_last
-        stz fb_val
         lda credits
-        sta fb_val+1
+        sta fb_val
         lda credits+1
-        sta fb_val+2
+        sta fb_val+1
+        stz fb_val+2
+        ldx #4
+:       asl fb_val
+        rol fb_val+1
+        rol fb_val+2
+        dex
+        bne :-
         jsr fb_line
         lda #14*8                ; rank x 10 000
         sta sh_row
@@ -274,19 +283,19 @@ fr_bonuses:
         jsr fb_line
         lda #17*8                ; their sum
         sta sh_row
-        ldx #2
+        ldx #3
 :       lda fb_sum,x
         sta fb_val,x
         dex
         bpl :-
         jsr fb_show
-        ldx #2                   ; score += sum
+        ldx #3                   ; score += sum
 :       lda score,x
         sta fb_sum,x
         dex
         bpl :-
         jsr fb_add
-        ldx #2
+        ldx #3
 :       lda fb_sum,x
         sta score,x
         sta fb_val,x
@@ -295,6 +304,8 @@ fr_bonuses:
         lda #19*8
         sta sh_row
         jsr fb_show
+        lda retry
+        bne fb_done
 fb_wait:
         jsr sh_tick              ; ~1/30 s
         jsr sound_frame
@@ -307,12 +318,13 @@ fb_wait:
         lda fr_t
         ora fr_t+1
         bne fb_wait
-:       rts
-; fb_val at column FB_AMOUNT (six digits), then fb_sum += fb_val.
+:
+fb_done:rts
+; fb_val at column FB_AMOUNT (eight digits), then fb_sum += fb_val.
 fb_line:
         jsr fb_show
         ; fall through
-; fb_sum += fb_val (BCD), 999 999 at most.
+; fb_sum += fb_val (BCD), 99 999 999 at most.
 fb_add: sed
         clc
         ldx #0
@@ -321,7 +333,7 @@ fb_add: sed
         sta fb_sum,x
         inx
         txa                      ; (keeps the carry)
-        eor #3
+        eor #4
         bne :-
         cld
         bcc :+
@@ -329,10 +341,13 @@ fb_add: sed
         sta fb_sum
         sta fb_sum+1
         sta fb_sum+2
+        sta fb_sum+3
 :       rts
 fb_show:
         stz sh_lead
         ldy #FB_AMOUNT
+        lda fb_val+3
+        jsr sh_bcd
         lda fb_val+2
         jsr sh_bcd
         lda fb_val+1
@@ -506,29 +521,6 @@ fr_menu_vars:
         ldx #6
         ldy #22
         jsr sh_chars
-        lda fr_new               ; one just opened: its name
-        beq :+
-        lda #19*8
-        sta sh_row
-        lda #<fr_open_txt
-        sta ptr
-        lda #>fr_open_txt
-        sta ptr+1
-        ldx #9
-        ldy #15
-        jsr sh_chars
-        lda fr_new
-        asl
-        adc fr_new
-        asl
-        adc #<fr_mode_txt
-        sta ptr
-        lda #>fr_mode_txt
-        adc #0
-        sta ptr+1
-        ldx #6
-        ldy #25
-        jsr sh_chars
 :       lda #20*8
         sta sh_row
         ldx #0
@@ -562,7 +554,7 @@ fr_table:
         bne :-
         rts
 
-; Entry X at line sh_row: initials (column 9), score (14), L level (22).
+; Entry X at line sh_row: initials (column 9), score (14), L level (24).
 fr_entry:
         lda fr_off,x
         sta fr_e
@@ -576,10 +568,13 @@ fr_entry:
         bne :-
         ldy #14                  ; (fr_e: the score)
         ; fall through
-; Score at rec_buf + fr_e (3 BCD bytes, low first) at column Y, 6 digits
-; with no leading zeros; then L and the level (rec_buf + fr_e + 3).
+; Score at rec_buf + fr_e (4 BCD bytes, low first) at column Y, 8 digits
+; with no leading zeros; then L and the level (rec_buf + fr_e + 4).
 fr_score:
         stz sh_lead
+        ldx fr_e
+        lda rec_buf+3,x
+        jsr sh_bcd
         ldx fr_e
         lda rec_buf+2,x
         jsr sh_bcd
@@ -595,7 +590,7 @@ fr_score:
         jsr sh_putc
         iny
         ldx fr_e
-        lda rec_buf+3,x
+        lda rec_buf+4,x
         jmp sh_dec3
 
 ; Rows PANEL_TOP..191 of page 1: black.
@@ -632,6 +627,9 @@ rn_255: lda #255
         ldx #0
 rn_find:
         ldy fr_off,x             ; score > entry X? (equal: below it)
+        lda score+3
+        cmp rec_buf+6,y
+        bne :+
         lda score+2
         cmp rec_buf+5,y
         bne :+
@@ -668,8 +666,10 @@ rn_found:
         sta rec_buf+4,y
         lda score+2
         sta rec_buf+5,y
-        lda fr_lv
+        lda score+3
         sta rec_buf+6,y
+        lda fr_lv
+        sta rec_buf+7,y
         lda #FR_ENTRY
         jsr fr_show
         lda #14*8                ; the score and the level
@@ -807,7 +807,7 @@ rn_first:
         sta fr_name,x
 :       rts
 
-fr_mode:                         ; the next mode open (after the last: EASY)
+fr_mode:                         ; next mode, wrapping from ACE to EASY
         jsr fr_modes             ; A = chosen, X = open
         cpx fr_tmp
         beq :+
@@ -828,47 +828,15 @@ fr_mode:                         ; the next mode open (after the last: EASY)
         jsr fr_set_mode
         jmp fr_menu
 
-; The game that ended beat the boss of level 25 (level 26 reached) in the
-; hardest mode open: the next one opens (named on the menu).
-fr_unlock:
-        lda loop
-        bne :+
-        lda level
-        cmp #25
-        bcc fu_done
-:       jsr fr_modes
-        cpx #3
-        bcs fu_done
-        cpx fr_tmp
-        bne fu_done
-        lda rec_buf+FR_SET
-        clc
-        adc #2                   ; one more open
-        sta rec_buf+FR_SET
-        lda #1
-        sta rec_dirty
-        inx
-        stx fr_new
-fu_done:
-        rts
-
-; -> A = fr_tmp = the mode chosen (0 EASY .. 3 ACE, at most those open),
-; X = the modes open after EASY.
+; A = chosen index, X = highest selectable mode.
 fr_modes:
-        lda rec_buf+FR_SET
-        lsr
-        and #3
-        tax
+        ldx #3
         lda rec_buf+FR_SET
         lsr
         lsr
         lsr
         and #3
         sta fr_tmp
-        cpx fr_tmp
-        bcs :+
-        stx fr_tmp
-:       lda fr_tmp
         rts
 
 ; mode (game.s) from the setting: EASY $FF, NORMAL 0, HARD 1, ACE 2.
@@ -887,9 +855,6 @@ rec_load:
         jsr rec_file
         jsr prodos_load
         bcs rl_default
-        lda pf_got               ; all of it (a short file: the defaults)
-        cmp #<REC_SIZE
-        bne rl_default
         lda pf_got+1
         bne rl_default
         lda rec_buf
@@ -897,6 +862,38 @@ rec_load:
         bne rl_default
         lda rec_buf+1
         cmp #REC_VERSION
+        beq @current
+        cmp #1
+        bne rl_default
+        lda pf_got
+        cmp #64
+        bne rl_default
+        ; Expand in place from last to first. Preserve names, levels,
+        ; settings and ordering, including ties on old six-digit disks.
+        ldx #3 + 7*REC_N - 1
+        ldy #REC_SIZE - 1
+@entry: lda rec_buf,x
+        sta rec_buf,y
+        dex
+        dey
+        lda #0
+        sta rec_buf,y
+        dey
+        lda #6
+        sta fr_k
+@copy:  lda rec_buf,x
+        sta rec_buf,y
+        dex
+        dey
+        dec fr_k
+        bne @copy
+        cpx #2
+        bne @entry
+        inc rec_buf+1
+        bra rl_set               ; persist on the next normal save
+@current:
+        lda pf_got
+        cmp #REC_SIZE
         bne rl_default
 rl_set: lda rec_buf+FR_SET     ; the controls, the mode
         and #1
@@ -919,7 +916,7 @@ rl_default:
 ; Written if it changed (a record, the controls). A failure: a message on
 ; the panel's last line for ~2 s.
 rec_sync:
-        lda rec_buf+FR_SET       ; (the modes: fr_mode, fr_unlock)
+        lda rec_buf+FR_SET       ; (the modes: fr_mode)
         and #$FE
         ora joy_mode
         cmp rec_buf+FR_SET
@@ -1043,9 +1040,7 @@ fr_off_txt: .byte "OFF"
 .rodata                          ; also on the in-game HUD
 fr_mode_txt: .byte "EASY  NORMALHARD  ACE   "
 .popseg
-fr_open_txt: .byte "NOW OPEN:"
-fr_new:   .byte 0                ; a mode just opened (1-3; the overlay is
-fr_tmp:   .byte 0                ; copied afresh at each title: 0)
+fr_tmp:   .byte 0
 practice_levels: .byte 24, 49, 74, 99
 fr_menu_txt:
         .byte 12, 6, "RETURN OR FIRE TO PLAY", 0
@@ -1053,6 +1048,7 @@ fr_menu_txt:
         .byte 14, 9, "J  CONTROLS", 0
         .byte 15, 9, "S  MUSIC", 0
         .byte 16, 9, "M  MODE", 0
+        .byte 19, 4, "A AUTO FIRE   R RETRY AFTER LOSS", 0
         .byte 17, 9, "H  HELP      B  BONUSES", 0
         .byte 18, 9, "ESC  QUIT", 0
         .byte 20, 4, "TOP", 0
@@ -1071,7 +1067,7 @@ fr_help_txt:
         .byte 17, 2, " ROCK, ? CARD: A SUB-GAME NEXT", 0
         .byte 18, 2, "SHOP EVERY 4 LEVELS, BOSS EVERY 25", 0
         .byte 19, 2, "BREAK ITS SIDE GUNS OR HIT THE CORE", 0
-        .byte 20, 2, "BEAT LEVEL 25: A HARDER MODE (M)", 0
+        .byte 20, 2, "A AUTO ON/OFF, R RETRY AT GAME OVER", 0
         .byte 21, 2, "P OR BUTTON 1    PAUSE / RESUME", 0
         .byte 22, 2, "S MUSIC, TAB CONTROLS, ESC TITLE", 0
         .byte 23, 2, "STICK HALF WAY FOR FINE AIM", 0
@@ -1086,7 +1082,7 @@ fr_entry_txt:
 fr_bonus_txt:
         .byte 11, 14, "GAME BONUSES", 0
         .byte 13, 4, "CASH LEFT", 0
-        .byte 13, 22, "X 100", 0
+        .byte 13, 22, "X 10", 0
         .byte 14, 4, "RANK", 0
         .byte 14, 22, "X 10000", 0
         .byte 15, 4, "PERFECTS", 0
@@ -1115,8 +1111,8 @@ fr_k:     .res 1
 fr_lv:    .res 1
 fr_pos:   .res 1
 fr_name:  .res 3
-fb_val:   .res 3                ; GAME BONUSES: an amount (BCD, low first)
-fb_sum:   .res 3                ; their sum
+fb_val:   .res 4                ; GAME BONUSES: an amount (BCD, low first)
+fb_sum:   .res 4                ; their sum
 rec_state: .res 1               ; HIGHSCORES read (or the defaults)
 rec_dirty: .res 1               ; rec_buf differs from the file
 rec_err:  .res 1                ; the last write's error (tests)

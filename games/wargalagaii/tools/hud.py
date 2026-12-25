@@ -35,7 +35,7 @@ GLYPH_BAR2, GLYPH_BAR1, GLYPH_BAR0 = 0x64, 0x65, 0x66     # two, one, no half se
 GLYPH_SLOT, GLYPH_LIT = 0x67, 0x68
 GLYPH_WARN_L, GLYPH_WARN_R = 0x69, 0x6A
 LEFT, RIGHT = 0, 40 - model.FIELD_COL
-TOP = '000000' + ' ' * 8 + 'HI 000000' + ' ' * 12 + '$0000'
+TOP = '00000000' + ' ' * 6 + 'HI 00000000' + ' ' * 10 + '$0000'
 # Wall rows: (column, character row, 4 characters); '@name' marks the
 # field's first character (';' ends a name), the rest of a field are '~'.
 WALL = [
@@ -109,7 +109,7 @@ def digits(v, n):
 
 def text(st):
     """The HUD's characters for a state (dict of ints, as the 6502 holds
-    them: score and credits BCD, hi_score BCD 3 bytes, low first)."""
+    them: score and credits BCD, hi_score BCD 4 bytes, low first)."""
     places, out, f = layout()
     out = list(out)
     bcd = lambda b: [ord(c) for c in ''.join(f'{v:02X}' for v in reversed(b))]
@@ -117,9 +117,10 @@ def text(st):
     if st['storm']:
         out[:40] = storm_top(st)
     else:
-        out[f['score']:f['score'] + 6] = bcd(score)
+        out[f['score']:f['score'] + 8] = bcd(score)
         level = f"L{1 + st['level'] + model.LEVELS * st['loop']}"
-        out[7:7 + len(level)] = level.encode()
+        col = 8 if len(level) == 6 else 9
+        out[col:col + len(level)] = level.encode()
         if st['lkind'] == model.BOSS:
             left, right = st['boss_gun']
             name = ('RAY ', 'CLAW', 'MOTH', 'DOOM')[st['level'] // 25]
@@ -127,11 +128,13 @@ def text(st):
             if st['boss_hp'] and st['boss_t'] < 10:
                 out[17], out[22] = GLYPH_WARN_L, GLYPH_WARN_R
         else:
-            out[f['hi']:f['hi'] + 6] = bcd(st['hi_score'])
+            out[f['hi']:f['hi'] + 8] = bcd(st['hi_score'])
             mode = model.NORMAL if st['demo'] else st['mode']
             name = ('EASY', 'NORMAL', 'HARD', 'ACE')[model.MODES.index(mode)]
             out[26:32] = name.ljust(6).encode()
         out[f['credits']:f['credits'] + 4] = bcd(st['credits'])
+    if st.get('trigger') and not st['storm']:
+        out[34] = ord('A')
     side(out, f, st)
     if not st['storm'] and st['chain']:
         if st['chain'] == model.NOVA_KILLS:
@@ -177,9 +180,9 @@ def storm_top(st):
     """Meteor Storm's row 0 (storm.s storm_template, lot 11): score, SPEED
     and the percentage (no leading zero), credits."""
     score = st['score']
-    digits_ = f'{score[2]:02X}{score[1]:02X}{score[0]:02X}'
+    digits_ = f'{score[3]:02X}{score[2]:02X}{score[1]:02X}{score[0]:02X}'
     credits = f'{st["credits"][1]:02X}{st["credits"][0]:02X}'
-    row = f'{digits_}      SPEED {storm_pct(st):3d}%          ${credits}   '
+    row = f'{digits_}    SPEED {storm_pct(st):3d}%          ${credits}   '
     assert len(row) == 40
     return list(row.encode())
 

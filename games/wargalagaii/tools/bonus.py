@@ -35,6 +35,7 @@ def emit():
     out.append('gun_dx:                         ; two spreads of four shots per boss')
     for pair in model.GUN_ANGLES:
         out.append('        .byte ' + ','.join(str(dx & 255) for wave in pair for dx in wave))
+    out.append('        .byte 1,255,1,255, 0,0,0,0   ; phase two: CLAW, DOOM')
     assert len(model.BURSTS) * model.BOOM_T == model.BOSS_BOOM_T
     for axis, name in enumerate(('burst_x', 'burst_y')):
         out.append(f'{name}:')

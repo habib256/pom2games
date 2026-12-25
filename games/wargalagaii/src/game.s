@@ -42,7 +42,7 @@ AUXMEM_CHUNK_NATIVE = 1          ; its own zero-page loop, not the ROM's AUXMOVE
 .export demo, demo_input, demo_end, demo_script, over_wait, paused
 .import __DUET_LOAD__, __DUET_SIZE__
 .export a_big, a_hp, cur_big, e_dx, boss_hp, boss_x, boss_dir, boss_boom, boss_gap, boss_t, boss_mv, hurry, h_x, h_dir, h_t, spk_period, audio_slot, music_on, snd_ev
-.export boss_wave, chain, nova_t
+.export boss_wave, chain, nova_t, boss_y, boss_half, trigger, retry
 .export hit_t, hit_col, hit_y
 .export shots_erase, aliens_pass, form_draw, movers_draw, stars_draw, hud_draw
 .export alien_sta, alien_sta_done, alien_eor, alien_eor_done, alien_clr, alien_clr_done
@@ -92,7 +92,7 @@ MAX_DIVERS = 6
 OFF_TOP    = 240                ; row 240 = -16: above the screen
 ESCAPE_Y   = 224                ; rows 192..223: out through the bottom
 PATH_END   = $80
-E_SHOTS    = 6                  ; enemy bombs
+E_SHOTS    = 13                 ; 2 spreads + 2 aimed + 1 escort
 BOMB_DY    = 4
 FIRE_GAP   = 12                 ; steps between two bomb attempts
 FIRE_MAX_Y = 150                ; an alien lower than this does not fire
@@ -106,7 +106,7 @@ SHIP_HIT_Y0 = SHIP_Y + 2
 SHIP_HIT_Y1 = SHIP_Y + 9
 OVER_WAIT  = 60                 ; frames of GAME OVER before fire counts
 OVER_END   = 240                ; frames of GAME OVER: the title (lot 9)
-HUD_KEYS   = 27                 ; bytes of state the HUD shows (render.s hud_keys)
+HUD_KEYS   = 28                 ; bytes of state the HUD shows (render.s hud_keys)
 HUD_N      = 128                ; HUD characters (tools/hud.py)
 ; Lot 5: falling objects, gauges, timed bonuses (tools/model.py).
 N_OBJ      = 6
@@ -119,7 +119,7 @@ B_MAX      = 10
 T_MIN      = 3
 T_MAX      = 9
 AUTO_GAP   = 4                  ; autofire: a volley every 4 steps, held
-EASY_GAP   = 10                 ; EASY: slower repeat without the bonus
+EASY_GAP   = 10                 ; EASY or latched fire: slower repeat without the bonus
 FIRE_BUFFER = 3                 ; extra steps a tap waits for a free shot
 EXTRA_ALL  = $1F
 ; Lot 6: levels (tools/model.py: level_kind, level_params).
@@ -271,10 +271,11 @@ sway_row:    .res 1
 sway_t:      .res 1             ; steps since the last row moved
 dive_t:      .res 1
 a_timer:     .res NALIENS       ; explosion steps left
+bomb_count:  .res 1             ; only boss levels use the extra slots
 e_y:         .res E_SHOTS       ; bombs: top row, 0 = free
 e_c:         .res E_SHOTS       ; cell
 fire_t:      .res 1
-score:       .res 3             ; BCD, low byte first
+score:       .res 4             ; BCD, low byte first
 credits:     .res 2             ; BCD, 4 digits (coins)
 ; Collision lists expire at logic_done. The renderer can then use the
 ; same two 40-byte workspaces to queue the two groups of sprites.
@@ -320,6 +321,15 @@ kami_dy:     .res 1
 a_big:       .res NALIENS       ; big alien (level 3 of a pack)
 a_hp:        .res NALIENS       ; hits left
 e_dx:        .res E_SHOTS       ; bombs: cells a step sideways (the boss)
+e_den:       .res E_SHOTS       ; aimed shots: flight duration, 0 for fixed dx
+e_err:       .res E_SHOTS
+e_run:       .res E_SHOTS
+boss_action: .res 1             ; $FF first phase, then boss index 0..3
+boss_half:   .res 1
+boss_y:      .res 1
+trigger:     .res 1             ; latched keyboard fire
+trigger_key: .res 1
+retry:       .res 1
 boss_hp:     .res 1             ; 0: no boss
 boss_gun:    .res 2             ; left and right gun hit points
 boss_dir:    .res 1             ; 1 or $FF
@@ -335,6 +345,7 @@ h_t:         .res 1             ; steps to its next bomb
 b_y:         .res 1             ; bomb arguments
 b_c:         .res 1
 b_dx:        .res 1
+fly_bottom:  .res 1             ; skip the list for shots below every target
 nfly:        .res 1
 ; Lot 8: the sub-games (tools/model.py).
 m_speed:     .res 1             ; storm: 0..M_SPEED_MAX
@@ -355,7 +366,7 @@ m_n:         .res 1             ; cards on the grid
 m_card:      .res MEM_CELLS     ; kind of each card, row-major
 m_up:        .res MEM_CELLS     ; face up
 game_vars_end:
-hi_score:    .res 3             ; HI (BCD): the best record, then the score
+hi_score:    .res 4             ; HI (BCD): the best record, then the score
                                 ; (not in game_vars: game_init would clear it)
 .data
 pack_loaded: .byte $FF          ; WG2.AUX table in cur_alien ($FF: none)
@@ -364,7 +375,7 @@ nohit:       .res 1             ; tests: shots hit nothing (the bench)
 noshop:      .res 1             ; tests: the shop closes at once
 .data
 start_level: .byte 0            ; first level (boss practice, tests)
-practice:    .byte 0            ; isolated boss fight, no record or unlock
+practice:    .byte 0            ; isolated boss fight, no record
 front_skip:  .byte 0            ; tests: no title, the game at once (SEED)
 mode:        .byte 0            ; model.MODES: $FF EASY, 0 NORMAL, 1 HARD, 2 ACE
                                 ; (front.s: from HIGHSCORES; tests: NORMAL)
@@ -747,7 +758,7 @@ front_run:
         pla
         jsr front_main
         pha
-        ldx #2                   ; HI: the best record (entry 0's score)
+        ldx #3                   ; HI: the best record (entry 0's score)
 :       lda rec_buf+6,x
         sta hi_score,x
         dex
@@ -946,17 +957,33 @@ read_input:
         sta quit
         rts
 :       cmp #' '
-        beq space
+        jeq space
         stz space_held           ; another key: SPACE is no longer down
         cmp #'P'
         bne :+
         lda pause_key
-        bne buttons
+        jne buttons
         inc pause_key
         jsr toggle_pause
-        bra buttons
+        jmp buttons
 :
-        cmp #KEY_LEFT
+        cmp #'R'
+        bne :+
+        ldx game_over
+        jeq buttons
+        sta retry
+        sta quit
+        rts
+:       cmp #'A'
+        bne :+
+        lda trigger_key
+        bne buttons
+        inc trigger_key
+        lda trigger
+        eor #1
+        sta trigger
+        bra buttons
+:       cmp #KEY_LEFT
         beq left
         cmp #'J'
         beq left
@@ -1001,6 +1028,7 @@ no_key: bit $C010                ; any key still down?
         stz dir_key
         stz space_held
         stz pause_key
+        stz trigger_key
 buttons:
         lda $C061
         and #$80

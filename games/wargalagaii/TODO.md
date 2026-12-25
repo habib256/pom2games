@@ -117,10 +117,10 @@ what the game has today and what is still missing.
     (entry waves) — 78 / 114 / 104. A commercial PT3 module (50 Hz) would
     play at half tempo: set `MUS_HZ = 50` back to play one.
   - Check level 97 with ten shots and a Mockingboard on real hardware.
-    In emulation, the three starts in `tests/test_long.py` measure 1.3%
-    late frames without the card and 3.4% with it. All six stress cases
-    pass the 5% limit. The formation moves one row every 3 to 10 steps,
-    with 10 stars and up to 7 divers.
+    In emulation, the three starts in `tests/test_long.py` measure 1.2%
+    late frames without the card and 3.7% with it. All six stress cases
+    pass the 5% limit. The formation moves one row every 3 to 10 steps
+    or every 18 steps on stages with seven divers.
 
 ### Lot 7
 
@@ -144,21 +144,21 @@ what the game has today and what is still missing.
 - **Deviations to validate**:
   - Title in HGR (no DHGR, decision 1) and menu text in English, like the
     game.
-  - The demo has no hand-scripted inputs: it is the autopilot (always
-    firing; levels 1, 3, 4, 8 and 25, no GAME OVER).
+  - The demo follows the autopilot through levels 1, 3, 4, 8 and 25.
+    It holds centre on level 8 to avoid diverting into Meteor Storm.
   - ESC in the game goes back to the title, where a record can be made.
     P or button 1 pauses play.
   - `HIGHSCORES` is read once, rewritten after a record, or when leaving
-    the title if the joystick changed (not on each press of J).
+    the title if the controls or difficulty changed.
 
 ### Lot 10
 
-- The boss moves a cell every eight steps. The demo lasts 2,319 steps.
+- The boss moves a cell every four to sixteen steps. The demo lasts 2,319 steps.
 
 ### Lot 11
 
 - Deviations to validate: no gems and no Gem Drop; 250 bill → 200 coin;
-  point prizes divided (6-digit score); EXTRA covers 0-94 % (the wiki says
+  point prizes reduced in the original six-digit version, EXTRA covers 0-94 % (the wiki says
   nothing about 76-94); percentage shown at the top, not under the gauge;
   no Random bonus; 3 sizes × 2 frames of rocks, orange, instead of 49
   drawings.
@@ -166,7 +166,7 @@ what the game has today and what is still missing.
 ### Modes and white shots
 
 - The HUD now shows the mode during ordinary play. All modes still share
-  one record table. Disks predating mode selection start with EASY only.
+  one record table. EASY is the default and M selects all four modes.
 
 ## Performance and lib
 
@@ -174,8 +174,8 @@ what the game has today and what is still missing.
 
 - **Remaining / to watch**:
   - When the next wave arrives while the previous one settles, up to ~16
-    aliens fly. The //e cadence test measured 4 late frames in NTSC and
-    1 in PAL over 3,200 refreshes (2026-12-25).
+    aliens fly. The //e cadence test measured one late frame in NTSC
+    and one in PAL over 3,200 refreshes (2026-12-26).
   - The worst case with 10 shots (28,000 + logic 3,400) exceeds the 28,060
     that keep 6,000 cycles for the music under IRQ (lot 4). Leads: skip
     the empty byte columns according to the shift, cheaper stars (~2,300

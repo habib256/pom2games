@@ -117,7 +117,7 @@ def storm_pause(disk, L):
 
 
 # --- Memory Station ---------------------------------------------------------
-FIELDS = {'credits': 2, 'score': 3, 's_level': 1, 'shot_limit': 1, 'weapon': 1, 't_level': 1,
+FIELDS = {'credits': 2, 'score': 4, 's_level': 1, 'shot_limit': 1, 'weapon': 1, 't_level': 1,
           'armour': 1, 'lives': 1, 'extra_bits': 1, 'mult': 1, 'mult_t': 2, 'level': 1,
           'station': 1, 'shop': 1, 'm_round': 1, 'm_pairs': 1, 'm_first': 1, 'm_card': M.MEM_CELLS,
           'm_up': M.MEM_CELLS, 'prng': 2}
@@ -140,7 +140,7 @@ def model_of(st, start):
         elif n == 'prng':
             g.prng = v[0] | v[1] << 8
         elif n == 'score':
-            g.score = int(f'{v[2]:02x}{v[1]:02x}{v[0]:02x}')
+            g.score = int(v[::-1].hex())
         elif n == 'credits':
             g.credits = int(f'{v[1]:02x}{v[0]:02x}')
         else:
@@ -287,17 +287,18 @@ def storm_prizes(disk, L):
         steps += [L.until('game_tick', 10)]
         steps += [L.poke('m_time', 500 & 255), L.poke('m_time', 500 >> 8, 1), L.poke('m_held', held & 255),
                   L.poke('m_held', held >> 8, 1), L.poke('m_rel', rel), L.poke('mult', mult),
-                  L.poke('score', 0), L.poke('score', 0, 1), L.poke('score', 0, 2), L.poke('credits', 0),
+                  L.poke('score', 0), L.poke('score', 0, 1), L.poke('score', 0, 2),
+                  L.poke('score', 0, 3), L.poke('credits', 0),
                   L.poke('credits', 0, 1), f'call:{L["storm_prize"]:04X}:5',
-                  L.peek('score', 3), L.peek('credits', 2), L.peek('pick_msg'), L.peek('m_end')]
+                  L.peek('score', 4), L.peek('credits', 2), L.peek('pick_msg'), L.peek('m_end')]
     r = a2test.run(disk, steps, iie=True)
     names = []
     for k, (held, rel, mult) in enumerate(cases):
         g = M.Game(0)
         g.m_time, g.m_held, g.m_rel, g.mult = 500, held, rel, mult
         g.storm_prize()
-        want = (M.bcd(g.score, 3), M.bcd(g.credits, 2), g.pick_msg, g.m_end)
-        got = (r.mem(L['score'], 3, k), r.mem(L['credits'], 2, k), r.mem(L['pick_msg'], 1, k)[0],
+        want = (M.bcd(g.score, 4), M.bcd(g.credits, 2), g.pick_msg, g.m_end)
+        got = (r.mem(L['score'], 4, k), r.mem(L['credits'], 2, k), r.mem(L['pick_msg'], 1, k)[0],
                r.mem(L['m_end'], 1, k)[0])
         assert got == want, (held, rel, mult, got, want)
         names.append(M.PICK_TEXT[g.pick_msg])

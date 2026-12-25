@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'dev/tools'))
 from fonts import write_if_changed  # noqa: E402
 
 OUT = Path(__file__).resolve().parents[1] / 'src/demo.inc'
-DEMO_STEPS = 2319                    # through the level 25 boss and its extra life
+DEMO_STEPS = 2319                    # into the duel with RAY
 CODES = {0: 0, 1: 1, -1: 2}
 
 
@@ -31,7 +31,7 @@ def moves():
     game = M.Game(0)
     out = []
     for _ in range(DEMO_STEPS):
-        move = autopilot.choose(game) if game.alive() and not game.phase else 0
+        move = autopilot.choose(game) if game.alive() and not game.phase and game.level != 7 else 0
         play(game, move)
         out.append(move)
     return out

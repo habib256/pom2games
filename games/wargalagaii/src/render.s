@@ -82,16 +82,15 @@ HI_SITES .set HI_SITES + 1
 
 ; A one-byte column of H rows, all the same pattern (pat): EOR.
 .macro COLUMN_ROWS H
-        clc
+        ldy col
 .repeat H, R
         lda hgr_lo+R,x
-        adc col
         sta dst
         HI_LDA R, x
         sta dst+1
-        lda (dst)
+        lda (dst),y
         eor pat
-        sta (dst)
+        sta (dst),y
 .endrepeat
 .endmacro
 
@@ -124,11 +123,14 @@ md_n:     .res 2
 star_hi:  .res NSTARS*2
 wall_tile: .res 1               ; the quarter whose tile iobuf holds
 boss_loaded: .res 1             ; the boss's shifts in iobuf / cur_big
+boss_rows: .res 2               ; DOOM's descent invalidates both pages
+gun_top:   .res 1
 bp_clr:   .res 1                ; boss_put: bit 7 zeros
 .segment "TXT4"
 hud_key:  .res 2*HUD_KEYS       ; the state each page's HUD shows
 hud_now:  .res HUD_KEYS
 hud_filled: .res HUD_KEYS       ; the state hud_buf was last filled from
+.segment "TXT6"
 msg_text: .res 12               ; MSG_LEN
 .segment "TXT6"
 bd_y:     .res E_SHOTS*2        ; bomb drawn at, per page
@@ -526,7 +528,7 @@ bombs_erase:
         lda page
         beq :+
         ldy #E_SHOTS
-:       lda #E_SHOTS
+:       lda bomb_count
         sta cnt
 be_bomb:
         ldx bd_y,y
@@ -617,7 +619,8 @@ icon_src:
         rts
 
 bombs_draw:
-        ldx #E_SHOTS-1
+        ldx bomb_count
+        dex
         lda page
         beq :+
         lda #E_SHOTS
@@ -1054,7 +1057,7 @@ hk_diff:
         bne :+
         lda #29                  ; end of the right gun meter
         bra hk_range
-:       lda #HUD_HI+5            ; last HI digit in a normal level
+:       lda #HUD_HI+7            ; last HI digit in a normal level
 hk_range:
         sta hud_last
         pla
@@ -1240,8 +1243,13 @@ hk_store:
         beq :+
         lda #0                   ; showcase always runs in NORMAL
 :       sta hud_now+25
-        lda weapon
+        lda trigger
+        asl
+        asl
+        ora weapon
         sta hud_now+26
+        lda score+3
+        sta hud_now+27
         lda storm
         sta hud_now+21
         beq hk_combat
@@ -1272,8 +1280,10 @@ hk_hi:  lda score                ; HI = the score, once it is above
         sbc hi_score+1
         lda score+2
         sbc hi_score+2
+        lda score+3
+        sbc hi_score+3
         bcc :+
-        ldx #2
+        ldx #3
 hk_copy:
         lda score,x
         sta hi_score,x
@@ -1310,6 +1320,8 @@ hf_score_hi:
         cmp #LK_BOSS
         jeq hf_boss
         ldx #HUD_HI
+        lda hi_score+3
+        jsr hud_bcd
         lda hi_score+2
         jsr hud_bcd
         lda hi_score+1
@@ -1335,12 +1347,20 @@ hf_full:
         jmp hf_side
 :       lda level
         jsr level_digits
-        lda #'L'
-        sta hud_buf+7
+        txa                      ; separate the score and level when space permits
+        clc
+        adc #9
+        tay
+        cpx #4                   ; five digits need all six columns
+        beq :+
+        iny
 :       lda lvl_digits,x
-        sta hud_buf+8,x
+        sta hud_buf,y
+        dey
         dex
         bpl :-
+        lda #'L'
+        sta hud_buf,y
         jsr hf_heading
         bra hf_top
 hf_heading:
@@ -1391,7 +1411,13 @@ hf_top:
         ldx #HUD_CREDITS
         jsr hf_credits
 hf_side:
-        ldx #HUD_LIVES           ; lives: ships (4 at most)
+        lda trigger
+        beq :+
+        lda storm
+        bne :+
+        lda #'A'
+        sta hud_buf+34
+:       ldx #HUD_LIVES           ; lives: ships (4 at most)
         lda lives
         ldy #GLYPH_SHIP
         jsr hud_icons
@@ -1543,8 +1569,10 @@ hf_boss:
         sta hud_buf+25
         rts
 
-; Score (BCD, 3 bytes) -> hud_buf,X..X+5.
+; Score (BCD, 4 bytes) -> hud_buf,X..X+7.
 hud_score:
+        lda score+3
+        jsr hud_bcd
         lda score+2
         jsr hud_bcd
         lda score+1
@@ -2127,15 +2155,20 @@ boss_want:                       ; A = cell to show, $FF none
 
 boss_erase:                      ; gone from this page: zeros
         jsr boss_want
-        cmp #$FF
-        bne be_done
         ldy page
-        lda boss_drawn,y
+        cmp #$FF
+        beq :+
+        lda boss_y
+        cmp boss_rows,y
+        beq be_done
+:       lda boss_drawn,y
         cmp #$FF
         beq be_done
         pha
         lda #$FF
         sta boss_drawn,y
+        lda boss_rows,y
+        sta r_row
         pla
         sec
         bra boss_put
@@ -2166,6 +2199,14 @@ boss_draw:                       ; (before the flying things: they EOR on it)
 bp_changed:
         pla
 bp_draw:sta boss_drawn,y
+        pha
+        lda boss_y
+        sta boss_rows,y
+        sta r_row
+        clc
+        adc #BOSS_H-GUN_ROWS
+        sta gun_top
+        pla
         clc
         ; fall through
 ; A = boss cell; C = 1: zeros, 0: its picture (lot 10c: STA with an empty
@@ -2184,8 +2225,6 @@ boss_put:
         sta src+1
         lda #BOSS_W
         sta r_w
-        lda #BOSS_Y
-        sta r_row
         lda #4
         sta cnt
 bp_band:
@@ -2220,7 +2259,7 @@ bb_row: lda hgr_lo,x
         HI_LDA 0, x
         sta dst+1
         ldy #BOSS_W-1
-        cpx #BOSS_Y+BOSS_H-GUN_ROWS
+        cpx gun_top
         bcc bb_right
         lda boss_gun+1
         bne bb_right
@@ -2241,7 +2280,7 @@ bb_core:
         sta (dst),y
         dey
 .endrepeat
-        cpx #BOSS_Y+BOSS_H-GUN_ROWS
+        cpx gun_top
         bcc bb_left
         lda boss_gun
         bne bb_left
