@@ -8,6 +8,7 @@ replacement with shorter/empty files and missing-file creation on disk.
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import re
@@ -394,10 +395,13 @@ def dependencies(work):
     build.mkdir()
     obj = build / 'file.o'
     obj.write_bytes(b'')
-    args = ['make', '-s', '-C', str(ROOT / 'games/chromabreak'), f'BUILD={build}', '-n']
+    game = ROOT / 'games/chromabreak'
+    args = ['make', '-s', '-C', str(game), f'BUILD={build}', '-n']
     plain = subprocess.run([*args, str(obj)], check=True, capture_output=True, text=True)
     assert 'ca65' not in plain.stdout, plain.stdout
-    forced = subprocess.run([*args, '-W', '../dev/lib/prodos/file.asm', str(obj)],
+    # -W must name the prerequisite as seen from the game's Makefile.
+    include = os.path.relpath(DEV / 'lib/prodos/file.asm', game)
+    forced = subprocess.run([*args, '-W', include, str(obj)],
                             check=True, capture_output=True, text=True)
     assert 'ca65' in forced.stdout and 'prodos/file.s' in forced.stdout, forced.stdout
     print('ProDOS files: CHROMABREAK rebuilds file.o when included file.asm changes OK.')
