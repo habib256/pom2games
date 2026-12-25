@@ -570,6 +570,44 @@
       "answers": [
         "49"
       ]
+    },
+    {
+      "command": "WALK",
+      "answers": {
+        "hours": "1",
+        "straight": "Y",
+        "river": "N",
+        "shore": "N"
+      }
+    },
+    {
+      "command": "USE COMPASS",
+      "answers": []
+    },
+    {
+      "command": "LOOK AZ",
+      "answers": [
+        "49"
+      ]
+    },
+    {
+      "command": "SWIM",
+      "answers": {
+        "hours": "1",
+        "straight": "Y",
+        "river": "N",
+        "shore": "N"
+      }
+    },
+    {
+      "command": "USE COMPASS",
+      "answers": []
+    },
+    {
+      "command": "LOOK AZ",
+      "answers": [
+        "49"
+      ]
     }
   ]
 }

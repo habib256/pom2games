@@ -4,10 +4,12 @@
 .segment "ENVIRON"
 
 module_survival_clock:
+        ldx     act
+        cpx     #ACT_TRAVEL_TAIL
+        beq     @age
         lda     #0
         sta     fauna_alert
-        lda     act
-        cmp     #1
+        cpx     #1
         beq     @travel
         ; Generated maps credit only time actually spent resting. A wildlife
         ; interruption can end the action at any of these clock boundaries.

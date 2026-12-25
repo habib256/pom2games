@@ -43,7 +43,13 @@ def main():
                10:'wildsit.bin',11:'wildprj.bin',12:'wildtrv.bin',13:'wildinp.bin',
                14:'wilditm.bin',15:'wildhud.bin',16:'wildsta.bin',17:'wildmed.bin',
                18:'wildmed.bin',19:'wildmvi.bin',20:'wildtre.bin',21:'wildadv.bin',22:'wildout.bin'}
-    with a2test.Session(DISK) as s:
+    verify_modules(DISK, modules)
+    print('  22 native DOS module loads: exact bytes, all ZP/FAC, text and window guards: OK')
+    print('  reconstructed 256-row projection cache is exact: OK')
+
+
+def verify_modules(disk, modules):
+    with a2test.Session(disk) as s:
         s.step(L.until('idle',20000))
         rows = s.step(L.peek('row_n0',256)).data
         assert rows == bytes(95+(3*q+15)//16 for q in range(256))
@@ -69,8 +75,6 @@ def main():
                 assert actual[offset:offset+40]==text[offset:offset+40],(name,'text')
             assert s.step(f'peek:{base+(8192 if base==0x2000 else 2048):04X}:16').data==guard,(name,'window overrun')
             s.step(L.until('idle',100))
-    print('  22 native DOS module loads: exact bytes, all ZP/FAC, text and window guards: OK')
-    print('  reconstructed 256-row projection cache is exact: OK')
 
 
 if __name__=='__main__':main()

@@ -18,6 +18,9 @@ from smalldos import DOS_P2L
 # Measured on the Disk II path: small code overlays cost more to decode than
 # they save. Keep the large simulation and the three useful sprite streams.
 PACKED_MODULES = frozenset(('WILDSIM', 'WILDPLN', 'WILDBER', 'WILDHUT'))
+# The comparison disk needs 24 geography files in addition to the game.
+# Give it a few spare sectors without moving the generated disk's hot path.
+NATIVE_PACKED_MODULES = PACKED_MODULES | {'WILDSCR', 'WILDSTA', 'WILDMED'}
 
 
 class WildernessDisk(Dos33Image):
@@ -68,6 +71,7 @@ def build_disk(out, map_path=None, build=None, master=None, track_skew=1):
     from graphical_topo import render
     mapdata = Path(map_path or build / 'map.bin').read_bytes()
     topo_image = render(mapdata)
+    compressed = NATIVE_PACKED_MODULES if mapdata[37] else PACKED_MODULES
 
     binary('WILDBOOT', build / 'boot.bin', 0x5800)
     for index, path in enumerate(packages, 1):
@@ -95,7 +99,7 @@ def build_disk(out, map_path=None, build=None, master=None, track_skew=1):
             ('WILDRAT', build / 'sprites/rattlesnake.bin', 0x5800),
             ('WILDHUT', build / 'sprites/cabin.bin', 0x5800)]:
         assert not path.read_bytes().startswith(MAGIC), f'{name}: raw compression marker collision'
-        binary(name, path, address, packed=name in PACKED_MODULES)
+        binary(name, path, address, packed=name in compressed)
     if map_path:
         from mkmap import MAP_BYTES, FOREST_BYTES
         mapdata = Path(map_path).read_bytes()

@@ -3,9 +3,11 @@
 import sys
 import tempfile
 from pathlib import Path
-from common import HERE, L, a2test, disk_with, text_screen
+from common import HERE, L, a2test, disk_with, fp, text_screen
 from dos33 import catalog
+from mkmap import FOREST_BYTES, MAP_BYTES
 from test_adventure import original_map
+from test_overlay_codec import verify_modules
 import topo
 
 
@@ -27,6 +29,44 @@ def synthetic():
             if any(a <= x <= b for a, b in woods[y]):
                 bits[y*28+x//8] |= 1 << (x % 8)
     return data+bits, heights, types, woods
+
+
+def crossing():
+    """Follow a four-unit river crossing and a long uphill step at the bank."""
+    header = bytearray((HERE/'build/map.bin').read_bytes()[:64])
+    header[2:10] = bytes((0, 10, 0, 40, 140, 0, 100, 70))
+    header[16] = header[24] = 0
+    header[22:24] = bytes((4, 100))
+    header[37] = 1
+    terrain = header + bytes([10]) * (MAP_BYTES-64) + bytes(FOREST_BYTES)
+    row = bytearray([10]) * 224
+    row[21:25] = bytes([128+10]) * 4
+    row[26] = 15
+    terrain += row * 168 + bytes(28*168)
+
+    # Keyboard only. SWIM charges the last stroke but leaves the player
+    # at x=24. Then WALK pays 9 + (20 + 20) minutes for just two steps.
+    cases = (
+        # command, elapsed, x, steps, interval, pending, wetness
+        ('WALK 1 H', 9, 21, 1, 15, 9, 0),
+        ('SWIM 2 H', 45, 24, 5, 20, 9, 2),
+        ('WALK 49 MIN', 94, 26, 7, 93, 20, 1),
+        ('REST 1 H', 154, 26, 7, 240, 30, 0),
+    )
+    steps = [L.until('idle', 30000)]
+    for key, *_ in cases:
+        steps += ['key:'+key+'\\r', 'wait:1', L.until('idle', 90000),
+                  L.peek('s_elap', 5), L.peek('px', 4), L.peek('journey_steps', 2),
+                  L.peek('health_period'), L.peek('health_minutes', 2), L.peek('wet_mode')]
+    with tempfile.TemporaryDirectory() as tmp:
+        raw = a2test.run(disk_with(tmp, terrain), steps, timeout=900).data
+    assert len(raw) == 15 * len(cases)
+    for i, (key, elapsed, x, count, interval, pending, wet) in enumerate(cases):
+        state = raw[15*i:15*(i+1)]
+        assert abs(fp(state[:5])*60-elapsed) < .0001, (key, state)
+        assert state[5:9] == (x*128).to_bytes(2, 'little') + bytes((0, 40)), (key, state)
+        assert state[9:] == bytes((count, 0, interval, pending, 0, wet)), (key, state)
+    print('  River, landing, split climb and wet clothing: seven steps and four clock checks OK')
 
 
 def main():
@@ -61,9 +101,14 @@ def main():
                   f'until:{start:04X}:1000']
     with tempfile.TemporaryDirectory() as tmp:
         disk = disk_with(tmp, terrain)
-        names = {row[0] for row in catalog(disk.read_bytes())}
+        entries = catalog(disk.read_bytes())
+        names = {row[0] for row in entries}
         assert not names.intersection(('WILDSAV', 'WSAVE.A', 'WSAVE.B'))
         assert all('WILDG'+chr(65+i) in names for i in range(24))
+        if offline:
+            verify_modules(disk, {2: 'wildscr.bin', 16: 'wildsta.bin', 17: 'wildmed.bin'})
+            print('  24 banks, three extra DOS modules decoded,',
+                  31*16 - sum(entry[3] for entry in entries), 'sectors free')
         r = a2test.run(disk,steps,emulator=a2test.A2SHOT,timeout=1800)
     if offline:
         for i in range(3):
@@ -78,6 +123,8 @@ def main():
             if kind in (1,128):
                 assert r.mem(0x2200,224,y)[x] == (64 if kind == 1 else 0), ('river/lake',x,y)
     print('37632 terrain and woodland samples OK:', 'offline fixture' if offline else 'native ROM')
+    if offline:
+        crossing()
 
 
 if __name__=='__main__': main()

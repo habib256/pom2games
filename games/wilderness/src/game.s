@@ -94,6 +94,7 @@ msgnum:  .res 2                 ; number shown by '#' in a message
 minutes: .res 2                 ; time left to spend (advance)
 used:    .res 2                 ; minutes walked
 act:     .res 1                 ; 0 rest, 1 walk, 2 meal, 3 hang pack
+ACT_TRAVEL_TAIL = 6             ; another clock slice of a paid step on Sierra
 stepmin: .res 1
 wdx:     .res 2                 ; walking direction (8.8 cells per step)
 wdy:     .res 2
@@ -273,6 +274,9 @@ cachey:  .byte  0
 ; commands and SAVE. Zero exponent means no step pending.
 bank_accum: .res 5
 bank_heading: .word 0
+; Only generated maps use the fractional entry vector. On Sierra the
+; first byte records the wet clothing check after reaching the shore.
+native_damp = bank_heading
 inbuf:   .res   MAXLINE+1
 nounbuf: .res   13
 
@@ -1204,12 +1208,11 @@ do_tree:
         jsr     overlay_load
         jmp     module_tree_command
 
+compass_load:
+        jsr     simulation_load
 adventure_load:
         lda     #21
         jmp     overlay_load
-compass_load:
-        jsr     simulation_load
-        jmp     adventure_load
 magnetic_heading:
         jsr     compass_load
         jmp     module_magnetic_heading
@@ -1428,14 +1431,12 @@ do_walk:
         beq     :+
         jsr     walk_climb
 :
-        lda     stepmin
-        ldx     #1
-        jsr     spend
+        jsr     travel_facing   ; TRAVEL is still loaded on either path
         ; On Sierra, charge the last stroke and survey the shore, then
         ; leave the swimmer at the water's edge for the next command.
         lda     travel_shore
-        cmp     #2
-        bne     @progress
+        lsr                     ; only 2 (land after water) remains nonzero
+        beq     @progress
         lda     MAP+37
         beq     @progress
         ldx     #3
@@ -1446,6 +1447,8 @@ do_walk:
         bpl     @bank_pos
         lda     #20
         sta     health_period
+        lda     #1
+        sta     native_damp
 @progress:
         jsr     update_moving_map
         lda     used
@@ -1821,29 +1824,26 @@ water_hazard:
         bne     :+
         rts
 :       lda     MAP+37
-        jne     native_water_hazard
-        lda     #22
-        jsr     overlay_load
+        bne     native_water_hazard
+        jsr     outdoor_load
         jmp     module_water_hazard
-.segment "ENVIRON"
 native_water_hazard:
         jsr     native_here
         and     #127
         clc
         adc     M_BASE
         pha
-        lda     #22
-        jsr     overlay_load
+        jsr     outdoor_load
         pla
         jmp     module_native_drink
-.segment "GCODE"
-animal_attack:
+outdoor_load:
         lda     #22
-        jsr     overlay_load
+        jmp     overlay_load
+animal_attack:
+        jsr     outdoor_load
         jmp     module_animal_attack
 do_outdoor:
-        lda     #22
-        jsr     overlay_load
+        jsr     outdoor_load
         jsr     module_outdoor
 do_outdoor_done:
         lda     outdoor_minutes
@@ -1852,8 +1852,7 @@ do_outdoor_done:
         jsr     spend
 :       jsr     show_view
 outdoor_report:
-        lda     #22
-        jsr     overlay_load
+        jsr     outdoor_load
         jmp     module_outdoor_report
 do_wear:
         lda     #14
@@ -2780,17 +2779,19 @@ spend:  stx     act
         jsr     spend_energy
         lda     newday
         beq     :+
-        lda     #22
-        jsr     overlay_load
+        jsr     outdoor_load
         jsr     module_medical_day
         jsr     env_day
 :       ; Fauna only reads the new clock and terrain, not air temperature.
         ; Keep ENV loaded for its checks instead of loading THERM, then ENV,
         ; then THERM again when health is due. DOS reads dominate real travel.
+        lda     act
+        cmp     #ACT_TRAVEL_TAIL
+        beq     :+
         jsr     immersion
         sta     wet_mode
         jsr     weather_wet
-        jsr     env_hour
+:       jsr     env_hour
 @health_due:
         lda     health_due
         beq     @done
@@ -2809,6 +2810,29 @@ spend:  stx     act
         jmp     ui_monitor
 
 .segment "ENVIRON"
+; T09/S05 subdivides a long Sierra step by the current period. The
+; remainder adds energy and time but cannot move the player twice.
+travel_time:
+        lda     stepmin
+        ldx     #1
+        ldy     MAP+37
+        beq     @last
+@part:  ldy     health_period
+        beq     @last
+        cmp     health_period
+        bcc     @last
+        beq     @last
+        sbc     health_period
+        pha
+        tya
+        jsr     spend
+        pla
+        ldx     dead
+        bne     @done
+        ldx     #ACT_TRAVEL_TAIL
+        bne     @part
+@last:  jmp     spend
+@done:  rts
 immersion:
         jsr     native_here     ; refresh terrain for the next encounter scan
         ldx     MAP+37
@@ -2830,6 +2854,8 @@ immersion:
 stationary_resources:
 native_finish_resources:
         lda     act
+        cmp     #ACT_TRAVEL_TAIL
+        beq     native_finish_travel
         cmp     #4              ; native animal reactions do not discover resources
         bne     :+
 @skip:  lda     #0
@@ -2837,32 +2863,30 @@ native_finish_resources:
         rts
 :       cmp     #5
         bne     :+
-        lda     #22
-        jsr     overlay_load
+        jsr     outdoor_load
         jsr     module_scare_retention
         bne     @skip           ; the same animal remains, no new scan
 :       cmp     #1
         beq     native_finish_travel
 native_stationary_resources:
         jsr     fauna_environment
-        lda     #12
-        jsr     overlay_load
+        jsr     travel_load
         jmp     module_stationary_resources
 native_finish_travel:
-        lda     #12
-        jsr     overlay_load
+        jsr     travel_load
         jmp     module_stationary_resources_tail
+.segment "TEXT"
 native_here_travel:
         jsr     native_here
         jmp     native_restore_travel
+.segment "ENVIRON"
 native_next_travel:
         jsr     native_next
         jmp     native_restore_travel
 .segment "TEXT"
 native_restore_travel:
         pha
-        lda     #12
-        jsr     overlay_load
+        jsr     travel_load
         pla
         rts
 .segment "GCODE"

@@ -3,6 +3,7 @@
 ; fauna_accept can page TREE in and then reload TRAVEL in mid-scan.
 ; The phase must survive that reload or high encounter rates repeat forever.
 resource_phase: .res 1
+travel_from_water: .res 1
 .segment "TRAVEL"
 
 ; T0A/S05 scans small game and fish even during meals and WAIT. REST/CAMP
@@ -385,6 +386,10 @@ walk_rise: .byte 0
 ; Original T08/S07 $5BFB-$5C94 prepares an integer major coordinate and
 ; a sine-driven minor accumulator; T09/S00 $5B35 rounds the minor each step.
 module_swim_prepare:
+        lda     MAP+37
+        beq     :+
+        jsr     native_here_travel
+:       sta     travel_from_water
         lda     heading+1
         ldy     heading
         jsr     GIVAYF
@@ -463,6 +468,36 @@ module_swim_prepare:
         jsr     GIVAYF
         fst     travel_accum
         rts
+
+; T09/S08 records the compass direction of the actual raster step when
+; setting out from water. Keep the requested course in the accumulator.
+travel_facing:
+        lda     travel_from_water
+        bpl     @time
+        lda     wdy
+        asl
+        lda     wdy+1
+        rol                     ; signed displacement in half cells
+        clc
+        adc     #1
+        sta     g0
+        asl
+        adc     g0
+        sta     g0
+        lda     wdx
+        asl
+        lda     wdx+1
+        rol
+        sec                     ; add the horizontal offset and bias by one
+        adc     g0
+        tax
+        lda     @lo,x
+        sta     heading
+        lda     @hi,x
+        sta     heading+1
+@time:  jmp     travel_time
+@lo:    .lobytes 350,280,210,420,0,140,490,0,70
+@hi:    .hibytes 350,280,210,420,0,140,490,0,70
 
 module_swim_next:
         lda     travel_sign

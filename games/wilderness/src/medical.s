@@ -233,6 +233,15 @@ module_medical_cap:
         jeq     @health
         lda     s_therm_rate
         jeq     @health
+        ; T0B/S0D skips the solar time cap while a nonzero thermal
+        ; deviation is correcting itself (opposite signs).
+        fld     s_body
+        fop     FCOMP, f_body
+        cmp     #0
+        beq     :+
+        eor     s_therm_rate+1
+        jmi     @health
+:
         lda     night
         jne     @health
         jsr     sky_position

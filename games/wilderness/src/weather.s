@@ -346,6 +346,15 @@ weather_wet:
         lda     wet_mode
         cmp     #2
         beq     weather_wet_done
+        lda     MAP+37
+        beq     :+
+        lda     native_damp     ; one wet health check after a crossing
+        beq     :+
+        ldx     health_due
+        beq     :+
+        dec     native_damp
+        beq     @wet
+:
         lda     #0
         ldx     shelter_inside
         bne     @wet
