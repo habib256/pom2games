@@ -42,7 +42,7 @@ AUXMEM_CHUNK_NATIVE = 1          ; its own zero-page loop, not the ROM's AUXMOVE
 .export demo, demo_input, demo_end, demo_script, over_wait, paused
 .import __DUET_LOAD__, __DUET_SIZE__
 .export a_big, a_hp, cur_big, e_dx, boss_hp, boss_x, boss_dir, boss_boom, boss_gap, boss_t, boss_mv, hurry, h_x, h_dir, h_t, spk_period, audio_slot, music_on, snd_ev
-.export boss_wave, chain, nova_t, boss_y, boss_half, trigger, retry
+.export boss_wave, chain, nova_t, boss_y, boss_half, trigger, retry, ray_clock, lost_ship, e_den
 .export hit_t, hit_col, hit_y
 .export shots_erase, aliens_pass, form_draw, movers_draw, stars_draw, hud_draw
 .export alien_sta, alien_sta_done, alien_eor, alien_eor_done, alien_clr, alien_clr_done
@@ -119,7 +119,7 @@ B_MAX      = 10
 T_MIN      = 3
 T_MAX      = 9
 AUTO_GAP   = 4                  ; autofire: a volley every 4 steps, held
-EASY_GAP   = 10                 ; EASY or latched fire: slower repeat without the bonus
+EASY_GAP   = 6                 ; EASY or latched fire: slower repeat without the bonus
 FIRE_BUFFER = 3                 ; extra steps a tap waits for a free shot
 EXTRA_ALL  = $1F
 ; Lot 6: levels (tools/model.py: level_kind, level_params).
@@ -324,6 +324,8 @@ e_dx:        .res E_SHOTS       ; bombs: cells a step sideways (the boss)
 e_den:       .res E_SHOTS       ; aimed shots: flight duration, 0 for fixed dx
 e_err:       .res E_SHOTS
 e_run:       .res E_SHOTS
+ray_clock:   .res 1             ; RAY phase two: run 0..31, open 32..63
+lost_ship:   .res 1             ; sticky until setup_level, even after a 1UP
 boss_action: .res 1             ; $FF first phase, then boss index 0..3
 boss_half:   .res 1
 boss_y:      .res 1
@@ -790,7 +792,14 @@ new_game:
         jsr clear_page
         lda #$40
         jsr clear_page
+        lda retry
+        beq :+
+        lda trigger
+:       pha
         jsr game_init
+        pla
+        sta trigger
+        sta fire_req            ; continue immediately on R
         jsr joy_calib
         lda #$FF
         sta pack_loaded
@@ -982,6 +991,7 @@ read_input:
         lda trigger
         eor #1
         sta trigger
+        sta fire_req            ; first shot of the latch has no wind-up
         bra buttons
 :       cmp #KEY_LEFT
         beq left

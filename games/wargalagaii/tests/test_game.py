@@ -447,7 +447,8 @@ def bonus_effects(disk, L):
     missing = [n for n in names if n not in taken]
     assert not missing, ('kinds never taken', missing)
     unnamed = set(range(len(model.PICK_TEXT))) - named - {model.K['skull']}   # (a skull: its malus)
-    unnamed -= set(range(model.PM_MEGA, len(model.PICK_TEXT)))     # (the storm's prizes: test_subgames)
+    unnamed -= set(range(model.PM_MEGA, model.PM_CLEAN))  # storm prizes: test_subgames
+    unnamed.discard(model.PM_CLEAN)                       # level reward: clean_clear
     assert not unnamed, ('pickup texts never shown', [model.PICK_TEXT[m] for m in unnamed])
     assert peak[:3] == [model.S_MAX, model.B_MAX, model.T_MAX] and peak[3] == 5, peak
     print(f'PASS bonus effects: all {len(names)} kinds taken ({sum(taken.values())} pickups), gauges '
@@ -553,7 +554,7 @@ def flight_controls(disk, L):
         assert (msg == b'   PAUSED   ') == (k in (1, 3, 4)), (k, msg)
     ys = values('shot_y', M.MAX_SHOTS)
     assert ys[0] == ys[1] and ys[2] == ys[3] == ys[4]
-    assert sorted(filter(None, ys[0])) == [M.SHOT_Y0 - 10 * M.SHOT_DY, M.SHOT_Y0]
+    assert sorted(filter(None, ys[0])) == [M.SHOT_Y0 - age * M.SHOT_DY for age in (10, 4)]
     assert sum(map(bool, ys[2])) == 2, 'no shot queued by SPACE during pause'
     first = r.mem(L['a_y'], M.NALIENS)
     assert any(M.FIELD_TOP <= y < M.SHIP_Y for y in first) and first == r.mem(L['a_y'], M.NALIENS, 1)
@@ -570,7 +571,7 @@ def volleys(disk, L):
                 # Slots 5..9 are empty but unavailable at B0.
                 ys = [0 if i in free or i >= 5 else 80 + i for i in range(model.MAX_SHOTS)]
                 steps += [L.poke('tmp2', 0), L.poke('weapon', gun), L.poke('ship_c', ship),
-                          L.poke('shot_limit', 5), L.poke('fire_req', 128), L.poke('auto_cnt', 8)]
+                          L.poke('shot_limit', 5), L.poke('fire_req', 128), L.poke('auto_cnt', model.EASY_GAP - 1)]
                 for i, y in enumerate(ys):
                     steps += [L.poke('shot_y', y, i), L.poke('shot_c', 42, i), L.poke('shot_dx', 0, i)]
                 steps += [f'call:{L["fire_weapon"]:04X}:2', L.peek('shot_y', 10), L.peek('shot_c', 10),
@@ -581,7 +582,7 @@ def volleys(disk, L):
     for k, (gun, ship, free, ys) in enumerate(cases):
         cs, dxs = [42] * 10, [0] * 10
         game = model.Game()
-        game.weapon, game.ship_c, game.shot_limit, game.auto_cnt = gun, ship, 5, 8
+        game.weapon, game.ship_c, game.shot_limit, game.auto_cnt = gun, ship, 5, model.EASY_GAP - 1
         game.shot_y, game.shot_c = ys.copy(), cs.copy()
         game.fire_weapon(fire=True, held=False)
         state = game.state()
@@ -589,7 +590,7 @@ def volleys(disk, L):
         for slot, (cell, dx) in zip(free, pattern):
             ys[slot], cs[slot], dxs[slot] = model.SHOT_Y0, ship + cell, dx
         for name, want in (('shot_y', ys), ('shot_c', cs), ('shot_dx', dxs),
-                           ('fire_buf', [0 if free else model.FIRE_BUFFER]), ('auto_cnt', [0 if free else 9])):
+                           ('fire_buf', [0 if free else model.FIRE_BUFFER]), ('auto_cnt', [0 if free else model.EASY_GAP])):
             assert state[name] == bytes(want), ('model', gun, ship, free, name)
             assert r.mem(L[name], len(want), k) == bytes(want), ('6502', gun, ship, free, name)
     print(f'PASS {len(cases)} volley cases: centred singles, parallel pairs, full fans and buffered taps')
@@ -841,6 +842,45 @@ def rush_and_score(disk, L):
     print('PASS final three commit to fixed lanes, risk and chain points carry through one million')
 
 
+def clean_clear(disk, L):
+    """A spent armour plate is fine. Replacing a lost life still costs the prize."""
+    M = model
+    for hit, armour in ((False, 0), (True, 1), (True, 0)):
+        steps = boot(L)
+        if hit:
+            steps += [L.poke('armour', armour), L.poke('e_c', M.SHIP_MAX // 2 + 3),
+                      L.poke('e_y', M.SHIP_Y), f'call:{L["ship_hits"]:04X}:5',
+                      L.peek('lives'), L.poke('lives', M.LIVES)]
+        steps += [L.poke('entry_w', M.ROWS), L.until('logic_done', 10), L.peek('score', 4),
+                  L.peek('phase'), L.peek('pick_msg'), L.peek('lost_ship'), 'wait:20', L.peek('score', 4)]
+        r = a2test.run(disk, steps, iie=True)
+        lost = hit and not armour
+        if hit:
+            assert r.mem(L['lives'], 1)[0] == M.LIVES - lost
+        assert r.mem(L['phase'], 1)[0] and r.mem(L['lost_ship'], 1)[0] == lost
+        assert r.mem(L['pick_msg'], 1)[0] == (0 if lost else M.PM_CLEAN)
+        assert r.mem(L['score'], 4) == r.mem(L['score'], 4, 1) == M.bcd(0 if lost else 1000, 4)
+    print('PASS one clean-clear bonus, armour allowed, a replaced life still counts as a loss')
+
+
+def ray_window(disk, L):
+    """Enter the first hold one tick before movement and fire are both due."""
+    M = model
+    steps = [L.until('main', 3000), L.poke('front_skip', 1), L.poke('start_level', 24),
+             L.until('game_tick', 3000), L.poke('boss_hp', 30), L.poke('ray_clock', 31),
+             L.poke('boss_mv', 1), L.poke('boss_t', 1), L.peek('boss_x')]
+    for k in range(33):
+        steps += [L.until('logic_step', 10), L.until('logic_done', 10), L.peek('boss_x'), L.peek('ray_clock')]
+        if k == 0:
+            steps += [L.peek('e_y', M.E_SHOTS)]
+    r = a2test.run(disk, steps, iie=True)
+    x = r.mem(L['boss_x'], 1)[0]
+    assert r.mem(L['e_y'], M.E_SHOTS)[:10].count(M.BOSS_Y + M.BOSS_H) == 5
+    assert [r.mem(L['ray_clock'], 1, k)[0] for k in range(33)] == [*range(32, 64), 0]
+    assert [r.mem(L['boss_x'], 1, k+1)[0] for k in range(33)] == [x]*32 + [x+1]
+    print('PASS RAY keeps firing during a 32-step hold and resumes its sweep')
+
+
 def boss_phases(disk, L):
     """Cross half HP in a live game, then check each second attack."""
     M = model
@@ -918,7 +958,7 @@ def boss_guns(disk, L):
         tick(spread=True)
     samples += [([0, 6], 60, 1000, [12, 19, 22]), ([0, 0], 60, 2000, [12])]
     tick(12)
-    samples.append(([0, 0], 0, 12020, []))
+    samples.append(([0, 0], 0, 42020, []))
     r = a2test.run(disk, steps, iie=True)
     # No flash on the hull, spent guns or the ticks between hits.
     flashes = [r.mem(L['hit_t'], 1, k)[0] for k in range(19)]
@@ -981,8 +1021,9 @@ def main():
     game, _ = oracle(a.disk, L, count=1500, seed=7, armour=2)
     assert game.armour < 2, 'armour took a bomb'
     for start, why, count in ((0, 'normal', 3000), (2, 'big aliens', 3000), (7, 'bonus', 3000),
-                              (3, 'kamikaze', 3000), (24, 'boss', 4500), (99, 'boss of level 100, loop', 6000)):
+                              (3, 'kamikaze', 3000), (24, 'boss', 5000), (99, 'boss of level 100, loop', 6000)):
         # With parallel pairs, seed 5 takes a rank mark on level 3.
+        # With the new hold pattern the same random walk clears RAY at step 4,776.
         game, seen = level_oracle(a.disk, L, start, count, every=10, seed=3 if start == 99 else 5)
         assert len(seen) >= 2, (why, seen)
         # (bug hunt 2026-10-23: kamikaze aliens died on their first step)
@@ -1013,6 +1054,8 @@ def main():
     nova(a.disk, L)
     boss_patterns(a.disk, L)
     rush_and_score(a.disk, L)
+    clean_clear(a.disk, L)
+    ray_window(a.disk, L)
     boss_phases(a.disk, L)
     aimed_salvos(a.disk, L)
     boss_guns(a.disk, L)

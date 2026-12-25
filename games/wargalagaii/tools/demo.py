@@ -4,8 +4,8 @@
 The demo starts at level 1 and SEED, then visits levels 3, 4, 8 and 25
 through model.DEMO_NEXT (the normal game keeps its sequential levels):
 src/demo.s feeds logic_step one input per step from this script, as the
-autopilot (tools/autopilot.py) chose them on tools/model.py. It always
-fires (pressed and held), so a step is just a move: the script is runs of
+autopilot (tools/autopilot.py) chose them on tools/model.py. It uses the same
+six-tick repeat as the keyboard, so a step is just a move: the script is runs of
 one byte, move code << 6 | steps (1..63), move codes 0 none, 1 right,
 2 left; a 0 byte ends it. The shop and Memory Station close at once in
 the demo (noshop), as the autopilot leaves them.
@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'dev/tools'))
 from fonts import write_if_changed  # noqa: E402
 
 OUT = Path(__file__).resolve().parents[1] / 'src/demo.inc'
-DEMO_STEPS = 2319                    # into the duel with RAY
+DEMO_STEPS = 2643                    # through RAY and the victory sequence
 CODES = {0: 0, 1: 1, -1: 2}
 
 
@@ -39,8 +39,9 @@ def moves():
 
 def play(game, move):
     """One demo step on the model, as the 6502 does it."""
+    first = not game.demo
     game.demo = True
-    game.step(move, True, True)
+    game.step(move, first, True)
     if game.station:
         game.station_exit()
     if game.shop:

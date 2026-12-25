@@ -37,7 +37,7 @@ def firing():
                 g.step(fire=step == 0, held=True)
                 if M.SHOT_Y0 in g.shot_y:
                     fired.append(step)
-            want = [0, 4, 8, 12, 16] if upgrade else [0, 10] if mode == M.EASY else [0]
+            want = [0, 4, 8, 12, 16] if upgrade else [0, 6, 12, 18] if mode == M.EASY else [0]
             assert fired == want, (mode, upgrade, fired)
             g.step(fire=True)
             assert M.SHOT_Y0 in g.shot_y, 'a new press still fires manually'

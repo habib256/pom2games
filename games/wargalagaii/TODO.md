@@ -91,7 +91,7 @@ what the game has today and what is still missing.
       wiki in lot 11 (the icon ends the level, gauge beside the ship,
       vertical distance bar, rocks of three sizes, prize by percentage);
       **missing**: what the Lot 11 deviations list (gems and Gem Drop,
-      Random bonus, rock variety, full-size prizes).
+      Random bonus and rock variety).
 - [ ] Memory Station: grid of pairs, time = T gauge, larger grid after
       each success (+25,000), pirate flag = end. Fixed HGR screen, cursor
       by keyboard or joystick. **Exists**: all of it (lot 8): grids 3×3,
@@ -153,20 +153,23 @@ what the game has today and what is still missing.
 
 ### Lot 10
 
-- The boss moves a cell every four to sixteen steps. The demo lasts 2,319 steps.
+- Moving bosses advance one cell every four to sixteen steps. RAY pauses
+  for 32 steps between fast sweeps at half health. The 2,643-step demo
+  uses the same six-step repeat as A.
 
 ### Lot 11
 
 - Deviations to validate: no gems and no Gem Drop; 250 bill → 200 coin;
-  point prizes reduced in the original six-digit version, EXTRA covers 0-94 % (the wiki says
+  prizes now range from 10,000 to 40,000 points, EXTRA covers 0-94 % (the wiki says
   nothing about 76-94); percentage shown at the top, not under the gauge;
   no Random bonus; 3 sizes × 2 frames of rocks, orange, instead of 49
   drawings.
 
-### Modes and white shots
+### Modes and records
 
-- The HUD now shows the mode during ordinary play. All modes still share
-  one record table. EASY is the default and M selects all four modes.
+- Each mode has eight records. A legacy table belongs to the saved mode.
+  EASY is the default and M selects all four modes. R keeps the mode and
+  the fire setting, including in practice.
 
 ## Performance and lib
 

@@ -154,7 +154,7 @@ def idle(disk, L):
     r = a2test.run(disk, START(L) + ['wait:700', L.peek('fr_panel'), 'peek:2000:8192',
                                      L.until('demo_init', 900), L.peek('demo')], iie=True)
     page = r.mem(0x2000, 8192)
-    assert r.mem(L['fr_panel'], 1)[0] == SCORES and text_at(page, 11, 14, 'HIGH SCORES')
+    assert r.mem(L['fr_panel'], 1)[0] == SCORES and text_at(page, 11, 10, 'HIGH SCORES  EASY')
     for k, (name, score, level) in enumerate(R.DEFAULTS):
         assert text_at(page, 13 + k, 6, f'{k + 1}. {name}  {score:8d}  L{level:3d}'), (k, name)
     print('PASS idle title: menu, then the high scores (defaults), then the demo')
@@ -274,13 +274,15 @@ def record_stick(disk, L):
           'table kept in memory')
 
 
-def legacy_scores(disk, L):
-    """Put the previous 64-byte file on a private disk and upgrade on save."""
+def legacy_scores(disk, L, version):
+    """Put a previous one-board file on a private disk and upgrade on save."""
     import tempfile
     table = [('OLD', 998877, 255)] + R.DEFAULTS[1:]
     legacy = b'W\x01\x0a' + b''.join(name.encode() + R.bcd(score)[:3] + bytes([level])
                                       for name, score, level in table)
     legacy = legacy.ljust(64, b'\0')
+    if version == 2:
+        legacy = b'W\x02' + R.encode(table, 10)[2:67]
     assert R.decode(legacy) == (table, 10)
     data = bytearray(disk.read_bytes())
     # A ProDOS seedling file. Follow its directory key, not the copy in WG2.AUX.
@@ -298,9 +300,11 @@ def legacy_scores(disk, L):
                             'key: ', L.until('fr_loop', 600), L.peek('rec_buf', R.REC_SIZE)]
         r = a2test.run(old, steps, iie=True, timeout=300)
     assert r.mem(L['rec_buf'], R.REC_SIZE, 0) == R.encode(table, 10)
-    assert r.mem(L['mode'], 1)[0] == M.NORMAL and r.mem(L['hi_score'], 4) == R.bcd(998877)
-    assert r.mem(L['rec_buf'], R.REC_SIZE, 1) == R.encode(table, 18)
-    print('PASS 64-byte legacy records: names, levels, settings and scores preserved after save/reload')
+    assert r.mem(L['mode'], 1)[0] == M.NORMAL
+    assert r.mem(L['hi_score'], 4) == R.bcd(R.DEFAULTS[0][1]), 'HARD has its own table'
+    boards, settings = R.decode_all(r.mem(L['rec_buf'], R.REC_SIZE, 1))
+    assert settings == 18 and boards == [R.DEFAULTS, table, R.DEFAULTS, R.DEFAULTS]
+    print(f'PASS v{version} migration: names, levels and settings preserved on the NORMAL board')
 
 
 def arcade_controls(disk, L):
@@ -323,6 +327,56 @@ def arcade_controls(disk, L):
     assert r.mem(L['lives'], 1)[0] == M.LIVES and r.mem(L['mode'], 1)[0] == M.NORMAL
     assert not r.mem(L['retry'], 1)[0]
     print('PASS A locks fire through steering, R records 1000000 before restarting in NORMAL')
+
+
+def distinct_records(disk, L):
+    """Make two records, then force a fresh ProDOS read of all four boards."""
+    steps = START(L) + play_and_quit(L, 0x098765, 6)
+    steps += ['key:Z', 'wait:6', 'key:A', 'wait:6', 'key:P', 'wait:200',
+              'key:Q', 'wait:20', 'key:M', 'wait:20']
+    steps += play_and_quit(L, 0x065432, 3)
+    steps += ['key:R', 'wait:6', 'key:A', 'wait:6', 'key:Y', 'wait:200',
+              L.peek('rec_err'), 'peek:2000:8192', L.poke('rec_state', 0), L.poke('rec_buf', 0)]
+    steps += play_and_quit(L, 0, 0, 'fr_loop') + [L.peek('rec_buf', R.REC_SIZE)]
+    r = a2test.run(disk, steps, iie=True, timeout=300)
+    assert not r.mem(L['rec_err'], 1)[0]
+    assert text_at(r.mem(0x2000, 8192), 11, 10, 'HIGH SCORES  NORMAL')
+    boards, settings = R.decode_all(r.mem(L['rec_buf'], R.REC_SIZE))
+    assert settings == 8
+    assert boards == [R.insert(R.DEFAULTS, 'ZAP', 98765, 7), R.insert(R.DEFAULTS, 'RAY', 65432, 4),
+                      R.DEFAULTS, R.DEFAULTS]
+    print('PASS records: distinct EASY and NORMAL winners survive reload, HARD and ACE intact')
+
+
+def repeat_fire(disk, L):
+    """Sample logic steps, including the first one, without consuming keypress time."""
+    for kind in ('demo', 'latched', 'easy', 'auto'):
+        if kind == 'demo':
+            steps = [L.until('main', 3000), L.until('demo_init', 4000), L.until('game_tick', 80)]
+        else:
+            steps = START(L)
+            if kind != 'easy':
+                steps += ['key:M', 'wait:20']
+            steps += ['key:\\r', L.until('game_tick', 600), 'btn:0,1' if kind == 'easy' else 'press:A']
+            if kind == 'auto':
+                steps += [L.poke('autofire_t', 65)]
+        steps += [L.until('logic_step', 15), L.until('logic_done', 15), L.peek('shot_y', M.MAX_SHOTS)] * 19
+        r = a2test.run(disk, steps, iie=True)
+        shots = [k+1 for k in range(19) if M.SHOT_Y0 in r.mem(L['shot_y'], M.MAX_SHOTS, k)]
+        assert shots == ([1, 5, 9, 13, 17] if kind == 'auto' else [1, 7, 13, 19]), (kind, shots)
+    print('PASS immediate shot, demo / A / EASY every six steps, AUTO FIRE every four')
+
+
+def retry_fire(disk, L):
+    for key, level in (('1', 24), ('\\r', 0)):
+        steps = START(L) + ['key:' + key, L.until('game_tick', 600), 'key:A', 'wait:16',
+                            L.until('game_tick', 10), L.poke('game_over', 1), 'key:R',
+                            L.until('front_main', 600), L.until('game_tick', 600), L.peek('trigger'),
+                            L.peek('level'), L.until('logic_done', 10), L.peek('shot_y', M.MAX_SHOTS)]
+        r = a2test.run(disk, steps, iie=True)
+        assert r.mem(L['trigger'], 1)[0] and r.mem(L['level'], 1)[0] == level
+        assert M.SHOT_Y0 in r.mem(L['shot_y'], M.MAX_SHOTS)
+    print('PASS R keeps A and fires immediately in a practice rematch and a new game')
 
 
 def modes(disk, L):
@@ -350,10 +404,12 @@ def bonuses(disk, L):
     records: 1 000 + 1 230 + 70 000 + 10 000 = 82 230, a record (1st)."""
     steps = START(L) + ['key:\\r', L.until('game_tick', 600), 'wait:30', L.poke('score', 0x00),
                         L.poke('score', 0x10, 1), L.poke('score', 0, 2), L.poke('credits', 0x23),
-                        L.poke('credits', 0x01, 1), L.poke('rank', 7), L.poke('perfects', 2),
-                        'btn:0,1', 'key:\\e', L.until('front_main', 300), L.until('fb_wait', 600), 'wait:10',
-                        L.peek('fr_panel'), 'peek:2000:8192', L.peek('score', 4), 'btn:0,0', 'wait:6', 'btn:0,1',
-                        L.until('rn_loop', 300), L.peek('fr_panel')]
+                        L.poke('credits', 0x01, 1), L.poke('rank', 7), L.poke('perfects', 2)]
+    retry = steps + [L.poke('game_over', 1), 'key:R', L.until('rn_loop', 600),
+                     L.peek('score', 4), 'peek:2000:8192']
+    steps += ['btn:0,1', 'key:\\e', L.until('front_main', 300), L.until('fb_wait', 600), 'wait:10',
+              L.peek('fr_panel'), 'peek:2000:8192', L.peek('score', 4), 'btn:0,0', 'wait:6', 'btn:0,1',
+              L.until('rn_loop', 300), L.peek('fr_panel')]
     r = a2test.run(disk, steps, iie=True, timeout=300)
     page = r.mem(0x2000, 8192)
     assert r.mem(L['fr_panel'], 1, 0)[0] == 4 and text_at(page, 11, 14, 'GAME BONUSES')
@@ -366,6 +422,9 @@ def bonuses(disk, L):
         assert text_at(page, row, 4, text), (row, text)
     assert r.mem(L['score'], 4) == bytes([0x30, 0x22, 0x08, 0x00]), r.mem(L['score'], 4).hex()
     assert r.mem(L['fr_panel'], 1, 1)[0] == ENTRY, 'a record with the bonuses'
+    quick = a2test.run(disk, retry, iie=True, timeout=300)
+    assert quick.mem(L['score'], 4) == r.mem(L['score'], 4), 'retry pays the same bonuses'
+    assert text_at(quick.mem(0x2000, 8192), 12, 14, 'NEW RECORD!')
     print('PASS GAME BONUSES: 123 credits, rank 7, 2 perfects: +81 230, score 82 230 -> a record')
 
 
@@ -396,8 +455,12 @@ def main():
     record_stick(a.disk, L)
     bonuses(a.disk, L)
     modes(a.disk, L)
-    legacy_scores(a.disk, L)
+    for version in (1, 2):
+        legacy_scores(a.disk, L, version)
     arcade_controls(a.disk, L)
+    distinct_records(a.disk, L)
+    repeat_fire(a.disk, L)
+    retry_fire(a.disk, L)
     hi_at_start(a.disk, L)
     demo_oracle(a.disk, L)
 

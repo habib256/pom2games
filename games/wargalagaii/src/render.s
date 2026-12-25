@@ -367,7 +367,15 @@ wp_next:
 .assert <iobuf = 0, lderror, "wall divider needs aligned iobuf"
 
 render:
-        jsr wall_check
+        lda game_over
+        beq :+
+        ldy page                ; frozen field, only the retry arrows change
+        lda msg_drawn,y
+        cmp #1
+        bne :+
+        jsr over_pulse
+        bra render_done
+:       jsr wall_check
         jsr stars_erase
         jsr _a2_vbl_scan
         jsr bombs_erase
@@ -397,10 +405,91 @@ render:
         jsr _a2_vbl_scan
         jsr stars_draw
         jsr hud_draw
+        lda game_over
+        beq render_done
+        jsr over_draw
 render_done:
         rts
 
 ; ---------------------------------------------------------------------------
+; Draw once per page, after every sprite. Left and right brackets pulse
+; on the frozen field. The next game always starts with render_init.
+.pushseg
+.data
+over_lines:
+        .byte " ================ "
+        .byte "    GAME OVER     "
+        .byte "                  "
+        .byte " SCORE   00000000 "
+        .byte " LEVEL            "
+        .byte "                  "
+        .byte "    R   RETRY     "
+        .byte "   ESC  MENU      "
+        .byte " ================ "
+.assert * - over_lines = 9*18, error, "retry panel"
+.popseg
+over_draw:
+        ldx #7
+:       lda hud_buf,x
+        sta over_lines+3*18+9,x
+        dex
+        bpl :-
+        lda level
+        jsr level_digits
+        ldy #4
+:       lda #' '
+        cpx #$FF
+        beq :+
+        lda lvl_digits,x
+        dex
+:       sta over_lines+4*18+12,y
+        dey
+        bpl :--
+        lda #64
+        sta r_row
+        ldy #0
+@row:   lda #11
+        sta col
+@letter:
+        phy
+        lda over_lines,y
+        ldx r_row
+        jsr glyph
+        jsr _a2_vbl_scan
+        ply
+        iny
+        inc col
+        lda col
+        cmp #29
+        bcc @letter
+        lda r_row
+        clc
+        adc #8
+        sta r_row
+        cpy #9*18
+        bcc @row
+over_pulse:
+        lda #13
+        sta col
+        lda over_wait
+        and #16
+        beq :+
+        lda #' '
+        bra :++
+:       lda #'>'
+:       ldx #112
+        jsr glyph
+        lda #26
+        sta col
+        lda over_wait
+        and #16
+        beq :+
+        lda #' '
+        bra :++
+:       lda #'<'
+:       ldx #112
+        jmp glyph
+
 ; Shots: one byte wide, SHOT_H rows of the same pattern, EOR both ways.
 shots_erase:
         lda pg10
@@ -632,7 +721,30 @@ bo_draw:
         ldy e_c,x
         lda cell_byte,y
         sta col
-        lda cell_shift,y
+        lda e_den,x
+        beq @straight
+        lda #7                   ; aimed, including a zero horizontal delta
+        bra @phase
+@straight:
+        lda bomb_count
+        cmp #E_SHOTS
+        bne @plain
+        cpx #10                  ; only the salvos, never the escort
+        bcs @plain
+        lda #21
+@phase: pha
+        lda step_count
+        and #4
+        beq :+
+        pla
+        clc
+        adc #7                  ; second pulse frame
+        bra @shift
+:       pla
+        bra @shift
+@plain: lda #0
+@shift: clc
+        adc cell_shift,y
         tay
         lda bomb_row0,y
         sta tmp
@@ -2188,8 +2300,14 @@ boss_draw:                       ; (before the flying things: they EOR on it)
         beq :+
         inx
         inx
+:       lda ray_clock
+        cmp #32
+        bcc :+
+        txa
+        ora #4                   ; invalidate both pages at the edges of a hold
+        bra :++
 :       txa
-        cmp guns_drawn,y
+:       cmp guns_drawn,y
         sta guns_drawn,y
         bne bp_changed
         pla
@@ -2242,7 +2360,46 @@ bp_band:
         sta r_row
         dec cnt
         bne bp_band
-        rts
+        bit bp_clr
+        bmi ray_done
+        lda ray_clock
+        cmp #32
+        bcc ray_done
+        ; Replace the amber centre with a white diamond during the hold.
+        lda boss_x
+        clc
+        adc #10
+        tax
+        lda cell_byte,x
+        sta col
+        lda cell_shift,x
+        asl
+        asl
+        asl
+        sta tmp
+        ldx #7
+ray_shine: txa
+        cmp #4
+        bcc :+
+        eor #7
+:       asl
+        ora tmp
+        tay
+        lda hgr_lo+BOSS_Y+7,x
+        adc col
+        sta dst
+        HI_LDA BOSS_Y+7, x
+        sta dst+1
+        lda ray_flare,y
+        ora (dst)
+        sta (dst)
+        lda ray_flare+1,y
+        ldy #1
+        ora (dst),y
+        sta (dst),y
+        dex
+        bpl ray_shine
+ray_done:  rts
 .assert BOSS_H .mod 4 = 0, error, "boss_put: four bands"
 .assert BOSS_STEP >= 1, error, "boss_put: a cell at most between two frames of a page"
 
@@ -2356,11 +2513,26 @@ alien_clr:
         SPRITE_ROWS ALIEN_W, ALIEN_H, 2
 alien_clr_done:
         rts
+; The ship shares the alien's eight-row blitter; finish its two jets here.
+.assert SHIP_W = ALIEN_W && SHIP_H = ALIEN_H+2, error, "ship tail"
 ship_sta:
-        SPRITE_ROWS SHIP_W, SHIP_H, 0
+        jsr alien_sta
+        txa
+        adc #ALIEN_H
+        tax
+        lda src
+        adc #ALIEN_H*ALIEN_W
+        sta src
+        bcc :+
+        inc src+1
+:       SPRITE_ROWS SHIP_W, 2, 0
         rts
 ship_clr:
-        SPRITE_ROWS SHIP_W, SHIP_H, 2
+        jsr alien_clr
+        txa
+        adc #ALIEN_H
+        tax
+        SPRITE_ROWS SHIP_W, 2, 2
         rts
 shot_eor:
         COLUMN_ROWS SHOT_H
@@ -2394,21 +2566,33 @@ big_eor:
         BIG_BANDS 3
 big_clr:
         BIG_BANDS 2
-column_clr16:                    ; one byte column of a big alien: zeros
-        clc
-.repeat BIG_H, R
-        lda hgr_lo+R,x
-        adc col
-        sta dst
-        HI_LDA R, x
-        sta dst+1
-        lda #0
-        sta (dst)
-.endrepeat
-        rts
+column_clr16:
+        jsr column_clr
+        txa
+        adc #ALIEN_H
+        tax
+        jmp column_clr
 obj_eor:
-        SPRITE_ROWS 2, OBJ_H, 3
+        ; One row and two six-row bands share the same source pointer.
+        SPRITE_ROWS 2, 1, 3
+        inx
+        lda src
+        adc #2
+        sta src
+        bcc :+
+        inc src+1
+:       jsr @band
+        txa
+        adc #6
+        tax
+        lda src
+        adc #12
+        sta src
+        bcc @band
+        inc src+1
+@band:  SPRITE_ROWS 2, 6, 3
         rts
+.assert OBJ_H = 13 && BIG_H = 2*ALIEN_H, error, "band lengths"
 column_clr:                      ; one byte column of an alien: zeros
         clc
 .repeat ALIEN_H, R

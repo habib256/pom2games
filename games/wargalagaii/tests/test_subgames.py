@@ -353,8 +353,8 @@ def model_checks():
         assert not g.storm and g.phase == 1
     # lot 11: the prize by the speed percentage, the multiplier on its points
     for held, rel, mult, name, points, credits in (
-            (500, 0, 1, 'MEGA BONUS', 500000, 5000), (499, 1, 1, 'XTREME BONUS', 250000, 5000),
-            (480, 1, 1, 'SUPER BONUS', 100000, 1000), (472, 1, 2, 'EXTRA BONUS', 100000, 0)):
+            (500, 0, 1, 'MEGA BONUS', 40000, 500), (499, 1, 1, 'XTREME BONUS', 30000, 250),
+            (480, 1, 1, 'SUPER BONUS', 20000, 100), (472, 1, 2, 'EXTRA BONUS', 20000, 0)):
         g = M.Game(0)
         g.storm_start()
         g.m_time, g.m_held, g.m_rel, g.mult = 500, held, rel, mult

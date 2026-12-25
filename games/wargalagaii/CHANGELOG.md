@@ -1,5 +1,24 @@
 # WARGALAGA II — history
 
+## Rematches, shooting and records (2026-12-26)
+
+- At half health RAY alternates fast sweeps and 32-step holds. A white
+  diamond marks each hold. The guns keep firing throughout.
+- A and EASY held fire shoot immediately and repeat every six ticks.
+  AUTO FIRE and NOVA still repeat every four. The 2,643-step demo uses
+  ordinary repeat fire through the defeat of RAY.
+- Ordinary bombs are white, aimed shots pulse orange and boss volleys
+  have broad heads and alternating tails. Collision cells are unchanged.
+- GAME OVER freezes the field and shows the level, score and controls.
+  R keeps the trigger setting, pays the end bonuses and goes straight
+  to the rematch unless the player needs to enter initials.
+- A clear without losing a ship earns 1,000 points. Boss bounties rise
+  from 20,000 to 50,000 and Meteor Storm pays 10,000 to 40,000.
+  HIGHSCORES v3 stores eight scores per mode. Older tables migrate to
+  the saved mode, retaining names, scores, levels and controls.
+- The //e stress test with Mockingboard recorded 65 late frames in
+  1,765 at level 97, 29 in 1,784 at level 25 and 62 in 1,769 at level 100.
+
 ## Arcade controls, formations and boss fights (2026-12-26)
 
 - All difficulties are available on a new disk. M cycles through them.

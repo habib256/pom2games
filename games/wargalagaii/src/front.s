@@ -14,10 +14,9 @@
 ; All four modes are available immediately. HIGHSCORES byte 2:
 ; bit 0 joystick, bits 1-2 legacy flags, bits 3-4 chosen mode.
 ;
-; HIGHSCORES: tools/records.py has the layout and the rules (8 entries,
-; initials, BCD score, level reached; the controls). Read once, written
-; after a new record or when the controls changed; a missing file is
-; created, a write-protected disk only gets a message.
+; HIGHSCORES stores 8 entries per mode (tools/records.py). Read once,
+; written after a new record or a change in controls or mode. A missing
+; file is created. A write-protected disk only gets a message.
 
 PANEL_LINE = 11
 PANEL_TOP  = PANEL_LINE * 8      ; (tools/title.py: PANEL_TOP)
@@ -29,8 +28,9 @@ FR_BONUS   = 4                   ; lot 10: GAME BONUSES (after a game)
 FR_ITEMS   = 5                   ; three illustrated pages, B cycles them
 REC_N      = 8                   ; tools/records.py
 REC_ENTRY  = 8
-REC_SIZE   = 3 + REC_N * REC_ENTRY
-REC_VERSION = 2
+REC_BOARD  = REC_N * REC_ENTRY
+REC_SIZE   = 3 + 4 * REC_BOARD
+REC_VERSION = 3
 FR_SET     = 2                   ; settings byte: controls, modes
 FR_TABLE_LINE = 13
 FR_NAME_COL = 26                 ; initials on the entry panel
@@ -59,22 +59,10 @@ front_main:
         lda #0
 :
         sta fr_why
-        lda #0                   ; drawing on page 1, shown
-        jsr select_page
-        lda #<title_lz4
-        sta lz4fh_src
-        lda #>title_lz4
-        sta lz4fh_src+1
-        stz lz4fh_dst
-        lda #$20
-        sta lz4fh_dst+1
-        jsr lz4fh_unpack
-        lda #$80
-        sta DUET_KEYS
-        lda $C010                ; a key still held from the game: locked
-        and #$80                 ; until every key is up (fr_input)
-        sta fr_lock
-        jsr rec_load
+        lda retry
+        bne :+                   ; on R only draw the title for initials
+        jsr fr_title
+:       jsr rec_load
         lda #FR_MENU
         ldx fr_why
         beq :+
@@ -179,6 +167,24 @@ fr_quit:
         lda #$FF
         rts
 
+fr_title:
+        lda #0                   ; drawing on page 1, shown
+        jsr select_page
+        lda #<title_lz4
+        sta lz4fh_src
+        lda #>title_lz4
+        sta lz4fh_src+1
+        stz lz4fh_dst
+        lda #$20
+        sta lz4fh_dst+1
+        jsr lz4fh_unpack
+        lda #$80
+        sta DUET_KEYS
+        lda $C010                ; a key still held from the game: locked
+        and #$80                 ; until every key is up (fr_input)
+        sta fr_lock
+        rts
+
 ; -> A: a key (upper case), KEY_RETURN for a press of button 0, else 0 (Z).
 fr_input:
         lda $C000
@@ -217,13 +223,15 @@ fi_btn: bit $C010                ; every key up: no more lock
 ; the score (99 999 999 at most); until a key or FR_BONUS's time.
 FB_AMOUNT = 30                   ; column of the amounts
 fr_bonuses:
-        lda #FR_BONUS
-        jsr fr_show
         stz fb_sum
         stz fb_sum+1
         stz fb_sum+2
         stz fb_sum+3
         stz fb_val+3
+        lda retry                ; pay every bonus even on a silent retry
+        bne :+
+        lda #FR_BONUS
+        jsr fr_show
         lda #13*8                ; cash: credits (BCD) x 10
         sta sh_row
         stz sh_lead
@@ -232,7 +240,7 @@ fr_bonuses:
         jsr sh_bcd
         lda credits
         jsr sh_bcd_last
-        lda credits
+:       lda credits
         sta fb_val
         lda credits+1
         sta fb_val+1
@@ -244,12 +252,14 @@ fr_bonuses:
         dex
         bne :-
         jsr fb_line
+        lda retry
+        bne :+
         lda #14*8                ; rank x 10 000
         sta sh_row
         lda rank
         ldy #19
         jsr sh_dec2
-        lda rank
+:       lda rank
         jsr fb_bcd
         stz fb_val
         stz fb_val+1
@@ -262,9 +272,11 @@ fr_bonuses:
         bcc :+
         lda #99
 :       sta fr_k
+        ldx retry
+        bne :+
         ldy #19
         jsr sh_dec2
-        stz fb_val
+:       stz fb_val
         stz fb_val+1
         stz fb_val+2
         ldx fr_k
@@ -344,6 +356,8 @@ fb_add: sed
         sta fb_sum+3
 :       rts
 fb_show:
+        lda retry
+        bne fb_done
         stz sh_lead
         ldy #FB_AMOUNT
         lda fb_val+3
@@ -509,6 +523,14 @@ fr_menu_vars:
         jsr sh_chars
         lda #16*8                ; the mode chosen
         sta sh_row
+        ldy #22
+        jsr fr_mode_name
+        lda #20*8
+        sta sh_row
+        ldx #0
+        jmp fr_entry
+
+fr_mode_name:
         jsr fr_modes
         asl
         adc fr_tmp               ; (x 6: carry clear)
@@ -519,15 +541,14 @@ fr_menu_vars:
         adc #0
         sta ptr+1
         ldx #6
-        ldy #22
-        jsr sh_chars
-:       lda #20*8
-        sta sh_row
-        ldx #0
-        jmp fr_entry
+        jmp sh_chars
 
-; The table: rank, initials, score, level.
+; The table: difficulty, rank, initials, score, level.
 fr_table:
+        lda #11*8
+        sta sh_row
+        ldy #23
+        jsr fr_mode_name
         ldx #0
 :       phx
         txa
@@ -670,7 +691,10 @@ rn_found:
         sta rec_buf+6,y
         lda fr_lv
         sta rec_buf+7,y
-        lda #FR_ENTRY
+        lda retry
+        beq :+
+        jsr fr_title
+:       lda #FR_ENTRY
         jsr fr_show
         lda #14*8                ; the score and the level
         sta sh_row
@@ -808,6 +832,21 @@ rn_first:
 :       rts
 
 fr_mode:                         ; next mode, wrapping from ACE to EASY
+        ; Keep the active board first, both in memory and on disk.
+        ; Rotating all four avoids a disk access on M or losing a score
+        ; on a read-only disk. The three-byte header stays put.
+        ldx #REC_BOARD-1
+@rotate:
+        lda rec_buf+3,x
+        pha
+.repeat 3, I
+        lda rec_buf+3+(I+1)*REC_BOARD,x
+        sta rec_buf+3+I*REC_BOARD,x
+.endrepeat
+        pla
+        sta rec_buf+3+3*REC_BOARD,x
+        dex
+        bpl @rotate
         jsr fr_modes             ; A = chosen, X = open
         cpx fr_tmp
         beq :+
@@ -850,28 +889,33 @@ fr_set_mode:
 ; HIGHSCORES -> rec_buf, once (the defaults if it can't be read).
 rec_load:
         lda rec_state
-        bne rl_done
+        jne rl_done
         inc rec_state
         jsr rec_file
-        jsr prodos_load
-        bcs rl_default
-        lda pf_got+1
-        bne rl_default
+        jsr prodos_load_free     ; rec_buf now lives in main program pages
+        jcs rl_default
         lda rec_buf
         cmp #'W'
         bne rl_default
         lda rec_buf+1
         cmp #REC_VERSION
         beq @current
-        cmp #1
+        ldx pf_got+1
         bne rl_default
-        lda pf_got
-        cmp #64
+        ldx pf_got
+        cmp #2
+        bne :+
+        cpx #3+REC_BOARD
+        beq @upgrade
+        bra rl_default
+:       cmp #1
+        bne rl_default
+        cpx #64
         bne rl_default
         ; Expand in place from last to first. Preserve names, levels,
         ; settings and ordering, including ties on old six-digit disks.
         ldx #3 + 7*REC_N - 1
-        ldy #REC_SIZE - 1
+        ldy #3 + REC_BOARD - 1
 @entry: lda rec_buf,x
         sta rec_buf,y
         dex
@@ -889,11 +933,16 @@ rec_load:
         bne @copy
         cpx #2
         bne @entry
-        inc rec_buf+1
-        bra rl_set               ; persist on the next normal save
+@upgrade:
+        lda #REC_VERSION
+        sta rec_buf+1
+        bra rl_fill
 @current:
+        lda pf_got+1
+        cmp #>REC_SIZE
+        bne rl_default
         lda pf_got
-        cmp #REC_SIZE
+        cmp #<REC_SIZE
         bne rl_default
 rl_set: lda rec_buf+FR_SET     ; the controls, the mode
         and #1
@@ -906,9 +955,17 @@ rl_set: lda rec_buf+FR_SET     ; the controls, the mode
 rl_done:
         rts
 rl_default:
-        ldx #REC_SIZE-1
+        ldx #3+REC_BOARD-1
 :       lda rec_defaults,x
         sta rec_buf,x
+        dex
+        bpl :-
+rl_fill:                         ; v1/v2 entries stay with the selected mode
+        ldx #REC_BOARD-1
+:       lda rec_defaults+3,x
+.repeat 3, I
+        sta rec_buf+3+(I+1)*REC_BOARD,x
+.endrepeat
         dex
         bpl :-
         bra rl_set
@@ -1020,8 +1077,8 @@ rec_file:
 
 rec_name:   .byte 10, "HIGHSCORES"
 rec_defaults:
-        .incbin "HIGHSCORES"     ; tools/records.py: the new disk's file
-.assert * - rec_defaults = REC_SIZE, error, "HIGHSCORES: REC_SIZE bytes"
+        .incbin "HIGHSCORES", 0, 3+REC_BOARD
+.assert * - rec_defaults = 3+REC_BOARD, error, "HIGHSCORES defaults"
 fr_off:
 .repeat REC_N, K
         .byte 3 + REC_ENTRY * K
@@ -1055,7 +1112,7 @@ fr_menu_txt:
         .byte 23, 6, "VERHILLE ARNAUD 2026  GPL-3", 0
         .byte $FF
 fr_scores_txt:
-        .byte 11, 14, "HIGH SCORES", 0
+        .byte 11, 10, "HIGH SCORES", 0
         .byte $FF
 fr_help_txt:
         .byte 11, 2, "<- -> OR J L MOVE, Z X FINE AIM", 0
@@ -1116,6 +1173,5 @@ fb_sum:   .res 4                ; their sum
 rec_state: .res 1               ; HIGHSCORES read (or the defaults)
 rec_dirty: .res 1               ; rec_buf differs from the file
 rec_err:  .res 1                ; the last write's error (tests)
-.segment "LOWBSS"
 rec_buf:  .res REC_SIZE         ; the file (tools/records.py)
 .code
