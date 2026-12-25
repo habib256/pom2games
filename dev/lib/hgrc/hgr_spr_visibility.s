@@ -1,10 +1,9 @@
 ; VERHILLE Arnaud — GPL-3.0 (see LICENSE at repository root).
 ; Shared visibility/change tests for rendering and optional damage closure.
 ; Kept separate so a DAMAGE initializer does not extract the masked renderer.
-; NMOS6502, main RAM/ZP, D=0; X preserved by visibility, tmp1 scratch in changed.
+; NMOS6502, main RAM/ZP, D=0. Visibility preserves X.
 .export spr_visible,spr_changed,spr_bits,spr_pgbase
 .import _spr_active,_spr_shape,_spr_x,_spr_y,_spr_drawn,_spr_py,_spr_px
-.importzp tmp1
 .bss
 spr_pgbase:.res 1
 .rodata
@@ -21,8 +20,8 @@ spr_visible:
         ora _spr_shape+1,y
         beq no
         lda _spr_x+1,y
+        beq within
         cmp #1
-        bcc within
         bne no
         lda _spr_x,y
         cmp #24
@@ -36,19 +35,15 @@ within:
 no:
         lda #0
         rts
-; X=id, A=changed vs this page. Destroys X/Y/tmp1/flags.
+; X=id, A=changed vs this page. Destroys X/Y/flags.
 spr_changed:
         jsr spr_visible
-        sta tmp1                ; visibility is only live within this leaf
+        beq hidden
         txa
-        clc
-        adc spr_pgbase
+        adc spr_pgbase          ; visible implies C=0 from the y check
         tay
         lda _spr_drawn,y
-        cmp tmp1
-        bne yes
-        lsr                     ; equal visibility and drawn flags are 0 or 1
-        bcc no
+        beq yes
         lda _spr_py,y
         cmp _spr_y,x
         bne yes
@@ -66,4 +61,12 @@ spr_changed:
         beq no
 yes:
         lda #1
+        rts
+hidden:
+        ; An invisible sprite only needs work if its old image remains.
+        txa
+        clc
+        adc spr_pgbase
+        tay
+        lda _spr_drawn,y
         rts

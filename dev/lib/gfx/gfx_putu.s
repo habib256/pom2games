@@ -1,9 +1,11 @@
 ; VERHILLE Arnaud — GPL-3.0 (see LICENSE at repository root).
-; Native numeric text entry; the matching .c file is the portable reference.
 .include "gfx_put_number.inc"
 .export _gfx_putu
-.import pushax, _gfx_utoa, _gfx_text
-.importzp sp
+.import _hgr_utoa
+.importzp _hgr_u_lo, _hgr_u_hi, _hgr_u_ptr
 .code
 _gfx_putu:
-        gfx_put_number _gfx_utoa, 6
+        sta _hgr_u_lo
+        stx _hgr_u_hi
+        gfx_number_buffer _hgr_u_ptr, 6
+        gfx_render_number _hgr_utoa, 6

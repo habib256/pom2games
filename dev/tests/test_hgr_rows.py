@@ -107,6 +107,7 @@ display_resume: rts
         cold_low = bytes(a2test.hgr_offset(y) & 255 for y in range(192)) if fixed else bytes(192)
         if fixed:
             assert labels['_hgr_rowlo'] == labels['hgr_fixed_rowlo']
+            assert 'hgr_fixed_rowhi' not in labels
         tested = []
         for iie in (False,True):
             if iie and not a2test.have_a2shot('HGR rows/display on IIe'):

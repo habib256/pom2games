@@ -5,8 +5,7 @@
 .export hgr_blit_with_sentinel
 .import _hgr_rowhi, _hgr_rowlo
 .importzp _hgr_b_col, _hgr_b_h, _hgr_b_mode, _hgr_b_src, _hgr_b_stride, _hgr_b_w, _hgr_b_y
-.importzp ptr1, ptr2, tmp1, tmp2, tmp3
-curcol = tmp1
+.importzp ptr1, ptr2, tmp2, tmp3
 first = tmp2
 curbits = tmp3
 partial = ptr2
@@ -17,12 +16,14 @@ hgr_blit_with_sentinel:         ; C wrapper supplies the sentinel in A
         sta first
 @row:
         ldy _hgr_b_y
+        ; The clipped row fits on one page ($d0 + 39 <= $f7).
+        ; Advance its low address directly and store at offset zero.
         lda _hgr_rowlo,y
+        clc
+        adc _hgr_b_col
         sta ptr1
         lda _hgr_rowhi,y
         sta ptr1+1
-        lda _hgr_b_col
-        sta curcol
         ldy #0
         sty srcidx
         ldx _hgr_b_w
@@ -57,18 +58,17 @@ hgr_blit_with_sentinel:         ; C wrapper supplies the sentinel in A
         cpy #2
         beq @xor
         eor #$ff
-        ldy curcol
+        ldy #0
         and (ptr1),y
         jmp @store
-@set:   ldy curcol
-        ora (ptr1),y
+@set:   ora (ptr1),y            ; SET mode already left Y = 0
         bne @store              ; nonzero mask
-@xor:   ldy curcol
+@xor:   ldy #0
         eor (ptr1),y
 @store: sta (ptr1),y
 @skip:  dex
         beq @rowdone
-        inc curcol
+        inc ptr1
         lda #$40                ; next byte starts at pixel zero
         bne @next
 @rowdone:

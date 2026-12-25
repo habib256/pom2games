@@ -26,8 +26,7 @@ check_y:
         lda (sp),y
         cmp _gfx_height
         bcc visible
-        sec
-        sbc _gfx_height
+        sbc _gfx_height         ; CMP left C set
         cmp tmp4
         bcs rejected
 visible:
@@ -100,7 +99,7 @@ prepare:
         lda cx+1
         sbc #0
         .else
-        clc
+        ; The visible y comparison left C clear.
         adc horizontal
         tax
         lda cx+1
@@ -176,15 +175,14 @@ plot_clip:
         bcs done
 draw:
         ; No volatile scratch is live across plot.
-        sta tmp2
-        sec
+        tay                     ; park x high until the new frame is ready
         lda sp
-        sbc #2
+        sbc #1                  ; visible x leaves C clear: subtract two
         sta sp
         bcs :+
         dec sp+1
-:       ldy #1
-        lda tmp2
+:       tya
+        ldy #1
         sta (sp),y
         dey
         txa

@@ -63,7 +63,11 @@ def build_native(work, source, text=None):
     text = text.replace('.rodata\n', 'span_bss_end:\n.rodata\n', 1)
     (work / 'kernel.s').write_text(text)
     objects = []
-    for member in (work / 'stub.s', work / 'kernel.s',
+    extra = ()
+    if '.import dhgr_span_split' in text:
+        split = Path(source).with_name('dhgr_span_split.s')
+        extra = (split if split.is_file() else KERNEL.with_name(split.name),)
+    for member in (work / 'stub.s', work / 'kernel.s', *extra,
                    DEV / 'lib/hgrc/dhgr_rows.s', DEV / 'lib/hgrc/dhgr_cells.s'):
         obj = work / (member.stem + '.o')
         run(['ca65', '-t', 'none', '-I', DEV / 'lib/apple2', '-I', DEV / 'lib/hgrc',
@@ -81,6 +85,7 @@ def negative_controls(work, executable, before, source, rom):
                                   '        sta (ptr1),y\n        sta (ptr1),y', 1),
         'mask': text.replace('        sei', '        nop', 1),
         'lifetime': text.replace('        sta pb,x', '        sta tmp2,x', 1),
+        'empty': text.replace('        bvs @row_done', '        bvc @row_done', 1),
         'tail': text.replace('        bcc @aux_done', '        bcs @aux_done', 1),
         'stack': text.replace('_dhgr_span_asm:\n',
                               '_dhgr_span_asm:\n        sta $01F5\n', 1),
@@ -100,7 +105,7 @@ def main():
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--source', type=Path, help='compare a candidate with production')
     group.add_argument('--reference', help='compare a git revision with production')
-    parser.add_argument('--negative', action='store_true', help='test duplicate/mask/lifetime/stack faults')
+    parser.add_argument('--negative', action='store_true', help='test duplicate/mask/lifetime/empty/tail/stack faults')
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='dhgr-span-native-') as directory:
         work = Path(directory)
@@ -111,6 +116,9 @@ def main():
                                  (work / 'dhgr_pixel_address.inc', 'dhgr_pixel_address.inc')):
                 target.write_bytes(subprocess.check_output(
                     ['git', 'show', f'{args.reference}:dev/lib/hgrc/{name}'], cwd=ROOT))
+            if '.import dhgr_span_split' in before.read_text():
+                (work / 'dhgr_span_split.s').write_bytes(subprocess.check_output(
+                    ['git', 'show', f'{args.reference}:dev/lib/hgrc/dhgr_span_split.s'], cwd=ROOT))
         old = build_native(work / 'before', before)
         new = build_native(work / 'after', after)
         rom = work / 'irq.rom'

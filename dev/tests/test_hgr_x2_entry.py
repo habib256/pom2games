@@ -18,7 +18,7 @@ def expected(kind,high):
         else:
             w,h,color=ALIGN_CASES[high];src,out=0x1234,0x5678
         if not w or not h or w*h>16383:continue
-        for plane,byte in enumerate((1,src&255,src>>8,out&255,out>>8,w,h,color,(w*2)&255,w>>7)):
+        for plane,byte in enumerate((1,src&255,src>>8,out&255,out>>8,w,h,color,src&255,src>>8)):
             result[plane*256+low]=byte
     return result
 
@@ -128,6 +128,7 @@ _hgr_inflate_x2_asm:
 '''
         for plane,name in enumerate(('ptr1','ptr1+1','ptr2','ptr2+1','tmp1','tmp2','tmp3'),1):
             stub+=f' lda {name}\n sta _records+{256*plane},x\n'
+        # The kernel also sees the original source address on the stack.
         stub+=' ldy #3\n lda (sp),y\n sta _records+2048,x\n iny\n lda (sp),y\n sta _records+2304,x\n lda #$5a\n'
         for name in ('ptr1','ptr1+1','ptr2','ptr2+1','ptr3','ptr3+1','ptr4','ptr4+1','tmp1','tmp2','tmp3','tmp4'):
             stub+=f' sta {name}\n'

@@ -839,6 +839,15 @@ for pointer in (0,1):
             call=f't80_fill(88,{count});',
             setup=f't80_init();t80_x={x};t80_y=7;t80_mode={mode};'+pointer_setup,
             declarations='#include "apple2t80.h"',iie=True,warmup=False,t80=pointer)
+    for suffix,x,length,mode in (
+        ('row',0,80,0),('inverse',1,40,1),('raw',10,24,2),
+        ('edge',79,12,0),('empty',0,0,0),
+    ):
+        text='A'*length
+        SCENES['t80_puts_'+suffix+('_ptr' if pointer else '')]=dict(
+            call=f't80_puts("{text}");',
+            setup=f't80_init();t80_x={x};t80_y=7;t80_mode={mode};'+pointer_setup,
+            declarations='#include "apple2t80.h"',iie=True,warmup=False,t80=pointer)
     for suffix,x,value,mode in (
         ('normal',0,88,0),('inverse',1,64,1),('raw',0,255,2),
         ('lower',0,97,1),('edge',79,88,0),('outside',80,255,0),

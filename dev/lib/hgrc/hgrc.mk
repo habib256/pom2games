@@ -9,12 +9,12 @@ HGRC_LIB ?= $(HGRC_BUILD)/hgrc.lib
 
 HGRC_ASM_SRCS := $(addprefix $(HGRC)/,hgr_mode_asm.s hgr_mode_clear_asm.s \
     hgr_lores_init_asm.s hgr_native_asm.s hgr_rows_asm.s hgr_clear_asm.s \
-    hgr_text16_asm.s hgr_text8_asm.s hgr_text_params.s hgr_text_addr.s hgr_glyph_params.s hgr_utoa_asm.s \
+    hgr_text16_asm.s hgr_text8_asm.s hgr_text8_run.s hgr_text_params.s hgr_text_addr.s hgr_glyph_params.s hgr_utoa_asm.s \
     hgr_byte_rect_asm.s hgr_pixrect_asm.s hgr_pixrect_params.s hgr_fill_span.s hgr_cell_asm.s \
     hgr_pixel_asm.s hgr_pixel_raw.s hgr_plot.s hgr_unplot.s hgr_colorize_asm.s hgr_carrier_params.s \
     hgr_bitmap_asm.s hgr_bitmap_mask.s hgr_blit7_asm.s hgr_blit7_xor.s hgr_preshift_asm.s hgr_sprite_params.s \
     hgr_glyph_shift.s)
-HGRC_CORE_SRCS := $(addprefix $(HGRC)/,hgr_state.c hgr_set_draw_page.s hgr_lores_state.s hgr_build_rows.s hgr_row.s hgr_show_page.s hgr_draw_page.s hgr_row_page.s hgr_fixed_rows.s hgr_tables.c hgr_columns.s hgr_masks.s hgr_phases.s) $(HGRC_ASM_SRCS)
+HGRC_CORE_SRCS := $(addprefix $(HGRC)/,hgr_state.c hgr_set_draw_page.s hgr_lores_state.s hgr_build_rows.s hgr_row.s hgr_show_page.s hgr_draw_page.s hgr_row_page.s hgr_fixed_rows.s hgr_fixed_rowhi.s hgr_tables.c hgr_columns.s hgr_masks.s hgr_phases.s) $(HGRC_ASM_SRCS)
 HGRC_PIXEL_SRCS := $(addprefix $(HGRC)/,hgr_pixel_asm.s hgr_pixel_raw.s hgr_plot.s hgr_unplot.s)
 HGRC_RECT_SRCS := $(addprefix $(HGRC)/,hgr_rect.s hgr_pixrect.s hgr_cell.s \
     hgr_colorize.s hgr_carrier.s)
@@ -26,7 +26,8 @@ HGRC_TEXT_SRCS := $(addprefix $(HGRC)/,hgr_font.c hgr_text.s hgr_text8.s hgr_tex
 HGRC_SPRITES_SRCS := $(HGRC)/hgr_sprites.s $(HGRC)/hgr_blit7.s
 HGRC_PRESHIFT_SRCS := $(addprefix $(HGRC)/,hgr_preshift.s hgr_preshift_xor.s hgr_preshift_validate.s)
 HGRC_X2_SRCS := $(HGRC)/hgr_x2_target.s $(HGRC)/hgr_inflate_x2_asm.s $(HGRC)/hgr_blit_x2.s
-HGRC_SPRMASK_SRCS := $(HGRC)/hgr_sprmask.s
+HGRC_SPRMASK_SRCS := $(addprefix $(HGRC)/,hgr_sprmask.s hgr_sprmask_draw.s hgr_sprmask_save.s \
+    hgr_sprmask_restore.s hgr_sprmask_save_draw.s)
 HGRC_SPR_STATE_SRCS := $(addprefix $(HGRC)/,hgr_sprshape.c hgr_sprtargets.c hgr_spractive.c hgr_sprhistory.c)
 HGRC_SPRENGINE_SRCS := $(HGRC_SPR_STATE_SRCS) $(addprefix $(HGRC)/,hgr_sprengine.c hgr_spr_init_pool.s hgr_spr_define.s \
     hgr_sprengine_asm.s hgr_sprdamage.s hgr_sprdefault.c hgr_spr_init.s \
@@ -64,10 +65,10 @@ HGRC_DHGR_STATE_SRCS := $(addprefix $(HGRC)/,dhgr_state.c dhgr_address_state.s d
 HGRC_DHGR_TABLE_SRCS := $(HGRC)/dhgr_rows.s $(HGRC)/dhgr_cells.s
 HGRC_DHGR_PIXEL_SRCS := $(addprefix $(HGRC)/,dhgr_pixel_asm.s dhgr_getpixel_asm.s dhgr_locate.s) $(HGRC_DHGR_TABLE_SRCS)
 HGRC_DHGR_CLEAR_SRCS := $(addprefix $(HGRC)/,dhgr_clear.s dhgr_pattern_asm.s dhgr_clear_asm.s dhgr_clear_rows.s dhgr_clear_rows_asm.s dhgr_rows.s)
-HGRC_DHGR_FILL_SRCS := $(sort $(HGRC_DHGR_CLEAR_SRCS) $(addprefix $(HGRC)/,dhgr_fill.s dhgr_plot_color_asm.s dhgr_color_state.s dhgr_fill_bits.s dhgr_bit_rect.s dhgr_span_asm.s) $(HGRC_DHGR_TABLE_SRCS))
+HGRC_DHGR_FILL_SRCS := $(sort $(HGRC_DHGR_CLEAR_SRCS) $(addprefix $(HGRC)/,dhgr_fill.s dhgr_plot_color.s dhgr_plot_color_asm.s dhgr_color_state.s dhgr_fill_bits.s dhgr_bit_rect.s dhgr_span_asm.s dhgr_span_split.s) $(HGRC_DHGR_TABLE_SRCS))
 HGRC_DHGR_TRANSFER_SRCS := $(addprefix $(HGRC)/,dhgr_address_asm.s dhgr_block.s dhgr_read_block.s dhgr_write_block.s dhgr_sprite.s dhgr_transfer_params.c dhgr_sprite_mask_state.s dhgr_block_asm.s dhgr_block_setup.s dhgr_sprite_asm.s) $(HGRC_DHGR_TABLE_SRCS)
 HGRC_DHGR_CORE_SRCS := $(sort $(HGRC_DHGR_STATE_SRCS) $(HGRC_DHGR_PIXEL_SRCS) $(HGRC_DHGR_FILL_SRCS))
-HGRC_DHGR_SRCS := $(sort $(HGRC_DHGR_CORE_SRCS) $(HGRC)/dhgr_hline.s $(HGRC)/dhgr_vline.s $(HGRC_DHGR_TRANSFER_SRCS) $(HGRC)/dhgr_text_asm.s $(HGRC)/hgr_font.c)
+HGRC_DHGR_SRCS := $(sort $(HGRC_DHGR_CORE_SRCS) $(HGRC)/dhgr_hline.s $(HGRC)/dhgr_vline.s $(HGRC)/dhgr_vline_run.s $(HGRC_DHGR_TRANSFER_SRCS) $(HGRC)/dhgr_text_asm.s $(HGRC)/hgr_font.c)
 HGRC_DHGR_SMALL_TEXT_SRCS := $(HGRC)/dhgr_small.s $(HGRC)/dhgr_small_params.c $(HGRC)/dhgr_small_asm.s $(HGRC)/dhgr_small_string.s
 HGRC_65C02_NUM_SRCS := $(GFX)/gfx_u16_digits.s
 HGRC_DHGR_COLOR_BACKEND := $(addprefix $(GFX)/,gfx_backend_dhgr_color.s \

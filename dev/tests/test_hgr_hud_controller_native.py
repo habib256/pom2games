@@ -30,14 +30,16 @@ from test_hgr import DEV, ROOT, compile_source, run
 HGRC = DEV / 'lib/hgrc'
 KERNEL = HGRC / 'hgr_hud_putu.inc'
 PROBE = DEV / 'bench/hgr_hud_controller_probe.cpp'
-MEMBERS = '''hgr_build_rows.s hgr_columns.s hgr_draw_page.s hgr_fixed_rows.s
+MEMBERS = '''hgr_build_rows.s hgr_columns.s hgr_draw_page.s hgr_fixed_rows.s hgr_fixed_rowhi.s
 hgr_font.c hgr_glyph_params.s hgr_glyph_shift.s hgr_hud.s hgr_hud8.s
 hgr_hud8_asm.s hgr_hud8_digits.s hgr_hud8_putu.s hgr_hud_asm.s
 hgr_hud_init.s hgr_hud_invalidate.s hgr_hud_putu.s hgr_lores_state.s
 hgr_masks.s hgr_phases.s hgr_rows_asm.s hgr_set_draw_page.s hgr_state.c
-hgr_text_addr.s hgr_utoa_asm.s'''.split()
+hgr_utoa_asm.s'''.split()
 STUB = '''.import _hgr_hud_putu,_hgr_hud8_putu,_hgr_hud_init,_hgr_hud8_init
 .import _hgr_set_draw_page,_hgr_hud_invalidate,_hgr_build_columns,_hgr_build_masks,_hgr_build_phases
+; Independent full-font reference for both numeric banks.
+.forceimport _hgr_font
 .export start
 .code
 start:rts

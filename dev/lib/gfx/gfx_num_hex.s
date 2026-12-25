@@ -5,7 +5,7 @@
 ; Leaves ptr1 at the buffer start, reused by the native hgr_putx entry.
 ; Skip an empty high byte, then share the two-nibble conversion. The upper
 ; nibble is omitted only before the first digit. No table or 16-bit shifts.
-.export _gfx_hexstr
+.export _gfx_hexstr, gfx_hex_to_ptr1
 .import popax
 .importzp ptr1, tmp1, tmp2
 .code
@@ -15,6 +15,9 @@ _gfx_hexstr:
         jsr popax
         sta ptr1
         stx ptr1+1
+; Private entry for the cursor and HGR renderers. The input word in
+; tmp1/tmp2 is consumed. ptr1 already points at the five-byte buffer.
+gfx_hex_to_ptr1:
         ldy #0
         lda tmp2
         beq low_byte

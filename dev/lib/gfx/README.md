@@ -47,45 +47,39 @@ There is no cell-based DHGR text backend; use `dhgr_puts`.
 The three numeric text entries live in separate archive members (`gfx_putu.s`,
 `gfx_puti.s`, `gfx_putx.s` on cc65; matching C references remain available). Plain strings no longer pull in the numeric
 formatters; unsigned and hexadecimal text pull in only their own conversion.
-With cc65 2.18 `-Oirs`, the minimal archive fixtures in `test_hgr.py` shrink
-from 3,051 to 2,689 bytes for plain text, 3,040 to 2,801 for hexadecimal,
-and 3,058 to 2,841 for plain text plus an unsigned integer. The test also
-checks the excluded archive members and renders all three numeric formats.
+The native cc65 cursor entries put the value directly in converter
+scratch. The unsigned, signed and hexadecimal paths use local buffers
+of 6, 7 and 5 bytes respectively, including the NUL. The converters
+write to those buffers without passing another pointer on the C stack.
+`gfx_puti` emits the minus sign before converting the unsigned magnitude,
+including for −32768. The public conversion functions are unchanged.
 
-The GFX unsigned/signed/hexadecimal text entries use native cc65 wrappers;
-the matching C files remain portable references. The value is saved on the
-hardware stack only while reserving and passing the 6/7/5-byte local buffer,
-then restored before conversion. No persistent buffer or new state is used.
-Measured clients save **6 / 3 / 6 loaded bytes** and **two C-stack bytes**,
-with unchanged RAM, zero page and hardware-stack peaks. Printing unsigned
-zero takes **2,056 instead of 2,129 cycles**, signed −32768 **11,601 instead
-of 11,630**, and hex FFFF **7,087 instead of 7,185**. All 17 new cases improve;
-the previous 453 remain identical, for **470 cases** in total.
-`test_gfx_number_entries.py` checks **199,680 calls per CPU**: every 16-bit
-value in all three formats, NUL termination, caller guards, arbitrary text
-scratch clobbers and 3,072 stack placements. The C entries pass the same
-fixture; the integration fixture renders all formats with the real backend.
+| Cursor example | Cycles at `6c9f11c` | Cycles now | Loaded bytes saved |
+| --- | ---: | ---: | ---: |
+| `gfx_putu(0)` | 1,579 | 1,235 | 283 |
+| `gfx_puti(-32768)` | 9,038 | 7,653 | 298 |
+| `gfx_putx(65535u)` | 5,496 | 4,551 | 239 |
 
-The HGR cell backend now has separate native members for dimensions,
-glyph forwarding and the color no-op; the single C backend remains a
-portable reference. Glyph forwarding writes the two-byte string to cc65's
-`ptr4`. The built-in `hgr_puts8` path preserves this word through lazy
-table setup, glyph rendering and the final NUL check. It uses the two
-argument slots and one additional byte for pixel coordinates, then
-tail-calls the renderer. Full 16-bit `column * 8` and wrapped byte
-`row * 8` preserve the C behaviour outside the normal grid.
-Against the previous stack-based adapter, the glyph program saves 28
-loaded bytes and two software stack bytes. An origin glyph takes 1,028
-cycles, signed −32768 takes 9,038 and hex FFFF takes 5,496.
-The color-only benchmark no longer imports the renderer: **1,874 → 519
-loaded bytes**, **1,247 → 297 RAM bytes**, **38 → 26 zero-page bytes**,
-**63 → 14 cycles**, C-stack **1 → 0**, hardware peak **6 → 4**.
-`test_gfx_glyph_entry.py` checks **197,632 calls per CPU**, all col/row,
-char/col and char/row pairs, exact coordinates and two-byte strings,
-color no-ops, scratch clobbers, guards and 1,024 stack placements; the C
-reference passes too. Minimal clients independently exclude glyph code
-from dimensions-only and color-only links. Nine new cases bring the
-benchmark to **479**: 26 improve and 453 remain identical.
+`test_gfx_number_entries.py` checks 199,680 calls per CPU, including
+every 16-bit value in all three formats, NUL termination, caller guards,
+text scratch clobbers and 3,072 stack placements. The integration fixture
+renders all formats with the real backend.
+
+The HGR cell backend has separate native members for dimensions, glyph
+drawing and the color no-op. The C backend remains a portable reference.
+`gfx_cell_glyph` maps its column to `column + column/7` and its phase
+to `column % 7`. It preserves the wrapped byte `row * 8`, rejects
+columns above 34 and draws a single character through the 8×8 blitter.
+NUL draws nothing. Other unsupported byte values map to a space.
+Only the row tables need lazy initialization. Glyph-only clients omit
+string traversal and the column, phase and mask tables. Drawing at the
+origin takes 822 cycles, down from 1,028 in `6c9f11c`.
+
+`test_gfx_glyph_entry.py` checks 197,632 calls per CPU, all column/row,
+character/column and character/row pairs, exact blitter arguments,
+color no-ops, scratch clobbers, guards and 1,024 stack placements.
+It also renders cold glyphs with both table layouts. Run it with
+`--reference` to exercise the portable implementation.
 
 Manual cc65 builds can use `gfx_text_backend_hgr.s`, `gfx_cell_glyph_hgr.s`
 and `gfx_cell_color_hgr.s`; `HGRC_GFX_TEXT_SRCS` selects all three.
@@ -197,17 +191,22 @@ kernel. The two DHGR vector lists above provide fixed-size Bresenham
 implementations. All dispatch axes before rejecting a diagonal with
 an off-screen endpoint. The 140-cell version forwards axes to the
 rectangle entry using the identical argument frame. Diagonals call
-the colour kernel directly with a precomputed pen index. The final
+the colour kernel directly with a precomputed pen index. They omit the
+separate cc65 coordinate adapter in `dhgr_plot_color.s`. The final
 coordinate on the major axis stays in `ptr2+1`. The dot kernel borrows
 only the low byte of `ptr2` when a pixel crosses banks. The 560-dot
 version locates the first bit once, shifts a mask across bank boundaries
-and changes row pointers only on vertical steps. Both keep the original
+and changes row pointers only on vertical steps. X retains the slope
+and direction. Complementing the two direction codes for steep lines
+lets one comparison select left or right for either slope. A pair of
+exclusive ORs around the mask merge preserves
+carry for the bank choice. Both keep the original
 pixel order, including strict ties, and use only the five argument bytes
 and volatile scratch. Neither saves a register bank or pushes a fresh
 pair of coordinates per pixel.
 
-`test_gfx_dhgr_lines.py` compares 212 lines and 37,000 ordered diagonal
-writes for each implementation pair. It checks both pages, auxiliary
+`test_gfx_dhgr_lines.py` compares 260 lines and 45,444 ordered writes
+for each implementation pair, including monochrome verticals. It checks both pages, auxiliary
 and main RAM, palette bits, stack balance, IRQ state and the displayed
 page. It includes deltas around 255 and 511 in both directions.
 
@@ -230,7 +229,10 @@ can borrow the same registers if it saves and restores them. The tests seed
 the register bank with distinct values at each of 256 stack alignments.
 
 `gfx_rect.s` and `gfx_circle.s` provide native outlines for all three backends.
-The midpoint circle uses a single loop for interior and clipped outlines.
+The rectangle sorts the vertical endpoints before pushing the last argument
+and remembers whether the two horizontal coordinates were equal. This
+saves 36 loaded bytes in the HGR outline clients. The midpoint circle
+uses a single loop for interior and clipped outlines.
 Its seven-byte frame holds five saved register bytes and the signed decision
 value. The loop computes the next decision from the updated coordinates.
 `test_gfx_circle_entry.py` checks 73,307 traces including every radius and
@@ -256,8 +258,10 @@ cycles; the signed fixture grows by 3 bytes for the cross-object jump.
 bytes and 135 fewer cycles (14,835 to 14,700). `test_gfx_decimal.py` checks
 all 131,072 signed/unsigned inputs, lengths, NULs and buffer guards.
 
-The ellipse stores one 64-byte sine period in chord order. Cosine uses
-the same table with a quarter-turn offset and a six-bit index.
+The ellipse stores 32 magnitudes covering half a sine period in chord
+order. A phase step of two puts the sign of the second half in bit 6.
+Cosine uses the same table with a quarter-turn offset. The cc65 offset
+wrapper converts signed coefficients for callers outside the renderer.
 `test_gfx_boundaries.py` verifies all 64 chord endpoints for ordinary,
 reversed, degenerate and large boxes at
 140-, 280- and 560-pixel screen widths.

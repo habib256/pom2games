@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Native and generic DHGR lines on both pages, including exact diagonal stores."""
+"""Check both DHGR pages, including ordered diagonal and mono vertical stores."""
 from pathlib import Path
 import random
 import tempfile
@@ -28,6 +28,12 @@ def cases(width):
     rng = random.Random(6502)
     for _ in range(20):
         yield rng.randrange(width),rng.randrange(192),rng.randrange(width),rng.randrange(192)
+    if width == 560:
+        # Every bit in both banks, high-byte transitions and clipped endpoints.
+        for x in (*range(14), 255, 256, 511, 512, 558, 559, 560, 65535):
+            yield x,255,x,0
+        yield 1,192,1,255
+        yield 0,191,0,255
 
 
 def points(width, x0, y0, x1, y1):
@@ -151,9 +157,8 @@ _ready:
     stores = []
     for page in range(2):
         for x0,y0,x1,y1 in lines:
-            diagonal = x0 != x1 and y0 != y1
             steps += [labels.until('_begin')]
-            if diagonal:
+            if y0 != y1 and (mono or x0 != x1):
                 steps.append('storewatch:2000:5FFF')
             steps += [labels.until('_ready'),'unstorewatch',labels.peek('_state',6),
                       'peek:1000:1','peek:C013:2','peek:C01C:1','peek:2000:16384',
@@ -165,12 +170,14 @@ _ready:
         pen = (index+page+1) & (1 if mono else 15)
         for x,y in points(width,x0,y0,x1,y1):
             (pixel if mono else color_pixel)(expected[page],x,y,pen)
-            if x0 != x1 and y0 != y1:
+            if y0 != y1 and (mono or x0 != x1):
                 first,last = (x,x) if mono else (4*x,4*x+3)
                 for byte in range(first//7,last//7+1):
                     bank = 1-byte%2
                     addr = offset(y)+byte//2
-                    stores.append((8192*(page+1)+addr,bank,expected[page][bank][addr],bool(page or bank)))
+                    # The vertical kernel masks IRQs for each read/modify/write.
+                    masked = bool(page or bank or x0 == x1)
+                    stores.append((8192*(page+1)+addr,bank,expected[page][bank][addr],masked))
         # Axis spans replace complete bytes, clearing bit 7. Diagonal
         # pixels and partial edges preserve all bits outside their mask.
         if y0 == y1 and y0 < 192:
@@ -194,7 +201,7 @@ _ready:
                            bool(int(fields[8][2:],16)&4)))
     assert actual == stores, (module,len(actual),len(stores),
                               next(((a,b) for a,b in zip(actual,stores) if a != b), None))
-    print(module,backend,2*len(lines),'lines,',len(stores),'ordered diagonal stores, both pages/banks, stacks and IRQ mask OK.')
+    print(module,backend,2*len(lines),'lines,',len(stores),'ordered stores, both pages/banks, stacks and IRQ mask OK.')
 
 
 def main():

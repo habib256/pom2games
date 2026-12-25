@@ -64,21 +64,46 @@ _t80_init:
         cpy #2
         bcc @bank
         bit $C054
+done:
         rts
 
-; ptr1 = the row t80_y. Preserve the character in A.
-setrow:
-        tax
-        ldy _t80_y
-        lda t80_rowlo,y
-        sta ptr1
-        lda t80_rowhi,y
-        sta ptr1+1
-        txa
-        rts
+; t80_fill(char, count).
+_t80_fill:
+        sta tmp2
+        jsr popa
+        ldx tmp2
+        beq done
+        bpl start_fill
+        ldx #80                  ; 128..255 always reach the right edge
+        bra set_count
 
+; A/X = NUL-terminated string. Carry selects the string reader
+; after the shared row lookup, clear for a character or fill.
+_t80_puts:
+        ; Index the string with the cursor, which advances once per
+        ; successful store. Bias the 16-bit base even across a page.
+        sec
+        sbc _t80_x
+        bcs :+
+        dex
+        sec
+:       sta ptr2
+        stx ptr2+1
+        stz tmp2                 ; string marker, decremented once per cell
+        bra setrow
 _t80_putc:
-        jsr setrow
+        ldx #1
+set_count:
+        stx tmp2
+start_fill:
+        clc
+setrow:
+        ldx _t80_y
+        ldy t80_rowlo,x
+        sty ptr1
+        ldy t80_rowhi,x
+        sty ptr1+1
+        bcs string
 ; A = ASCII -> the screen code for t80_mode, written at (t80_x, t80_y) of
 ; the row in ptr1 (nothing past column 79); t80_x saturates at 80.
 put:    ldx _t80_mode
@@ -93,8 +118,8 @@ put:    ldx _t80_mode
         bra @raw
 @norm:  ora #$80
 @raw:   tax
-; X is already encoded. A successful write ends with INC in 1..80,
-; so Z=1 indicates clipping even for a raw zero character.
+; X holds the encoded character throughout a fill, including
+; when t80_flip changes A to draw under a visible pointer.
 write_code:  lda _t80_x
         cmp #80
         bcs @clip
@@ -125,43 +150,17 @@ write_code:  lda _t80_x
         bra @out
 @main:  sta (ptr1),y
 @out:   inc _t80_x
-        rts
-@clip:  lda #0
-        rts
-
-; A/X = a NUL-terminated string.
-_t80_puts:
-        sta ptr2
-        stx ptr2+1
-        jsr setrow
-        ldy #0
-@next:  lda _t80_x
-        cmp #80
+        ; Putc and fill start at 1..127. Strings start at zero and
+        ; stay negative ($FF..$B0) until clipping after at most 80 cells.
+        dec tmp2
+        bne @more
+@clip:  rts
+@more:  bpl write_code
+string: ldy _t80_x
+        cpy #80
         bcs @end
         lda (ptr2),y
-        beq @end
-        phy
-        jsr put
-        ply
-        iny
-        bne @next
-@end:   rts
-
-; t80_fill(char, count).
-_t80_fill:
-        sta tmp2
-        jsr popa
-        ldx tmp2
-        beq @end
-        jsr setrow
-        jsr put                 ; convert exactly once, even in inverse mode
-        bra @written
-@next:
-        jsr write_code
-@written:
-        beq @end                ; no remaining column can be visible
-        dec tmp2
-        bne @next
+        bne put
 @end:   rts
 
 ; Columns 0 .. 2 t80_sw + 1 of the rows t80_y .. t80_y + t80_x - 1 (t80_x =

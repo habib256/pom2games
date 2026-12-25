@@ -19,7 +19,10 @@ OPS=[(1,54321,0,False),(1,54321,0,False),(1,54322,0,False),
 
 def main():
     ap=argparse.ArgumentParser(); ap.add_argument('--iie',action='store_true')
-    ap.add_argument('--compact',action='store_true'); args=ap.parse_args()
+    bank = ap.add_mutually_exclusive_group()
+    bank.add_argument('--compact',action='store_true')
+    bank.add_argument('--shared-font',action='store_true')
+    args=ap.parse_args()
     with tempfile.TemporaryDirectory(prefix='hgr-hud-') as directory:
         work=Path(directory); source=work/'hud.c'
         source.write_text('''#include "hgr.h"
@@ -111,8 +114,10 @@ int main(void) {
         pitch, height = (8,8) if args.compact else (18,16)
         origins = 281-height
         widths = 5 if args.compact else 14
-        disk=build(work,source)
+        flags = ('--asm-define', 'HGRC_HUD16_SHARED_FONT=1') if args.shared_font else ()
+        disk=build(work,source,aflags=flags)
         labels=a2test.labels(work/'test.lbl')
+        assert ('_hgr_font' in labels) == args.shared_font
         steps=[]
         for _ in range(7*len(OPS)+1):
             steps += [labels.until('_apple2_getkey'),'peek:1000:1','peek:2000:16384','key: ']

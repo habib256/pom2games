@@ -2,8 +2,8 @@
 ; hgr_inflate_x2(mono,w,h,color,out): A/X=out; stack=color,h,w,monoLo,monoHi.
 ; The output extent must fit a 16-bit pointer: w*h <= 16383. Only the product's
 ; high byte is needed, built in eight add/rotate steps without a runtime multiply.
-; Kernel ABI: ptr1=source, ptr2=out, tmp1=w, tmp2=h, tmp3=color; the original
-; source slots at sp+3/+4 become the 16-bit doubled row stride. No new RAM/ZP.
+; Kernel ABI: ptr1=source, ptr2=out, tmp1=w, tmp2=h, tmp3=color.
+; All five stack arguments stay intact. No new RAM/ZP.
 .export _hgr_inflate_x2
 .import _hgr_inflate_x2_asm
 .importzp sp, ptr1, ptr2, tmp1, tmp2, tmp3, tmp4
@@ -18,7 +18,7 @@ _hgr_inflate_x2:
         lda (sp),y
         beq done
         sta tmp2
-        sta tmp4
+        tax
         iny
         lda (sp),y
         beq done
@@ -27,6 +27,9 @@ _hgr_inflate_x2:
         bcc valid
         and tmp2
         bmi done                ; both dimensions >= 128 imply w*h >= 16384
+        cpx #65                 ; the same bound holds for short, wide sprites
+        bcc valid
+        stx tmp4
         lda #0
         ldx #8
 product:
@@ -46,14 +49,6 @@ valid:  iny
         iny
         lda (sp),y
         sta ptr1+1
-        lda tmp1
-        asl
-        dey
-        sta (sp),y
-        iny
-        lda #0
-        rol
-        sta (sp),y
         jsr _hgr_inflate_x2_asm
 done:
         clc

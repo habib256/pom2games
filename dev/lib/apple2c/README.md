@@ -256,27 +256,36 @@ on (inverse lower case, MouseText), text page 1. cc65's `ptr1`/`ptr2`/
 | `t80_scroll(down)`, `t80_sw` | columns 0 .. 2 `t80_sw` + 1 (39 at first: all 80) of the `t80_x` rows from `t80_y` one row up (0: the last row keeps its text, to be redrawn) or down (the first); `t80_y` left moved |
 | `t80_ptr_x`, `t80_ptr_y`, `t80_ptr_on`, `t80_ptr_show()`, `t80_ptr_hide()` | `apple2t80_ptr.s` (`APPLE2C_T80_PTR_SRCS`): the cell shown inverse (an inverse one normal, MouseText `+`); move it between hide and show |
 
-348 B code + 4 B (the row table in CODE: a program may reuse its RODATA at
-the exit); the pointer 106 B + 4 B, and `apple2t80.s` assembled with
-`$(APPLE2C_T80_PTR_AFLAGS)` (`-D T80_PTR=1`, +49 B) so that the text routines
-draw under it (what they write there is kept for `t80_ptr_hide`, shown
-flipped) and `t80_scroll` hides it meanwhile. MB TRACKER (its whole screen;
-the mouse read with 80STORE off stays in the program: the firmware's screen
-holes are in main).
+`apple2t80.s` uses 328 bytes of code, one initialized byte and three bytes
+of BSS. The row table stays in CODE so programs can reuse RODATA on exit.
+The pointer module adds 106 bytes of code and four bytes of BSS. Assemble
+`apple2t80.s` with `$(APPLE2C_T80_PTR_AFLAGS)` (`-D T80_PTR=1`, 52 extra
+code bytes) to draw under the pointer. The routines save the new character
+for `t80_ptr_hide`, display it inverted and hide the pointer during a scroll.
+MB TRACKER uses this mode for its whole screen. It switches 80STORE off
+for mouse reads because the firmware's screen holes are in main memory.
 
 `test_t80_bounds.py` checks long strings/fills at the right edge, inverse
 text and zero/one-row scrolls, with and without the pointer. Zero rows
 are a no-op; scroll ranges must fit in the 24-row page. Both memory banks
 and the screen holes are checked.
 
-A fill encodes the character once and keeps it in X, including across
-the optional pointer inversion. A successful write increments the cursor
-to 1..80, leaving Z clear. The clipped path sets Z, so the fill stops at
-the first invisible column even for a raw zero character. A normal row
-drops from 5,562 to 4,617 cycles, or from 6,647 to 5,783 with
-pointer support. A count of 255 at column 79 takes 215 cycles
-(11,107 previously). The bounds test covers every count,
-character byte, mode and column.
+All three text entries share a row lookup and a write loop. Fills
+encode the character once and keep it in X across pointer inversion.
+The counter in `tmp2` starts at 1 for a character and 1..127 for a fill.
+Counts of 128 or more are reduced to 80 because every write clips at the
+right edge. Strings start at zero. After each write their counter stays
+negative for the entire row, so the loop reads another character without
+a subroutine call. The string base is adjusted by the initial column
+to use the cursor as the index. The bounds test covers both a borrow in
+the subtraction and a page crossing during the read.
+
+| 80 columns | Previous cycles | Current cycles |
+| --- | ---: | ---: |
+| `t80_fill` | 4,617 | 3,722 |
+| `t80_fill` with pointer | 5,783 | 4,809 |
+| `t80_puts` | 6,787 | 5,822 |
+| `t80_puts` with pointer | 7,874 | 6,834 |
 
 The pointer's character inversion uses a mask for $80..$DF, preserving the
 original carry and all other output flags. It saves nine code bytes without

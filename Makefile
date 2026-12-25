@@ -227,6 +227,7 @@ test-hgr:
 	$(PYTHON) dev/tests/test_hgr_lines.py
 	$(PYTHON) dev/tests/test_hgr_hud_init.py
 	$(PYTHON) dev/tests/test_hgr_hud.py
+	$(PYTHON) dev/tests/test_hgr_hud.py --shared-font
 	$(PYTHON) dev/tests/test_hgr_hud8_native.py --negative
 	$(PYTHON) dev/tests/test_hgr_hud_controller_native.py --negative
 	$(PYTHON) dev/tests/test_hgr_hud.py --compact

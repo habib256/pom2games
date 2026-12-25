@@ -2,9 +2,9 @@
 .include "dhgr_pixel_address.inc"
 .include "apple2.inc"
 .code
-.export dhgr_span_split, _dhgr_span_asm, _dhgr_span_x, _dhgr_span_end
+.export _dhgr_span_asm, _dhgr_span_x, _dhgr_span_end
 .import _dhgr_base, _dhgr_pattern, dhgr_rowlo, dhgr_rowhi
-.import _dhgr_cellbyte, _dhgr_cellphase
+.import dhgr_span_split
 .import _dhgr_first, _dhgr_last, _dhgr_first_mask, _dhgr_last_mask
 .importzp ptr1, ptr2, ptr3, ptr4, tmp1, tmp2, tmp3, tmp4, aux_read
 ; Private row geometry survives split/prepare and aux_read in cc65 scratch.
@@ -12,7 +12,7 @@
 ; their frames; none retain these volatile pointers across it.
 row = ptr2
 bottom = ptr2+1
-start = ptr3                    ; first page column in aux/main, or $FF
+start = ptr3                    ; first page column in aux/main when nonempty
 length = ptr4                   ; interior byte count in aux/main
 .bss
 _dhgr_span_x: .res 2            ; first bit, 0..559
@@ -27,7 +27,7 @@ edge_bits: .res 2
 ; Edge setup uses tmp3. Once the interior bounds are known, prepare
 ; can overwrite tmp1 for aux, then tmp2 for main after consuming last.
 ; The auxiliary read trampoline preserves all four pattern bytes.
-first = ptr1
+first = start+1                ; becomes the main column after LSR
 last = tmp2
 pa = tmp3
 pb = tmp1
@@ -59,6 +59,7 @@ _dhgr_span_asm:
         ldx _dhgr_span_x+1
         jsr dhgr_span_split
         sta _dhgr_first
+        sta first
         lda from_bit,y
         sta _dhgr_first_mask
         lda _dhgr_span_end
@@ -69,7 +70,8 @@ _dhgr_span_asm:
         lda to_bit,y
         sta _dhgr_last_mask
         ldx #0
-        ldy _dhgr_first
+        stx length              ; aux count for a partial-only span
+        ldy first
         cpy last
         bne @bounds
         and _dhgr_first_mask
@@ -77,13 +79,12 @@ _dhgr_span_asm:
         beq @bounds             ; one complete byte also uses the interior
         jsr add_edge
         stx edges
-@empty: ldy #$FF
-        sty start
-@main_empty:
-        sty start+1
-        bmi @begin              ; both entries leave Y=$FF and N set
+@empty:
+        ; from_bit[0] = $7f sets V. The row address, aux_read and
+        ; edge merges preserve it. PLP restores it for the next row.
+        bit from_bit
+        bvs @begin
 @bounds:
-        sty first               ; only interior preparation needs cursors
         lda _dhgr_first_mask
         cmp #$7F
         beq @right_edge
@@ -98,32 +99,18 @@ _dhgr_span_asm:
         dec last
 @interior:
         stx edges
-        lda last
-        cmp first
-        bcc @empty
-        ; Even bytes in aux. Save floor(first/2) for main and add
-        ; the discarded low bit to obtain ceil(first/2) for aux.
-        lsr
-        tay
+        ldy last
+        cpy first
+        bcc @empty              ; two adjacent partial edges
+        ; Main starts at floor(first/2), aux at ceil(first/2).
         lsr first
         lda first
         adc #0
-        ldx #0
-        jsr prepare
-        ; Odd bytes in main, up to floor((last-1)/2).
-        ldy last
-        dey
-        bmi @main_empty         ; last = 0, Y = $FF
-        tya
-        lsr
-        tay
-        lda first
-        inx                     ; prepare preserved X=0
-        jsr prepare
+        sta start
+        jsr @prepare_banks
 @begin: ldy row
 @row:   php
         sei
-        sty row
         dhgr_scanline_address
         sta ptr1+1
         ldx edges
@@ -139,10 +126,10 @@ _dhgr_span_asm:
         sta (ptr1),y
 @next:  dex
         bne @edge
-@aux:   ldy start
-        bmi @main_bank
+@aux:   lda length
+        beq @no_aux
         sta RAMWRTON
-        lda length
+        ldy start
         lsr                     ; C = one final byte, kept through the pairs
         tax
         beq @aux_tail
@@ -162,9 +149,9 @@ _dhgr_span_asm:
 @aux_done:
         sta RAMWRTOFF
 @main_bank:
-        ldy start+1
-        bmi @row_done
         lda length+1
+        beq @row_done
+        ldy start+1
         lsr                     ; C = one final byte, kept through the pairs
         tax
         beq @main_tail
@@ -179,16 +166,21 @@ _dhgr_span_asm:
         bne @main_pair
 @main_tail:
         bcc @row_done
+@last_main:
         lda pa+1
         sta (ptr1),y
 @row_done:
         plp
+        inc row
         ldy row
-        iny
         cpy bottom
         bne @row
         rts
 
+@no_aux:
+        bvs @row_done           ; no full bytes in either bank
+        ldy start+1
+        bvc @last_main          ; the only interior byte is in main
 @edge_aux:
         jsr aux_read
         and edge_keep-1,x
@@ -196,18 +188,23 @@ _dhgr_span_asm:
         sta RAMWRTON
         sta (ptr1),y
         sta RAMWRTOFF
-        jmp @next
+        bcc @next               ; the read trampoline and merge preserve C
 
-; Interior of bank X (0 aux, 1 main): columns A..Y of the page, in the
-; patterns of that bank (even column: bank, odd: bank+2); Y < A is empty.
-prepare:
-        sta start,x
+; Y = last interleaved byte of the interior. Prepare aux first
+; because loading the main pattern overwrites last.
+@prepare_banks:
+        ldx #0
         tya
+        lsr
         sec
-        sbc start,x             ; columns - 1
-        bcc @empty
-        adc #0                  ; C=1, convert columns - 1 to count
+@prepare:
+        ; A = floor(last/2). Include this column in aux, and in
+        ; main only if last is odd. ADC clears C, so SBC removes
+        ; the extra one as well as the start column.
+        adc #1
+        sbc start,x             ; 0..40, always clears V
         sta length,x
+        beq @prepared
         lda start,x
         lsr
         txa
@@ -221,10 +218,14 @@ prepare:
         tay
         lda _dhgr_pattern,y
         sta pb,x
-        rts
-@empty: lda #$FF
-        sta start,x
-        rts
+@prepared:
+        txa
+        bne @ready
+        inx
+        lda last
+        lsr
+        bpl @prepare            ; C = last & 1, column is 0..39
+@ready: rts
 
 ; Byte Y with mask A: edge X, merged pattern bits; X advances.
 add_edge:
@@ -239,14 +240,4 @@ add_edge:
         and tmp3
         sta edge_bits,x
         inx
-        rts
-
-; Bit x in A/X -> interleaved byte in A, Y = bit 0..9 (see from_bit).
-; Private entry shared with mono lines. Clobbers X, tmp2 and flags.
-dhgr_span_split:
-        dhgr_pixel_cell
-        dhgr_pixel_phase
-        cpy #7
-        lda _dhgr_cellbyte,x
-        adc #0
         rts

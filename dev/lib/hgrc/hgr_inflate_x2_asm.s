@@ -1,34 +1,40 @@
 ; VERHILLE Arnaud — GPL-3.0 (see LICENSE at repository root).
-; See hgr_x2_target.s for the private ABI. Bytewise 7-dot to 14-dot conversion,
-; with duplicate output rows and palette bits only on nonzero output bytes.
-; All cc65 scratch may be destroyed. No new RAM, ZP or hardware-stack locals.
+; See hgr_x2_target.s for the private ABI. Double seven dots into two
+; seven-bit bytes and write both output rows. No new RAM or stack space.
 .export _hgr_inflate_x2_asm
-.importzp sp, ptr1, ptr2, ptr3, ptr4, tmp1, tmp2, tmp3, tmp4
+.importzp ptr1, ptr2, ptr3, ptr4, tmp1, tmp2, tmp3, tmp4
 .rodata
-spread: .byte 0,1,4,5,16,17,20,21,64,65,68,69,80,81,84,85
+; Duplicate every bit of a nibble. Source bit 3 straddles the two bytes.
+doubled: .byte $00,$03,$0c,$0f,$30,$33,$3c,$3f,$c0,$c3,$cc,$cf,$f0,$f3,$fc,$ff
+; Black, white, violet, green, blue, orange. Parity swaps at dot seven.
+low_mask:  .byte 0,$7f,$55,$2a,$55,$2a
+high_mask: .byte 0,$7f,$2a,$55,$2a,$55
 .code
 _hgr_inflate_x2_asm:
-        lda tmp3
-        cmp #6
+        ldx tmp3
+        cpx #6
         bcc valid_color
-        lda #0                  ; every unknown color is black, like the C
+        ldx #0                  ; unknown colors are black
 valid_color:
-        cmp #4
-        bcc color_ready
-        sbc #2                  ; blue/orange -> left/right, C stays set
-color_ready:
-        sta tmp4                ; direction, 0..3
+        lda low_mask,x
+        sta tmp4
+        lda high_mask,x
+        sta ptr4
+        cpx #4
         lda #0
         ror
         sta tmp3                ; palette is $80 only for blue/orange
 row:
-        ldy #3
+        ; ptr3 = ptr2 + 2 * width. X holds bit 8 of the stride.
+        ldx #0
+        lda tmp1
+        asl
+        bcc :+
+        inx
         clc
-        lda (sp),y
-        adc ptr2
+:       adc ptr2
         sta ptr3
-        iny
-        lda (sp),y
+        txa
         adc ptr2+1
         sta ptr3+1
         ldy #0
@@ -36,73 +42,48 @@ pixel:
         lda (ptr1),y
         and #15
         tax
-        lda spread,x
-        sta ptr4
+        lda doubled,x
+        and tmp4
+        beq :+
+        ora tmp3                ; blank bytes keep the palette bit clear
+:       sta ptr4+1
         lda (ptr1),y
         lsr
         lsr
         lsr
-        lsr
-        and #7                  ; source bit 7 never contributes pixels
+        and #15                 ; dots 3..6, ignoring the source palette
         tax
-        lda spread,x
-        sta ptr4+1
-        ; Keep the input column in X while Y indexes the two output rows.
-        tya
-        tax
-        asl
-        tay
-        lda tmp4
-        cmp #2
-        beq decode
-        bcs right               ; only 3 remains above 2
-        lsr                     ; remaining colors are 0 (black) and 1 (white)
-        bcc black
-white:
-        lda ptr4
-        asl
-        ora ptr4
-        sta ptr4
-        lda ptr4+1
-        rol
-        ora ptr4+1
-        sta ptr4+1
-        bcc decode              ; high spread uses only bits 0, 2 and 4
-right:
-        asl ptr4
-        rol ptr4+1
-decode:
-        lda ptr4
-        asl                     ; move bit 7 to bit 0 of the second HGR byte
-        rol ptr4+1
-        lsr                     ; keep bits 0..6 in A and clear C
-        beq low_ready
+        lda doubled,x
+        lsr                     ; discard the first half of dot 3
+        and ptr4
+        beq :+
         ora tmp3
-low_ready:
+:       tax
+        tya
+        asl                     ; keep the ninth output index bit in carry
+        tay
+        lda ptr4+1
         sta (ptr2),y
         sta (ptr3),y
         iny
-        lda ptr4+1
-        beq high_ready
-        ora tmp3
-high_ready:
+        txa
         sta (ptr2),y
         sta (ptr3),y
         iny
         bne :+
-        ; At column 128 both destination windows advance by a page.
-        ; Do this even at width 128 so the next row pair starts correctly.
+        ; The output crossed a page at input column 128. Even when
+        ; width=128, the next pair of rows requires the adjusted base.
         inc ptr2+1
         inc ptr3+1
-:       inx
-        txa
+        sec
+:       tya
+        ror                     ; restore the next input index
         tay
-        cpx tmp1
+        cpy tmp1
         bne pixel
-row_done:
         dec tmp2
         beq done
-        ; A/X = width. The high bit of the stride was handled above.
+        ; A = width. The high bit of the stride was handled above.
         asl
         clc
         adc ptr3
@@ -110,7 +91,7 @@ row_done:
         lda ptr3+1
         adc #0
         sta ptr2+1
-        txa
+        lda tmp1
         clc
         adc ptr1
         sta ptr1
@@ -119,6 +100,3 @@ row_done:
 :       jmp row
 done:
         rts
-black:
-        sta ptr4+1              ; A=0 and C=0, both output bytes are zero
-        beq low_ready

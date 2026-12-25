@@ -18,6 +18,27 @@ import test_hgr
 from test_hgr import DEV, ROOT, build, a2test, offset
 from test_dhgr_spr import STORE
 
+ROW_MEMBERS = ('hgr_sprmask_draw.s', 'hgr_sprmask_save.s',
+               'hgr_sprmask_restore.s', 'hgr_sprmask_save_draw.s')
+ROW_INCLUDE = 'hgr_sprmask_rows.inc'
+
+
+def masked_sources(source, work):
+    """Keep the assembly and its four archive entries from the same revision."""
+    selected = {'hgr_sprmask.s': source}
+    if '_hgr_ms_run:' in source.read_text():
+        # Older kernels export every entry. Avoid duplicate definitions and
+        # archive-order dependence when linking one of them as a reference.
+        empty = work / 'empty.s'
+        empty.write_text('.code\n')
+        selected.update(dict.fromkeys(ROW_MEMBERS, empty))
+    else:
+        for name in (*ROW_MEMBERS, ROW_INCLUDE):
+            member = source.with_name(name)
+            selected[name] = member if member.is_file() else DEV / 'lib/hgrc' / name
+    return selected
+
+
 CASES=[(28+p,y,s,h) for p in range(7) for y,s,h in ((0,2,3),(40,3,16),(187,2,16))]
 CASES += [(273+p,185,3,16) for p in range(7)]
 CASES += [(0,0,1,192),(0,0,2,128),(21,127,4,65),(7,57,7,31),(256,0,255,1),(0,191,255,255)]
@@ -91,9 +112,10 @@ _ended:rts
 def check(source_member, folded=False):
     with tempfile.TemporaryDirectory(prefix='hgr-mask-store-') as directory:
         work=Path(directory);source=work/'fixture.c';source.write_text(C);probe=work/'probe.s';probe.write_text(ASM)
+        selected=masked_sources(source_member,work)
         original=test_hgr.compile_source
         def compile_member(source,obj,flags):
-            member=source_member if Path(source).name=='hgr_sprmask.s' else source
+            member=selected.get(Path(source).name,source)
             defines=['-D','HGRC_X7_FOLDED=1'] if folded and Path(member).suffix=='.s' else []
             return original(member,obj,[*flags,*defines])
         test_hgr.compile_source=compile_member
@@ -139,7 +161,7 @@ def check(source_member, folded=False):
         print('HGR masked ordered oracle',frame,'calls',len(stores),'ordered writes; pages, under/source guards, args/stack, IRQ and banks PASS; folded=',folded)
 
 
-def bench(source, out, folded=False):
+def bench(source, out, work, folded=False):
     spec = importlib.util.spec_from_file_location('hgr_masked_bench', DEV / 'bench/run.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -147,12 +169,13 @@ def bench(source, out, folded=False):
     module.SCENES = {name: scene for name, scene in module.SCENES.items()
                      if name.startswith(('hgr_masked_', 'hgr_scene_phase', 'hgr_scene_large',
                                          'hgr_damage_', 'hgr_dirty_', 'hgr_pool_'))}
+    selected = masked_sources(source, work)
     original = test_hgr.compile_source
 
     def compile_member(member, obj, flags):
-        selected = source if Path(member).name == 'hgr_sprmask.s' else member
-        defines = ['-D', 'HGRC_X7_FOLDED=1'] if folded and Path(selected).suffix == '.s' else []
-        return original(selected, obj, [*flags, *defines])
+        path = selected.get(Path(member).name, member)
+        defines = ['-D', 'HGRC_X7_FOLDED=1'] if folded and Path(path).suffix == '.s' else []
+        return original(path, obj, [*flags, *defines])
 
     saved = sys.argv
     try:
@@ -166,8 +189,9 @@ def bench(source, out, folded=False):
         report = json.loads(out.read_text())
         if folded:
             report['flags'] += ' -D HGRC_X7_FOLDED=1 (assembler)'
-        report['source_artifacts'] = [module.identity(source), module.identity(Path(__file__)),
-                                      module.identity(DEV / 'tests/test_sprmask_setup.py')]
+        inputs = list(selected.values()) if ROW_INCLUDE in selected else [source]
+        inputs += [Path(__file__), DEV / 'tests/test_sprmask_setup.py']
+        report['source_artifacts'] = [module.identity(p) for p in inputs]
         out.write_text(json.dumps(report, indent=2) + '\n')
 
 
@@ -189,6 +213,10 @@ def main():
                 reference = Path(directory) / 'hgr_sprmask_reference.s'
                 reference.write_bytes(subprocess.check_output(
                     ['git', 'show', args.reference + ':dev/lib/hgrc/hgr_sprmask.s'], cwd=ROOT))
+                if '_hgr_ms_run:' not in reference.read_text():
+                    for name in (*ROW_MEMBERS, ROW_INCLUDE):
+                        reference.with_name(name).write_bytes(subprocess.check_output(
+                            ['git', 'show', f'{args.reference}:dev/lib/hgrc/{name}'], cwd=ROOT))
             sources.append(('reference', reference))
         sources.append(('current', args.source))
         for label, source in sources:
@@ -197,7 +225,7 @@ def main():
                 out = args.out
                 if label == 'reference' and out:
                     out = out.with_name(out.stem + '-reference' + out.suffix)
-                bench(source, out, args.folded)
+                bench(source, out, Path(directory), args.folded)
             else:
                 check(source, args.folded)
 

@@ -4,7 +4,7 @@
 .include "hgr_glyph_double.inc"
 .include "hgr_text_run.inc"
 .export _hgr_blit_glyph, _hgr_puts_run
-.import _hgr_rowhi, _hgr_rowlo, glyph_addr, hgr_dbl_lo, hgr_dbl_hi
+.import _hgr_rowhi, _hgr_rowlo, hgr_char_addr, hgr_dbl_lo, hgr_dbl_hi
 .importzp _hgr_g_col, _hgr_g_glyph, _hgr_g_bit, _hgr_g_y, _hgr_t_bit, _hgr_t_col, _hgr_t_font, _hgr_t_n, _hgr_t_s, _hgr_z_ce, _hgr_z_co, _hgr_z_hi
 .importzp ptr1, ptr2, ptr3, ptr4, tmp2, tmp3, tmp4
 ; The blitter makes no nested calls: phase and temporary masks can use

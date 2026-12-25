@@ -1,87 +1,50 @@
 ; VERHILLE Arnaud — GPL-3.0 (see LICENSE at repository root).
-; dhgr_hline(x0,x1,y,set): A=set; stack=y,x1lo,x1hi,x0lo,x0hi.
-; Sort full words, clip the right end, then forward a one-row rectangle.
+; dhgr_hline(x0,x1,y,set): A=set, stack=y,x1lo,x1hi,x0lo,x0hi.
+.include "dhgr_mono.inc"
 .export _dhgr_hline
-.import _dhgr_fill_bits
-.importzp sp, ptr1, ptr2, tmp3, tmp4
+.import _dhgr_span_x, _dhgr_span_end, _dhgr_span_asm, addysp
 .code
 _dhgr_hline:
-        sta tmp4
+        dhgr_mono_pattern
         ldy #0
         lda (sp),y
-        sta tmp3               ; y survives the expanded frame
+        cmp #192
+        bcs reject
+        ; Compare x1 - x0 without moving either word. Select the lower
+        ; endpoint by its stack offset, then toggle to the opposite one.
         iny
         lda (sp),y
-        sta ptr2
+        ldy #3
+        cmp (sp),y
+        dey
+        lda (sp),y
+        ldy #4
+        sbc (sp),y
+        bcs :+
+        ldy #2
+:       dhgr_axis_x reject
+        sta _dhgr_span_x
+        stx _dhgr_span_x+1
+        tya
+        eor #2                  ; low byte offsets 1 and 3
+        tay
+        lda (sp),y
+        tax
         iny
         lda (sp),y
-        sta ptr2+1
-        iny
-        lda (sp),y
-        sta ptr1
-        iny
-        lda (sp),y
-        sta ptr1+1
-        lda ptr2+1
-        cmp ptr1+1
-        bcc swap
-        bne ordered
-        lda ptr2
-        cmp ptr1
-        bcs ordered
-swap:
-        ldx ptr1
-        lda ptr2
-        sta ptr1
-        stx ptr2
-        ldx ptr1+1
-        lda ptr2+1
-        sta ptr1+1
-        stx ptr2+1
-ordered:
-        lda ptr2+1
         cmp #2
         bcc within
         bne clip
-        lda ptr2
-        cmp #48
+        cpx #48
         bcc within
-clip:
-        lda #48                ; exclusive right end = 560
-        sta ptr2
-        lda #2
-        sta ptr2+1
-        bne endpoint
-within:
-        inc ptr2               ; inclusive endpoint -> exclusive
-        bne endpoint
-        inc ptr2+1
-endpoint:
-        lda sp
-        bne room
-        dec sp+1
-room:
-        dec sp                 ; six-byte fill_bits frame, one extra byte
-        ldy #1
-        sec
-        lda ptr2
-        sbc ptr1
-        sta (sp),y
-        iny
-        lda ptr2+1
-        sbc ptr1+1
-        sta (sp),y             ; preserve C's modular width for rejected x
-        iny
-        lda tmp3
-        sta (sp),y
-        iny
-        lda ptr1
-        sta (sp),y
-        iny
-        lda ptr1+1
-        sta (sp),y
+clip:   lda #2                  ; inclusive right edge = 559
+        ldx #47
+within: stx _dhgr_span_end
+        sta _dhgr_span_end+1
         ldy #0
-        lda #1
-        sta (sp),y
-        lda tmp4
-        jmp _dhgr_fill_bits
+        lda (sp),y
+        ldx #1
+        ldy #5
+        jsr addysp
+        jmp _dhgr_span_asm
+reject: dhgr_axis_reject 5

@@ -9,23 +9,19 @@
 .include "gfx_line_axes.inc"
 .include "dhgr_pixel_address.inc"
 .include "apple2.inc"
+.include "dhgr_mono.inc"
 py      = tmp1
 mask    = tmp2
 dy      = tmp3
-dir     = tmp4                  ; right/left = 0/1, minus two for steep
+inverse = tmp4                  ; 0 for set, $ff for clear
 err     = ptr2
 remain  = ptr3
 column  = ptr4
 sy      = ptr4+1
 dx      = 3                     ; replace x0 in caller's argument frame
 
-.rodata
-; Cell phase + x % 4 includes three positions in the following byte.
-bitmask: .byte 1,2,4,8,16,32,64,1,2,4
-
+.import dhgr_bitmask
 .code
-rejected:
-        jmp incsp5
 horizontal:
         ; y,x1,x0: replace the duplicate y in slot 2 with x1 high.
         ldy #1
@@ -51,6 +47,8 @@ vertical:
         inc sp+1
 :       lda _gfx_dhgr_mono_pen
         jmp _dhgr_vline
+rejected:
+        dhgr_axis_reject 5
 _gfx_line:
         gfx_line_classify horizontal, vertical, diagonal
 diagonal:
@@ -61,19 +59,20 @@ diagonal:
         cmp #192
         bcs rejected
         sta py
-        ldy #4
-check_x:
+        ; Reject either off-screen endpoint before modifying the frame.
+        ; Keep y1 in X until both tests have passed.
+        .repeat 2, endpoint
+        ldy #4-3*endpoint
         lda (sp),y
         cmp #>560
-        bcc within
+        bcc :+
         bne rejected
         dey
         lda (sp),y
         cmp #<560
         bcs rejected
-within: cpy #2
-        ldy #1
-        bcs check_x
+:
+        .endrepeat
         stx dy
         ldy #4
         lda (sp),y
@@ -82,7 +81,7 @@ within: cpy #2
         lda (sp),y
         jsr dhgr_span_split
         sta column
-        lda bitmask,y
+        lda dhgr_bitmask,y
         sta mask
         ldy py
         dhgr_scanline_address
@@ -100,7 +99,7 @@ within: cpy #2
         sta remain+1
         ldx #0
         bcs positive
-        inx
+        ldx #$7f
         sec
         lda #0
         sbc remain
@@ -128,13 +127,14 @@ positive:
         lda remain
         cmp dy
         bcs shallow
-        dex
-        dex
+        txa
+        eor #$ff
+        tax
         lda dy
         sta remain
         bcc low                 ; steep: error fits in one byte
 shallow:
-        lda remain+1
+        lda #0
 wide:   lsr
         eor #$ff
         sta err+1
@@ -142,7 +142,13 @@ wide:   lsr
 low:    ror
         eor #$ff
         sta err                 ; -floor(major/2)-1 for strict ties
-        stx dir
+        ; X = $00/$7f for shallow right/left, $ff/$80 for steep.
+        ; Bit 7 selects the slope. X-1 is negative for both rightward
+        ; codes, so a single CPX tests direction throughout the walk.
+        lda _gfx_dhgr_mono_pen
+        sec
+        sbc #1
+        sta inverse
         ; Two nested counters emit major+1 pixels including both ends.
         ; A zero low count means a complete 256-pixel run.
         inc remain
@@ -154,17 +160,19 @@ left:   lsr mask
         lda #$40
         sta mask
         dec column
-        jmp plot
+        bcs plot                ; LSR of the last bit set C
 
-step_y: lda py                  ; negative remainder leaves C clear
+.macro move_y
+        lda py                  ; negative remainder leaves C clear
         adc sy
         sta py
         tay
         dhgr_scanline_address
         sta ptr1+1
-step_x: txa
-        bmi plot
-        bne left
+.endmacro
+step_y: move_y
+step_x: cpx #1
+        bpl left
         asl mask
         bpl plot
         lda #1
@@ -181,14 +189,9 @@ plot:
         jsr aux_read
         bcc merge               ; aux_read preserves C
 main:   lda (ptr1),y
-merge:  ldx _gfx_dhgr_mono_pen
-        bne set_bit
-        eor #$ff
+merge:  eor inverse             ; OR on inverted bits implements clear
         ora mask
-        eor #$ff
-        jmp store
-set_bit:
-        ora mask
+        eor inverse             ; preserve carry for the bank selection
 store:  bcs main_store
         sta RAMWRTON
         sta (ptr1),y
@@ -203,7 +206,6 @@ next:   dec remain
         bne advance
         jmp incsp5
 advance:
-        ldx dir
         lda err
         cpx #$80
         bcs steep
@@ -223,9 +225,10 @@ advance:
 steep:  ldy #dx
         clc
         adc (sp),y
-        bcc save
+        bcc only_y
         sbc dy
-        inx
-        inx
-save:   sta err
-        jmp step_y
+        sta err
+        bcc step_y              ; crossing remainder < dx < dy
+only_y: sta err
+        move_y
+        bne plot                ; high byte always includes $20 or $40
