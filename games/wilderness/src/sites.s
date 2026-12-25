@@ -109,7 +109,7 @@ module_shelter_view:
         jmp     message
 @done:  rts
 
-site_inside: .byte "YOU ARE INSIDE THE CABIN.|USE EXIT SHELTER TO GO OUTSIDE.",0
+site_inside: .byte "INSIDE THE CABIN.|EXIT SHELTER TO LEAVE.",0
 site_tent: .byte "INSIDE YOUR TENT. EXIT TENT TO PACK.",0
 site_outside: .byte "YOU ARE OUTSIDE THE SHELTER.",0
 site_already: .byte "YOU ARE ALREADY INSIDE THE SHELTER.",0
@@ -173,9 +173,14 @@ topo_center:
 topo_redraw:
         jsr     topo_draw
         jsr     puts
-        .byte "|ARROWS/WASD SCROLL  C CENTER|ESC/RETURN/SPACE: VIEW",0
+        .byte "|ARROWS/WASD SCROLL  C CENTER",0
+        jsr     map_exit_hint
         jsr     topo_finish
         jmp     topo_show
+map_exit_hint:
+        jsr     puts
+        .byte "|ESC/RETURN/SPACE: VIEW",0
+        rts
 topo_draw:
         ; Capture all COUT users (including decimal printing) with a renderer
         ; that advances normally but stores only bytes differing on screen.
@@ -202,13 +207,33 @@ topo_draw:
         sbc     hud_offset+1
         sta     ang+1
         jsr     wrap_ang
-        lda     ang
+        ; LOOK AZ accepts degrees. Round (ang * 9) / 14 by accumulating
+        ; fourteenths, keeping the 560-unit angle intact for the ribbon.
+topo_degrees:
+        ldx     ang
+        ldy     ang+1
+        inx
+        iny
+        lda     #0
         sta     num
-        lda     ang+1
         sta     num+1
+        lda     #7
+        bne     @tick
+@add:   clc
+        adc     #9
+        cmp     #14
+        bcc     @tick
+        sbc     #14
+        inc     num
+        bne     @tick
+        inc     num+1
+@tick:  dex
+        bne     @add
+        dey
+        bne     @add
         jsr     print_u16
         jsr     puts
-        .byte " ",0
+        .byte " DEG ",0
         clc
         lda     ang
         adc     #35
@@ -241,9 +266,7 @@ topo_draw:
         lda     #2
         jsr     word
         jsr     puts
-        .byte " MAG",0
-        jsr     puts
-        .byte "|WINDOW ",0
+        .byte " MAG|WINDOW ",0
         lda     topo_x
         jsr     pdec
         lda     #','|$80
@@ -521,7 +544,8 @@ module_graphical_topo:
         sta     WNDTOP
         jsr     HOME
         jsr     puts
-        .byte "TOPO N UP CONTOURS 400 FT|C CRASH H CABIN R RANGERS|MAP: PLAYER MAP|ESC/RETURN/SPACE: VIEW",0
+        .byte "TOPO NORTH UP 400 FT CONTOURS|C CRASH H CABIN R RANGERS|MAP SHOWS YOUR POSITION (P)",0
+        jsr     map_exit_hint
         lda     MIXSET
         lda     TXTCLR
 graphical_topo_key:
