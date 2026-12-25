@@ -65,6 +65,13 @@ Conserver une copie du support avant toute tentative de récupération.
 Une disquette DSK et une WOZ extraites du même ZIP évoluent séparément.
 Voir [Sauvegardes](SAVE.md).
 
+Le test `tests/test_preview.py` de `make check-preview` reproduit ces
+contrôles dans le cœur POM2 du dépôt. Il change aussi le réglage
+`NATURE` pour contrôler une reprise sans redémarrage. Le lecteur virtuel
+est éjecté et la copie écrite est ouverte dans un autre processus.
+Il faut encore vérifier la conservation du disque dans l'application
+utilisée par le joueur, notamment après fermeture de la fenêtre.
+
 ## Reproduire les contrôles du dépôt
 
 Depuis `games/wilderness`, une construction ordinaire n'a besoin d'aucune

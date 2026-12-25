@@ -140,20 +140,20 @@ def topo_refresh(disk):
     initial, origin, screen = r.dumps[0], r.dumps[1], text_screen(r.dumps[2])
     assert origin == bytes((0, 0))
     assert screen[4+13-4][4] == 'P' and screen[4+13-6][9] == '='
-    assert screen[1].startswith('CELL 4,4   HEAD 140')
+    assert screen[1].startswith('CELL 4,4   HEAD 90 DEG E')
     position, after_walk = r.dumps[3:5]
     assert position[:4] == bytes((0, 7, 0, 4))
     assert after_walk != initial
     assert r.dumps[5] == bytes((0, 0)), 'reopening must discard the old scrolled window'
     screen = text_screen(r.dumps[6])
-    assert screen[1].startswith('CELL 7,4   HEAD 140')
+    assert screen[1].startswith('CELL 7,4   HEAD 90 DEG E')
     row = screen[4+13-4]
     assert row[4] == 'C' and row[7] == 'P' and row[10] == 'R' and row[11] == 'H'
     assert row[20] == '.', 'old ranger marker must disappear'
     assert screen[4+13-6][9] == '+', 'terrain must be reread when MAP opens'
     turned = r.dumps[7]
     assert r.dumps[8] == bytes((0, 0))
-    assert text_screen(r.dumps[9])[1].startswith('CELL 7,4   HEAD 420')
+    assert text_screen(r.dumps[9])[1].startswith('CELL 7,4   HEAD 270 DEG W')
     assert r.dumps[10] == turned, 'opening/closing MAP must preserve current HGR and compass'
     print('  MAP ready before display; reopen after scrolling/travel/turn refreshes position, window, terrain and markers: OK')
 
@@ -255,7 +255,26 @@ def topo_delta(disk):
     print('  MAP scroll: exactly one write per changed character; unchanged/clamped map: zero writes OK')
 
 
+def bearings():
+    # Check every tick of the assembled overlay up to the call to print_u16.
+    # The integration checks above exercise the surrounding MAP screen.
+    steps = [f'load:{HERE}/build/wildsit.bin@5800']
+    for angle in range(560):
+        steps += L.poke('ang', angle.to_bytes(2, 'little'))
+        steps += [f'go:{L["topo_degrees"]:04X}', L.until('print_u16', 3),
+                  L.peek('num', 2), L.peek('ang', 2)]
+    raw = a2test.run(None, steps).data
+    assert len(raw) == 560*4
+    for angle in range(560):
+        pos = 4*angle
+        degrees = int.from_bytes(raw[pos:pos+2], 'little')
+        assert degrees == int(angle*360/560 + 0.5), (angle, degrees)
+        assert int.from_bytes(raw[pos+2:pos+4], 'little') == angle
+    print('  MAP displays all 560 magnetic bearings in degrees without changing the angle')
+
+
 def main():
+    bearings()
     cardinal_walks()
     with tempfile.TemporaryDirectory() as tmp:
         disk=disk_with(tmp,mapbin())

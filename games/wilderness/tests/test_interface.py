@@ -454,7 +454,8 @@ def map_controls():
         for i in range(8):
             screen=text_screen(r.dumps[3+2*i]); head=(i*70-offset)%560
             label=('N','NE','E','SE','S','SW','W','NW')[((head+35)%560)//70]
-            assert f'HEAD {head} {label} MAG' in ' '.join(screen[1].split()), screen[1]
+            degrees = int(head*360/560 + 0.5)
+            assert f'HEAD {degrees} DEG {label} MAG' in ' '.join(screen[1].split()), screen[1]
             assert ('P+C','P+H','P+R')[i%3] in screen[3],screen[3]
             if i%3==1: assert 'ENTER SHELTER' in screen[3]
             assert r.dumps[4+2*i]==bytes((24,33)), 'C must restore player-centred map'

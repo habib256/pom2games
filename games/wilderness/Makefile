@@ -39,10 +39,14 @@ all: $(DISK)
 # A rebuild or "make clean" must leave the player's disk alone. This copy
 # keeps the engine it was started with as well as both DOS save records.
 PLAYDISK := parties/WILDERNESS-$(SEED)-$(LEVEL).dsk
+# Select the matching master for a new file, even with spaces or a mixed
+# case extension. An existing player disk always keeps its own engine.
+PLAYER_EXT := $(suffix $(lastword $(PLAYDISK)))
+PLAYER_WOZ := $(filter .woz,$(subst W,w,$(subst O,o,$(subst Z,z,$(PLAYER_EXT)))))
 .PHONY: play playdisk
-playdisk: $(DISK)
+playdisk: $(if $(PLAYER_WOZ),$(BUILD)/WILDERNESS.woz,$(DISK))
 	@mkdir -p parties
-	@if test ! -e "$(PLAYDISK)"; then cp -n "$(DISK)" "$(PLAYDISK)"; fi
+	@if test ! -e "$(PLAYDISK)"; then cp -n "$<" "$(PLAYDISK)"; fi
 	@test -s "$(PLAYDISK)"
 	@echo "Player disk: $(PLAYDISK)"
 

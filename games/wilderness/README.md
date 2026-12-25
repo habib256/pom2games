@@ -90,11 +90,14 @@ Les images de référence et les extractions restent hors Git.
 `make play` crée `parties/WILDERNESS-1985-4.dsk` au premier lancement
 pour la graine et le niveau par défaut. Les lancements suivants réutilisent
 la même image, y compris sa version du moteur. `make clean` laisse les
-parties intactes. Pour reprendre une partie sur le nouveau moteur, fermez
+parties intactes. Pour créer et lancer une WOZ, utilisez par exemple
+`make play PLAYDISK=parties/voyage.woz`. Pour reprendre une partie
+sur le nouveau moteur, fermez
 l'émulateur et lancez `make transfer`. La copie créée dans
 `parties/WILDERNESS-1985-4-updated.dsk` se joue avec
 `make play PLAYDISK=parties/WILDERNESS-1985-4-updated.dsk`, puis
-`RESTORE`. Le transfert refuse d'écraser un fichier existant. Voir
+`RESTORE`. Le transfert accepte les DSK et les WOZ2 de cette préversion
+et refuse d'écraser un fichier existant. Voir
 [les options pour une autre carte ou un autre fichier](docs/SAVE.md).
 
 `make preview` exige les réglages par défaut et deux sauvegardes vierges.
@@ -111,7 +114,7 @@ routines de forêt et décompresse les autres fichiers résidents depuis le
 tampon de la future page HGR à `$2000`. La
 disquette place les listes de secteurs avant les données et utilise un ordre
 de secteurs adapté aux lectures DOS. Sur la carte par défaut, les blocs résidents
-et leur remplissage occupent 24 814 octets et deviennent 16 325 octets
+et leur remplissage occupent 24 816 octets et deviennent 16 345 octets
 répartis dans deux fichiers. L'entrelacement
 de neuf secteurs reçoit un décalage d'un secteur physique entre pistes.
 La première invite arrive en 44,18 s en DSK et 43,61 s en WOZ dans le
@@ -136,15 +139,20 @@ de modules, indépendamment du nombre de secteurs lus ou écrits.
 | REST 1 H | 28,57 | 6 |
 | SLEEP 8 H | 35,88 | 8 |
 | WALK 1 H | 60,16 | 16 |
-| RUN 1 H | 84,04 | 23 |
-| SAVE sur disquette vierge | 26,71 | 4 |
-| RESTORE sans sauvegarde | 21,12 | 4 |
+| RUN 1 H | 75,21 | 20 |
+| SAVE sur disquette vierge | 23,91 | 3 |
+| RESTORE sans sauvegarde | 18,32 | 3 |
+| MAP | 3,76 | 1 |
+| TOPO | 10,37 | 1 |
 
 `python3 tools/profile_actions.py` relève les cycles, les chargements,
 l'état et l'empreinte de l'image pour les six premières lignes.
-Pour les trois dernières, lancer
-`python3 tools/profile_actions.py "RUN 1 H" SAVE RESTORE` sur la
-construction de test. La météo, les rencontres et le nombre de pas
+Pour les cinq dernières, lancer
+`python3 tools/profile_actions.py "RUN 1 H" SAVE RESTORE MAP TOPO`.
+Pour les écrans, la mesure s'arrête à la première attente du clavier.
+TOPO charge aussi une image de 8 Ko. Sa lecture est comprise dans le
+temps et le compteur de modules ne compte que le code.
+La météo, les rencontres et le nombre de pas
 modifient la durée. Pour les mesures des anciennes étapes, voir
 [les détails techniques](docs/IMPLEMENTATION.md#mémoire-et-modules-disque).
 
@@ -206,7 +214,9 @@ Les limites sont 255 heures, 15 300 minutes ou 255 onces. Échap revient à la
 vue depuis STATUS, TOPO ou n'importe quelle page d'INVENTORY.
 
 Pour régler un cap chiffré, taper `USE COMPASS`, puis `LOOK AZ` et entrer
-un angle de 0 à 359 degrés depuis le nord magnétique. Sur les cartes
+un angle de 0 à 359 degrés depuis le nord magnétique, sans unité.
+`AIMING FOR` confirme la consigne. Consultez `HEAD` dans `MAP` pour lire
+le cap obtenu. Sur les cartes
 générées, la vitesse nominale de course est le triple de celle de la
 marche. Le débit énergétique de base est multiplié par quatre en courant.
 Le coût de la montée et celui des frissons s'ajoutent séparément. Ce
@@ -327,14 +337,17 @@ est conservé dans les deux cas. Les sites sont masqués les nuits sans pleine l
 rangers et `P` le joueur. L'eau est marquée `=` ; le nord est en haut.
 À chaque ouverture, MAP se recentre sur la position actuelle et reconstruit
 le relief et les repères avant d'afficher la carte. C recentre aussi après
-défilement. HEAD affiche un cap en unités 0–559, son point cardinal et MAG,
-cohérents avec la boussole. La cabane et l’épave dans la vue 3D suivent
+défilement. HEAD donne le cap magnétique en degrés de 0 à 359 et le
+point cardinal. C'est la même unité que pour `LOOK AZ`. Sur la carte
+générée, le nord géographique correspond à 343° magnétiques. La boussole
+peut présenter une petite erreur. La cabane et l’épave dans la vue 3D suivent
 les mêmes directions nord/sud/est/ouest que leurs repères sur MAP. Une ligne indique le site sous P : épave, cabane
 avec ENTER/EXIT SHELTER, ou rangers.
 TOPO affiche une feuille graphique couvrant tout le terrain, calculée lors de
 la construction du disque à partir de sa carte. Les courbes vertes sont
-interpolées tous les 400 pieds ; l’eau est magenta et les repères C/H/R sont
-blancs. Cette feuille reste fixe, comme une carte papier. MAP affiche la
+interpolées tous les 400 pieds. L’eau est magenta. Les points blancs à côté
+des lettres C/H/R indiquent l'emplacement des sites.
+Cette feuille reste fixe, comme une carte papier. MAP affiche la
 position actuelle du joueur et permet de défiler et de se recentrer.
 Sur une carte générée, la cabane reste à son emplacement initial. Les
 tirages de ressources sans action de collecte ne suspendent plus le trajet.

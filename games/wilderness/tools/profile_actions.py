@@ -28,8 +28,10 @@ def measure(disk, labels, command, setup=(), profile=False):
         s.step('press:\\r')
         start = s.step(L.until('do_command', 20000)).cycles[-1]
         reads = int.from_bytes(s.step(L.peek('overlay_reads', 2)).data, 'little')
-        target = dict(STATUS='status_key', INVENTORY='inventory_key',
-                      HELP='help_key', TOPO='topo_key').get(command, 'idle')
+        # All menu entry points end in the same keyboard loop. TOPO is
+        # graphical, so its entry never reaches the text MAP's topo_key.
+        screens = ('STATUS', 'INVENTORY', 'HELP', 'TOPO', 'MAP', 'T')
+        target = 'keyboard_wait' if command in screens else 'idle'
         breakdown = None
         if profile:
             result = s.step(f'pcprof:{L[target]:04X}:20000')

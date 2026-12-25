@@ -14,9 +14,16 @@ Laissez le disque en place. Le premier paysage prend environ 45 secondes.
 
 SE REPÉRER
 HELP affiche les commandes sur trois pages. TOPO montre l'ensemble de la
-région, nord en haut. MAP permet d'explorer les environs avec les flèches.
+région, nord en haut. Les points blancs près de C, H et R situent l'épave,
+la cabane et le poste des rangers. L'eau est violette. Sur MAP, P indique
+votre position et = indique l'eau. Explorez avec les flèches. C recentre.
 Échap ramène à la vue. Pour un cap précis, tapez USE COMPASS, puis LOOK AZ.
 Saisissez un angle entre 0 et 359 degrés depuis le nord magnétique.
+AIMING FOR confirme l'angle demandé. Lisez le cap obtenu sur MAP, à la
+ligne HEAD. La boussole est approximative.
+Dans cette région, retirez 17 degrés au cap lu sur la carte pour obtenir
+le cap magnétique. Ajoutez 360 si le résultat est négatif. Par exemple,
+le nord de la carte correspond à 343 degrés sur la boussole.
 Les flèches gauche et droite tournent la vue quand la ligne est vide.
 Dans STATUS, DONE indique votre progression vers le poste et TO indique
 la distance restante en cases. Un détour peut faire baisser DONE.
@@ -33,7 +40,8 @@ USE TENT       Monter la tente que vous transportez, sur la terre ferme.
 Échap arrête un déplacement après le pas en cours. Pendant le repos,
 le sommeil ou l'attente, le jeu affiche les minutes écoulées. Échap
 permet de s'arrêter à la fin de l'intervalle de simulation en cours.
-Les calculs peuvent prendre plusieurs secondes. Attendez la prochaine invite.
+À vitesse Apple II, une heure de marche peut prendre une minute réelle.
+Attendez la prochaine invite. La durée dépend du terrain et des rencontres.
 En cas de rencontre, lisez la dernière ligne. IGNORE peut devoir être
 répété. Les décisions ont des conséquences sur le temps et la santé.
 
@@ -51,7 +59,8 @@ choisit le membre à traiter, en commençant par la jambe. Vérifiez le
 résultat avec STATUS puis M. La guérison prend du temps.
 
 SAUVEGARDER
-SAVE conserve une seule partie sur cette disquette. Attendez GAME SAVED
+SAVE conserve une seule partie sur cette disquette. Prévoyez environ
+25 secondes à vitesse normale. Attendez GAME SAVED
 AND VERIFIED avant de quitter. RESTORE remplace la partie en cours par la
 dernière sauvegarde valide, y compris après un redémarrage. Deux copies
 alternent pour limiter les pertes. BACKUP RESTORED indique qu'une copie
@@ -59,6 +68,8 @@ est inutilisable. Gardez une copie de la disquette avant toute réparation.
 Si l'émulateur fonctionne en lecture seule ou oublie les écritures à la
 fermeture, utilisez un support persistant. Les sauvegardes ne sont pas
 synchronisées entre DSK et WOZ. QUIT puis Y quitte sans sauvegarde.
+Pour changer de version avec la même carte, gardez votre ancien disque.
+Le dépôt décrit le transfert vers une nouvelle image dans docs/SAVE.md.
 
 FIN DE PARTIE
 ROUTE DONE atteint 100 % à l'arrivée chez les rangers. En cas de décès,

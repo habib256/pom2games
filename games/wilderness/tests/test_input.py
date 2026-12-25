@@ -183,6 +183,14 @@ def azimuth(disk):
             s.step('key:LOOK AZ')
             s.step('press:\\r')
             s.step(NUMBER)
+            assert 'DEGREES FROM MAGNETIC NORTH' in screen(s)
+            if answer == '90':
+                for bad in ('90 MIN', 'NORTH'):
+                    s.step(f'key:{bad}\\r')
+                    s.step('wait:1')
+                    s.step(L.until('keyboard_wait', 20000))
+                    assert 'ENTER 0 TO 359 WITHOUT UNITS.' in screen(s), screen(s)
+                    assert s.step(L.peek('heading', 2)).data == before
             s.step(f'key:{answer}\\r')
             s.step(IDLE)
             after = s.step(L.peek('heading', 2)).data
@@ -190,11 +198,19 @@ def azimuth(disk):
                 assert after == before, answer
                 if answer == '360':
                     assert 'FROM 0 TO 359' in screen(s), screen(s)
+                    assert 'TYPE LOOK AZ TO RETRY.' in screen(s), screen(s)
+                else:
+                    assert 'ACTION CANCELLED.' in screen(s), screen(s)
             else:
+                page = screen(s)
+                assert f'AIMING FOR {answer} DEG MAGNETIC.' in page, page
+                assert 'CHECK MAP FOR ACTUAL HEADING.' in page, page
+                assert 'DEGREES FROM MAGNETIC NORTH' not in page
                 # Allow the compass's two-degree error and heading quantization.
                 degrees = int.from_bytes(after, 'little') * 360 / 560
                 error = (degrees - int(answer) - declination + 180) % 360 - 180
                 assert abs(error) <= 3, (answer, degrees, declination)
+        print('  LOOK AZ distinguishes a retry, cancellation, target and actual magnetic course')
 
 
 def editing(disk):

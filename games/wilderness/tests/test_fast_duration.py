@@ -1,7 +1,34 @@
 #!/usr/bin/env python3
 """Resident inline durations and derived HGR column geometry."""
-from common import DISK, L, a2test
+from common import DISK, L, a2test, text_screen
+from test_save import AREAS, SAVED, LOADED
 from test_thermal import call
+
+
+def shortcuts():
+    # Check that the exact forms reach their handlers before any DOS read.
+    # RESTORE shares its first four letters with REST.
+    idle = L.until('idle', 70000)
+    state = [f'peek:{addr:04X}:{count}' for addr, _, count in AREAS]
+    reads = L.peek('overlay_reads', 2)
+    steps = [idle, L.poke('nature_frequency', 0)]
+    for text, handler in [('RUN 1 H', 'do_walk'), ('SAVE', 'do_save'), ('RESTORE', 'do_save')]:
+        steps += [reads, 'key:' + text, 'press:\r', L.until(handler, 20000), reads, L.peek('verb'),
+                  idle, 'peek:0400:1024', *state]
+    steps += ['key:RUN 1 OZ', 'press:\r', 'wait:1', idle, 'peek:0400:1024', *state]
+    dumps = iter(a2test.run(DISK, steps, timeout=600).dumps)
+    for verb, message in [(23, None), (41, SAVED), (42, LOADED)]:
+        assert next(dumps) == next(dumps), ('unexpected parser read', verb)
+        assert next(dumps) == bytes([verb])
+        page = '\n'.join(text_screen(next(dumps)))
+        current = [next(dumps) for _ in state]
+        if message is None:
+            after_run = current
+        else:
+            assert message in page and current == after_run, page
+    page = '\n'.join(text_screen(next(dumps)))
+    assert 'INVALID' in page and [next(dumps) for _ in state] == after_run, page
+    print('  RUN, SAVE and RESTORE skip vocabulary reads; invalid RUN leaves the game intact')
 
 
 def durations():
@@ -63,5 +90,6 @@ def columns():
 
 
 if __name__ == '__main__':
+    shortcuts()
     durations()
     columns()

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Transfer valid Wilderness saves to a new copy of a clean DOS 3.3 DSK."""
+"""Transfer valid Wilderness saves to a new DSK or preview WOZ2."""
 import argparse
 import binascii
 from pathlib import Path
@@ -9,6 +9,7 @@ import sys
 HERE = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(HERE / 'tools'), str(HERE.parents[1] / 'dev/tools')]
 from dos33 import TYPE_B, catalog, file_sectors, read_file, replace_file
+from player_woz import read_preview, write_preview
 from save_layout import BUFFER, FIELDS_V1, HEADER, WIDTHS_V1
 
 SLOTS = ('WSAVE.A', 'WSAVE.B')
@@ -108,9 +109,14 @@ def transfer(source, base):
 
 
 def write_copy(source, base, out):
-    if out.suffix.lower() != '.dsk':
-        raise ValueError('Choose a new .dsk file for the output.')
-    image, copied, warnings = transfer(source.read_bytes(), base.read_bytes())
+    if out.suffix.lower() not in ('.dsk', '.woz'):
+        raise ValueError('Choose a new .dsk or .woz file for the output.')
+    player = source.read_bytes()
+    if source.suffix.lower() == '.woz':
+        player = read_preview(player)
+    image, copied, warnings = transfer(player, base.read_bytes())
+    if out.suffix.lower() == '.woz':
+        image = write_preview(image)
     with out.open('xb') as f:
         f.write(image)
     if out.read_bytes() != image:
@@ -120,10 +126,10 @@ def write_copy(source, base, out):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('source', type=Path, help='player disk (.dsk)')
-    parser.add_argument('out', type=Path, help='new disk (.dsk), must not exist')
+    parser.add_argument('source', type=Path, help='player disk (.dsk or preview .woz)')
+    parser.add_argument('out', type=Path, help='new disk (.dsk or .woz), must not exist')
     parser.add_argument('--base', type=Path, default=HERE / 'build/WILDERNESS.dsk',
-                        help='clean disk for the same map, defaults to the current build')
+                        help='clean DSK for the same map, defaults to the current build')
     args = parser.parse_args()
     try:
         copied, warnings = write_copy(args.source, args.base, args.out)

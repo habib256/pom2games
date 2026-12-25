@@ -553,9 +553,6 @@ fast_command:
         jsr     fast_duration
         bcs     @next
 @dispatch:
-        inx
-        lda     fast_words,x
-        pha
         lda     #0
         sta     qual
         sta     noun
@@ -564,10 +561,14 @@ fast_command:
         sta     parser_badverb
         lda     #1
         sta     found
-        pla
+        lda     fast_words+1,x
         bmi     @travel
+        cmp     #N_TOPO
+        bcs     @screen
+        sta     verb            ; exact SAVE / RESTORE, no arguments
+        jmp     do_save
+@screen:
         sta     noun
-        sec
         sbc     #N_TOPO
         tax
         lda     screen_lo,x
@@ -576,12 +577,10 @@ fast_command:
         sta     gp1+1
         jmp     (gp1)
 @travel:
-        pha
+        cmp     #$C0            ; AND and STA preserve the rest flag in C
         and     #63
         sta     verb
-        pla
-        and     #64
-        bne     @rest
+        bcs     @rest
         jmp     do_walk
 @rest:  jmp     do_rest
 @next:  lda     g0
@@ -593,13 +592,14 @@ fast_command:
 @full:  lda     parser_word_seen
         bne     @parse
         jmp     general_command
-@parse: jsr     parse
-        jmp     dispatch
+@parse: jmp     general_parse
 .segment "LOWTEXT"
 ; Bit 7 identifies a duration verb; bit 6 distinguishes rest from travel.
+; Exact save verbs are below N_TOPO and screen commands start at N_TOPO.
 fast_words:
         .byte 4,"WALK",V_WALK|$80,4,"REST",V_REST|$C0,4,"SWIM",V_SWIM|$80
-        .byte 5,"SLEEP",V_REST|$C0
+        .byte 5,"SLEEP",V_REST|$C0,3,"RUN",V_RUN|$80
+        .byte 4,"SAVE",V_SAVE,7,"RESTORE",V_RESTORE
         .byte 4,"TOPO",103,4,"VIEW",104,6,"STATUS",105
         .byte 9,"INVENTORY",106,4,"HELP",107,3,"MAP",109,0
 .segment "RODATA"
@@ -632,7 +632,9 @@ general_command:
         bcs     :+
         jmp     fast_command
 :       rts
-@ordinary: jsr parse
+@ordinary:
+general_parse:
+        jsr     parse
         jmp     dispatch
 
 ; Positive byte-sized durations preserve X, the fast-word table cursor.
@@ -711,13 +713,12 @@ fast_duration:
 .segment "GCODE"
 ; A = previous byte value, g1 = next digit, already checked for overflow.
 fast_digit:
+        ; The checked input is at most 25, so 8*n and 10*n never carry.
         asl
         sta     input_value
         asl
         asl
-        clc
         adc     input_value
-        clc
         adc     g1
         sta     input_value
         rts
@@ -2156,7 +2157,7 @@ no_item:
         ldx     #>m_noitem
         jmp     message
 
-; Current totals and the pre-transfer snapshot (LOW is RAM).
+; Current totals shared by the inventory and simulation (LOW is RAM).
 .segment "LOWTEXT"
 load_used: .res 8              ; weight, wear, pack, hand (16-bit)
 ; First Sierra character's native capacities. Container weights include
@@ -2164,11 +2165,11 @@ load_used: .res 8              ; weight, wear, pack, hand (16-bit)
 load_limits: .word 815, 2149, 6000, 2686
 load_vol: .res 2
 load_bad: .byte 0
-saved_item: .res 5
 load_words: .byte "WEIGHT  WEAR VOLPACK VOLHAND VOL"
-.segment "GCODE"
 
 .segment "ITEMS"
+; The rollback buffer lives only for the current ITEMS transaction.
+saved_item: .res 5
 save_item:
         lda     it_place,x
         sta     saved_item+0
@@ -2478,13 +2479,13 @@ load_hand: .byte "  HAND: +",0
 .segment "GCODE"
 ; report -- after a command that took time: warnings
 report:
-        ldx     #0
+        ldy     #0
         lda     dead
         bne     @result
-        inx
+        iny
         lda     won
         bne     @result
-        inx
+        iny
         lda     fauna_alert
         bpl     :+
         jmp     outdoor_report
@@ -2496,16 +2497,12 @@ report:
 report_message:
         lda     travel_action
         beq     @message
-        txa
-        clc
-        adc     #3
-        tax
+        iny
+        iny
+        iny
 @message:
-        lda     report_lo,x
-        pha
-        lda     report_hi,x
-        tax
-        pla
+        ldx     report_hi,y
+        lda     report_lo,y
         jmp     message
 .segment "LOWTEXT"
 report_lo: .byte <m_dead,<m_goal,<m_weak,<m_dead_travel,<m_goal_travel,<m_weak_travel
