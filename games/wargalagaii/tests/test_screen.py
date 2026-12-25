@@ -12,8 +12,9 @@ redraw of the state gives:
     seated aliens         STA, table entry shift*2 + row frame
     GAME OVER             glyphs, STA
     ship / its explosion  STA
-    flying aliens, explosions, shots, bombs   EOR, clipped at row 191
-    stars                 star i (23 down to 0) only on a black byte
+    flying aliens, explosions, shots, sparks  EOR, clipped at row 191
+    bombs                 OR, even over a shot
+    stars                 descending order, only on a black byte
 
 The test plays a random game (arrows, SPACE, a GAME OVER, the title and a restart),
 stops at render_done on sampled frames and compares the 8 KB page.
@@ -46,29 +47,30 @@ M = model
 def tables():
     """name -> list of entries (rows of bytes), as sprites.inc has them."""
     out = {}
-    for name in ('ship', 'shot', 'bomb', 'ufo'):
+    for name in ('ship', 'guard', 'shot', 'bomb', 'ufo'):
         pal, drawing = sprites.SPRITES[name]
         nb, shapes = sprites.shifted(drawing, pal, 1 if name in sprites.ONE_BYTE else None)
         out[name] = shapes
+    out['bomb'] = [sprites.bomb_rows(k) for k in range(7)]
     boom = [sprites.shifted(f, sprites.BOOM[0])[1] for f in sprites.BOOM[1:]]
     sboom = [sprites.shifted(f, sprites.SHIPBOOM[0])[1] for f in sprites.SHIPBOOM[1:]]
     # per WG2.AUX combo (design x tint): the alien entries, then the explosion
-    out['fly'] = {c: sprites.alien_shapes(c // 4, c % 4) + [boom[f][s] for s in range(7) for f in range(2)]
+    out['fly'] = {c: sprites.alien_shapes(c // 4, c % 4) + [boom[f][s] for s in range(7) for f in range(3)]
                   for c in range(len(sprites.SMALL) * len(sprites.TINTS))}
     out['shipboom'] = [sboom[f][s] for s in range(7) for f in range(2)]
-    out['rock'] = sprites.rock_shapes() + [boom[f][s] for s in range(7) for f in range(2)]
-    out['small_rock'] = sprites.small_rock_shapes() + [boom[f][s] for s in range(7) for f in range(2)]
+    out['rock'] = sprites.rock_shapes() + [boom[f][s] for s in range(7) for f in range(3)]
+    out['small_rock'] = sprites.small_rock_shapes() + [boom[f][s] for s in range(7) for f in range(3)]
     out['big_rock'] = sprites.big_rock_shapes()        # (lot 11)
     out['big'] = {c: sprites.big_shapes(c // 4, c % 4) for c in range(len(sprites.BIG) * len(sprites.TINTS))}
-    out['boss'] = sprites.boss_shapes()[1]             # (lot 10c: 7 shifts)
+    out['boss'] = [sprites.boss_shapes(q)[1] for q in range(4)]
     return out
 
 
 def font():
-    """Glyph rows for codes $20-$63: bbfont, then the game's four."""
-    glyphs = {c: list(fonts.glyph(c)) for c in range(0x20, 0x60)}   # (then $60-$66)
+    """Glyph rows for bbfont followed by the game's own HUD glyphs."""
+    glyphs = {c: list(fonts.glyph(c)) for c in range(0x20, 0x60)}
     text = (GAME / 'src/game.s').read_text()
-    block = text[text.index('GLYPH_EMPTY = $63'):text.index('.assert * = bbfont')]
+    block = text[text.index('GLYPH_SHIP '):text.index('.assert * = bbfont')]
     for k, line in enumerate(re.findall(r'\.byte ([$0-9A-F,]+)', block)):
         glyphs[0x60 + k] = [int(v[1:], 16) for v in line.split(',')]
     return glyphs
@@ -81,8 +83,9 @@ def cell_byte(c):
 def hud_state(st):
     """The FIELDS block -> the integers tools/hud.py text() reads."""
     word = lambda b: b[0] | b[1] << 8
-    out = {name: st[name] for name in ('lives', 'armour', 's_level', 'shot_limit', 't_level', 'extra_bits',
-                                        'storm', 'm_speed')}
+    out = {name: st[name] for name in ('lives', 'armour', 's_level', 'shot_limit', 't_level', 'extra_bits', 'weapon',
+                                        'storm', 'm_speed', 'level', 'loop', 'lkind', 'mode', 'demo',
+                                        'boss_hp', 'boss_gun', 'boss_t', 'chain', 'nova_t')}
     out.update(score=st['score'], credits=st['credits'], hi_score=st['hi_score'], m_dist=st['m_dist'],
                m_time=st['m_time'], m_held=st['m_held'], m_rel=st['m_rel'][0],
                mult=st['mult'][0], rank=st['rank'][0], marks=st['marks'][0],
@@ -124,11 +127,12 @@ def expected(st, T, glyphs):
             base = hgr_offset(y + r)
             for b, v in enumerate(row):
                 a = base + col + b
-                page[a] = v if mode == 'sta' else page[a] ^ v
+                page[a] = v if mode == 'sta' else (page[a] | v if mode == 'or' else page[a] ^ v)
 
     tile = walls.tile(st['level'] // 25)          # lot 10: the walls, the HUD on them
     for y in range(M.FIELD_TOP, 192):
-        row = tile[(y - M.FIELD_TOP) % walls.WALL_H]
+        # Separators down to row 135, then fighter and helmet.
+        row = tile[y % 8 if y < 136 else y - 128]
         put([row[:4]], 0, y, 'sta')
         put([row[4:]], 40 - M.FIELD_COL, y, 'sta')
     places = hud.layout()[0]
@@ -143,23 +147,35 @@ def expected(st, T, glyphs):
                 put(table(i)[x % 7 * 2 + anim], cell_byte(x), st['a_y'][i], 'sta')
     if st['boss_hp'] or st['boss_boom'] & 8:       # (STA, a cell of margin each side)
         x = st['boss_x'] - 1
-        put(T['boss'][x % 7], cell_byte(x), M.BOSS_Y, 'sta')
+        rows = [list(row) for row in T['boss'][st['level'] // 25][x % 7]]
+        for row in rows[-sprites.GUN_ROWS:]:
+            if not st['boss_gun'][0]:
+                row[:3] = [0] * 3
+            if not st['boss_gun'][1]:
+                row[5:] = [0] * (len(row) - 5)
+        put(rows, cell_byte(x), M.BOSS_Y, 'sta')
     msg = b' GAME OVER  ' if st['game_over'] else level_text(st) if st['phase'] else \
         b'METEOR STORM' if st['storm'] and st['m_wait'] else \
-        M.PICK_TEXT[st['pick_msg']].center(12).encode() if st['pick_t'] else \
         b'    DEMO    ' if st['demo'] else b''
     for k, ch in enumerate(msg):
         put([[v] for v in glyphs[ch]], (40 - 12) // 2 + k, 96, 'sta')
+    if st['pick_t']:
+        for k, ch in enumerate(M.RAIL_TEXT[st['pick_msg']]):
+            put([[v] for v in glyphs[ord(ch)]], 36 + k % 4, 160 + 8*(k // 4), 'sta')
     want = None
     if not st['game_over']:
         if st['ship_state']:
             if st['ship_state'] > M.DEATH_T - 24:
                 want = (st['ship_state'] >> 2 & 1) + 1
-        elif not (st['invul_t'] | st['shield_t'][0]) & 4:
-            want = 0
+        else:
+            protection = max(st['invul_t'], int.from_bytes(st['shield_t'], 'little'))
+            want = 3 if protection > 30 or protection & 4 else 0
     if want is not None:
         x = st['ship_c']
-        rows = T['ship'][x % 7] if want == 0 else T['shipboom'][x % 7 * 2 + want - 1]
+        if want in (0, 3):
+            rows = T['guard' if want else 'ship'][x % 7]
+        else:
+            rows = T['shipboom'][x % 7 * 2 + want - 1]
         put(rows, cell_byte(x), M.SHIP_Y, 'sta')
     if st['storm']:                                # lot 11: the gauge (STA), the bar
         if not st['ship_state']:
@@ -176,8 +192,12 @@ def expected(st, T, glyphs):
         s, y = st['a_state'][i], st['a_y'][i]
         if (M.flying(s) or s == M.BOOM) and shown(i):
             x = st['a_x'][i]
-            f = (st['a_timer'][i] >> 2 & 1) + 14 if s == M.BOOM else st['step_count'] >> 2 & 1
-            if drawn_big(i):
+            f = st['step_count'] >> 2 & 1
+            if s == M.BOOM:
+                ticks = st['a_timer'][i]
+                frame = 0 if ticks >= 7 else 1 if ticks >= 4 else 2
+                put(table(i)[14 + x % 7 * 3 + frame], cell_byte(x), y, 'eor')
+            elif drawn_big(i):
                 put(big[(x - 2) % 7 * 2 + f], cell_byte(x - 2), y - 8, 'eor')
             else:
                 put(table(i)[x % 7 * 2 + f], cell_byte(x), y, 'eor')
@@ -188,14 +208,16 @@ def expected(st, T, glyphs):
         if st['shot_y'][k]:
             c = st['shot_c'][k]
             put(T['shot'][c % 7], cell_byte(c), st['shot_y'][k], 'eor')
-    for k in range(M.E_SHOTS):
-        if st['e_y'][k]:
-            c = st['e_c'][k]
-            put(T['bomb'][c % 7], cell_byte(c), st['e_y'][k], 'eor')
     icons = [sprites.icon_bytes(k) for k in range(len(sprites.ICON_SHAPES))]
     for k in range(M.N_OBJ):
         if st['obj_y'][k]:
             put(icons[st['obj_kind'][k]], M.FIELD_COL + 2 * st['obj_k'][k], st['obj_y'][k], 'eor')
+    if st['hit_t']:
+        put([[v] for v in (0x2a, 0x1c, 0x7f, 0x1c, 0x2a)], st['hit_col'], st['hit_y'], 'eor')
+    for k in range(M.E_SHOTS):
+        if st['e_y'][k]:
+            c = st['e_c'][k]
+            put(T['bomb'][c % 7], cell_byte(c), st['e_y'][k], 'or')
     for i in reversed(range(M.NSTARS)):
         a = hgr_offset(st['star_y'][i]) + M.FIELD_COL + st['star_col'][i]
         if not page[a]:
@@ -205,12 +227,14 @@ def expected(st, T, glyphs):
 
 M_OVER_WAIT = 60                 # game.s OVER_WAIT: fire counts from then
 FIELDS = {'ship_c': 1, 'shot_limit': 1, 'shot_y': M.MAX_SHOTS, 'shot_c': M.MAX_SHOTS,
+          'hit_y': 1, 'hit_t': 1, 'hit_col': 1,
           'star_y': M.NSTARS, 'star_col': M.NSTARS, 'a_state': M.NALIENS, 'a_x': M.NALIENS,
           'a_y': M.NALIENS, 'a_timer': M.NALIENS, 'row_anim': M.ROWS, 'e_y': M.E_SHOTS,
           'e_c': M.E_SHOTS, 'lives': 1, 'armour': 1, 'ship_state': 1, 'invul_t': 1,
           'game_over': 1, 'score': 3, 'credits': 2, 'obj_y': M.N_OBJ, 'obj_k': M.N_OBJ,
           'obj_kind': M.N_OBJ, 's_level': 1, 't_level': 1, 'extra_bits': 1, 'shield_t': 2,
           'level': 1, 'loop': 1, 'phase': 1, 'a_big': M.NALIENS, 'boss_hp': 1, 'boss_x': 1,
+          'lkind': 1, 'mode': 1, 'boss_gun': 2, 'weapon': 1, 'boss_t': 1, 'chain': 1, 'nova_t': 1,
           'boss_boom': 1, 'hurry': 1, 'h_x': 1, 'storm': 1, 'm_wait': 1, 'm_speed': 1, 'm_dist': 2,
           'm_time': 2, 'm_held': 2, 'm_rel': 1,
           'demo': 1, 'pick_msg': 1, 'pick_t': 1, 'mult': 1, 'mult_t': 2, 'autofire_t': 2, 'freeze_t': 2,
@@ -274,7 +298,8 @@ def check(disk, labels, frames=120, seed=1, every=7, start=None, hurry=False, ch
         for name in ('ship_c', 'shot_limit', 'lives', 'armour', 'ship_state', 'invul_t', 'game_over',
                      's_level', 't_level', 'extra_bits', 'level', 'loop', 'phase', 'boss_hp',
                      'boss_x', 'boss_boom', 'hurry', 'h_x', 'storm', 'm_wait', 'm_speed', 'demo',
-                     'pick_msg', 'pick_t'):
+                     'pick_msg', 'pick_t', 'mode', 'lkind', 'weapon', 'boss_t', 'chain', 'nova_t',
+                     'hit_y', 'hit_t', 'hit_col'):
             st[name] = st[name][0]
         st['step_count'] = r.mem(L['step_count'], 2, n)[0]
         states.update(st['a_state'])
@@ -302,11 +327,114 @@ def check(disk, labels, frames=120, seed=1, every=7, start=None, hurry=False, ch
         what = f'level dragging: the saucer in {saucer} of them'
     if demo:
         what = 'the demo, DEMO shown'
-    if cheats:
+    if ('subgame', 1) in cheats:
         what = f'from level {start + 1}, then Meteor Storm in {stormy} of them'
         assert stormy, 'no frame in the storm'
     print(f'PASS screen invariant: {samples} frames ({what}) == redraw from scratch')
     return states
+
+
+def protection(disk, labels):
+    """The last 30 steps pulse only the guard. Either timer keeps it lit."""
+    L = a2test.labels(labels, strip=True)
+    steps = [*boot(L)]
+    # Sample each page as actually drawn, including a shield with a zero low byte.
+    cases = [(256, 0, 3), (32, 0, 3), (0, 32, 3), (24, 60, 3), (60, 24, 3),
+             (24, 4, 0), (4, 24, 0), (20, 0, 3), (0, 8, 0), (0, 4, 3), (0, 0, 0)]
+    for shield, invul, _ in cases:
+        steps += [L.until('render', 10), L.poke('shield_t', shield & 255), L.poke('shield_t', shield >> 8, 1),
+                  L.poke('invul_t', invul), L.until('render_done', 10), L.peek('page'), L.peek('ship_img', 2)]
+    r = a2test.run(disk, steps, iie=True)
+    for i, (shield, invul, want) in enumerate(cases):
+        page = r.mem(L['page'], 1, i)[0]
+        got = r.mem(L['ship_img'], 2, i)[page]
+        assert got == want, (shield, invul, got, want)
+    print('PASS ship always visible, guard warns only as both protections run out')
+
+
+def instruments(disk, labels):
+    """A weapon pickup alone must invalidate the HUD on both HGR pages."""
+    L = a2test.labels(labels, strip=True)
+    places, _, fields = hud.layout()
+    steps = boot(L)
+    # GUN alone changes at first. Then fill the five ticks and light
+    # alternating EXTRA lamps. Finish by clearing both panels.
+    cases = [(1, 0, gun, 0) for gun in (0, 1, 2)] + [(5, 5, 2, 21), (1, 0, 0, 0)]
+    for speed, shots, gun, letters in cases:
+        for _ in range(2):
+            steps += [L.until('render', 10), L.poke('weapon', gun), L.poke('s_level', speed),
+                      L.poke('shot_limit', M.B_MIN + shots), L.poke('extra_bits', letters),
+                      L.until('render_done', 10)]
+        steps += [L.peek('hud_seen', 2 * len(places))]
+    r = a2test.run(disk, steps, iie=True)
+    for k, (speed, shots, gun, letters) in enumerate(cases):
+        seen = r.mem(L['hud_seen'], 2 * len(places), k)
+        for page in (seen[:len(places)], seen[len(places):]):
+            assert page[fields['gun']] == ord('1') + gun
+            for name, count in (('sbar', speed), ('bbar', shots)):
+                i = fields[name]
+                want = hud.bar(count, 2) + [hud.GLYPH_TIP_ON if count == 5 else hud.GLYPH_TIP_OFF]
+                assert page[i:i + 3] == bytes(want), (name, count)
+            for i, letter in enumerate('EXTRA'):
+                j = fields[f'extra{i}']
+                assert page[j - 1] == ord(letter)
+                assert page[j] == (hud.GLYPH_LIT if letters >> i & 1 else hud.GLYPH_SLOT)
+    print('PASS both HUD pages track the weapon, five-tick upgrades and EXTRA lamps')
+
+
+def combat_hud(disk, labels):
+    """The two pages must agree even if the warning and NOVA overlap and
+    the equipped gun changes while its label is hidden."""
+    L = a2test.labels(labels, strip=True)
+    places, _, fields = hud.layout()
+    steps = [L.until('main', 3000), L.poke('front_skip', 1), L.poke('start_level', 99), L.until('game_tick', 3000)]
+    cases = [(1, 45, 10, 0), (3, 10, 9, 0), (4, 90, 8, 0), (4, 60, 25, 1),
+             (4, 30, 9, 2), (4, 1, 1, 2), (0, 0, 25, 2)]
+    for chain, remaining, spread, gun in cases:
+        for _ in range(2):
+            steps += [L.until('render', 12), L.poke('chain', chain), L.poke('nova_t', remaining),
+                      L.poke('boss_t', spread), L.poke('weapon', gun), L.until('render_done', 12)]
+        steps.append(L.peek('hud_seen', 2 * len(places)))
+    r = a2test.run(disk, steps, iie=True)
+    for k, (chain, remaining, spread, gun) in enumerate(cases):
+        seen = r.mem(L['hud_seen'], 2 * len(places), k)
+        for page in (seen[:len(places)], seen[len(places):]):
+            lamps = (hud.GLYPH_WARN_L, hud.GLYPH_WARN_R) if spread <= 9 else (32, 32)
+            assert page[18:22] == b'DOOM' and (page[17], page[22]) == lamps
+            assert page[31:33] == (bytes(hud.bar(chain, 2)) if 0 < chain < 4 else b'  ')
+            i = fields['gun'] - 3
+            assert page[i:i + 4] == (b'NOVA' if chain == 4 else f'GUN{1 + gun}'.encode())
+            if chain == 4:
+                assert page[i - 4:i] == bytes(hud.timer(remaining))
+    print('PASS both pages: boss warning, chain, NOVA countdown and gun pickup underneath')
+
+
+def countdowns(disk, labels):
+    """Four bonuses switch independently between a meter and the last 3 s."""
+    L = a2test.labels(labels, strip=True)
+    places, _, fields = hud.layout()
+    steps = boot(L)
+    timers = [('mult_t', 'mbar'), ('autofire_t', 'abar'), ('shield_t', 'shbar'), ('freeze_t', 'fbar')]
+    values = (2700, 257, 256, 91, 90, 61, 60, 31, 30, 1, 0)
+    cases = [[values[(k + 2 * j) % len(values)] for j in range(4)] for k in range(len(values))]
+    for times in cases:
+        for _ in range(2):
+            steps.append(L.until('render', 10))
+            for (name, _), t in zip(timers, times):
+                steps.extend(L.poke(name, t.to_bytes(2, 'little')))
+            steps += [L.until('render_done', 10)]
+        steps.append(L.peek('hud_seen', 2 * len(places)))
+    r = a2test.run(disk, steps, iie=True)
+    for k, times in enumerate(cases):
+        seen = r.mem(L['hud_seen'], 2 * len(places), k)
+        for (name, field), t in zip(timers, times):
+            seconds = 1 if t <= 30 else 2 if t <= 60 else 3
+            want = [hud.GLYPH_WARN_L, ord('0') + seconds, ord('S'), hud.GLYPH_WARN_R] \
+                if 1 <= t <= 90 else hud.bar(min(8, (t + 255) // 256), 4)
+            for base in (0, len(places)):
+                i = base + fields[field]
+                assert seen[i:i + 4] == bytes(want), (name, t, base, seen[i:i + 4])
+    print('PASS 4 independent countdowns, all boundaries and both pages')
 
 
 def right_edge(disk, labels):
@@ -323,7 +451,7 @@ def right_edge(disk, labels):
         for y in range(160, 192):
             if y // 8 in [r for c, r, _ in hud.WALL if c == hud.RIGHT]:   # (a HUD row there)
                 continue
-            want = bytes(tile[(y - M.FIELD_TOP) % walls.WALL_H][4:])
+            want = bytes(tile[y - 128][4:])
             assert page[hgr_offset(y) + 36:hgr_offset(y) + 40] == want, (hex(base), y)
     print('PASS the right wall intact after the ship at the edge (SHIP_MAX)')
 
@@ -355,16 +483,22 @@ def main():
     if not a2test.have_a2shot('screen invariant'):
         return
     right_edge(a.disk, a.labels)
+    instruments(a.disk, a.labels)
+    combat_hud(a.disk, a.labels)
+    countdowns(a.disk, a.labels)
+    protection(a.disk, a.labels)
     messages(a.disk, a.labels)
     check(a.disk, a.labels, a.frames, a.seed)
     assert M.PASS in check(a.disk, a.labels, 120, a.seed, every=9, start=7), 'flypast drawn'
     assert M.KAMI in check(a.disk, a.labels, 80, a.seed, every=9, start=3), 'kamikaze drawn'
     check(a.disk, a.labels, 80, a.seed, every=9, start=2)      # big aliens (sway, dives, shots)
+    check(a.disk, a.labels, 30, a.seed, every=17, start=2, cheats=[('mode', M.EASY)])
     check(a.disk, a.labels, 240, a.seed, every=11, start=24)   # the boss, its fall
     check(a.disk, a.labels, 60, a.seed, every=5, start=0, hurry=True)   # the saucer
     # Meteor Storm, all of it (lot 11: gauge, distance bar, prize, both wiped after)
     check(a.disk, a.labels, 330, a.seed, every=11, start=3, cheats=[('subgame', 1)])
-    check(a.disk, a.labels, 120, a.seed, every=19, demo=True)  # every showcase stage (~2 400 frames: 2 550 steps)
+    # A busy frame may advance logic twice. Leave headroom before the title.
+    check(a.disk, a.labels, 120, a.seed, every=18, demo=True)
 
 
 if __name__ == '__main__':

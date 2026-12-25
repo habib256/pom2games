@@ -8,7 +8,7 @@
 ; 0..PANEL_TOP-1, a panel below: menu, high scores or help, in turn while
 ; nobody plays (menu, scores, then the demo). Keys: RETURN, SPACE or button
 ; 0 plays; J (or TAB) keyboard / joystick; M the mode (those open); S
-; sound; H help; ESC quits to ProDOS (elsewhere than the menu: back to the
+; sound; H help; B pickup guide; ESC quits to ProDOS (elsewhere than the menu: back to the
 ; menu).
 ;
 ; Modes (2026-10-30, model.MODES): EASY at first; a game that beat the boss
@@ -28,6 +28,7 @@ FR_SCORES  = 1
 FR_HELP    = 2
 FR_ENTRY   = 3
 FR_BONUS   = 4                   ; lot 10: GAME BONUSES (after a game)
+FR_ITEMS   = 5                   ; three illustrated pages, B cycles them
 REC_N      = 8                   ; tools/records.py
 REC_ENTRY  = 7
 REC_SIZE   = 64
@@ -51,6 +52,12 @@ lz4fh_length = tmp2
 ; A = 0 (boot, after the demo) or 1 (a game ended: a record?).
 ; -> A = 0 play, 1 the demo, $FF quit.
 front_main:
+        ldx practice
+        beq :+
+        stz practice             ; a drill never awards records or modes
+        stz start_level
+        lda #0
+:
         sta fr_why
         lda #0                   ; drawing on page 1, shown
         jsr select_page
@@ -62,9 +69,6 @@ front_main:
         lda #$20
         sta lz4fh_dst+1
         jsr lz4fh_unpack
-        stz sh_ev                ; the speaker's tune (sh_tick)
-        lda #DUET_EVENT_SLICES
-        sta sh_sl
         lda #$80
         sta DUET_KEYS
         lda $C010                ; a key still held from the game: locked
@@ -113,8 +117,22 @@ fr_demo:
         lda #1
         rts
 fr_key: ldx fr_panel
+        cmp #'B'
+        jeq fr_book
         cpx #FR_MENU
         bne fr_other
+        cmp #'1'
+        bcc :+
+        cmp #'5'
+        bcs :+
+        sec
+        sbc #'1'
+        tax
+        lda practice_levels,x
+        sta start_level
+        inc practice
+        bra fr_play
+:
         cmp #KEY_ESC
         beq fr_quit
         cmp #KEY_RETURN
@@ -135,7 +153,7 @@ fr_key: ldx fr_panel
         bne fr_menu              ; (another key: the idle time again)
 fr_help:
         lda #FR_HELP
-        bra fr_go
+        jmp fr_go
 fr_other:                        ; scores, help: play, or back to the menu
         cmp #KEY_RETURN
         beq fr_play
@@ -143,7 +161,7 @@ fr_other:                        ; scores, help: play, or back to the menu
         beq fr_play
 fr_menu:
         lda #FR_MENU
-        bra fr_go
+        jmp fr_go
 fr_joy: lda joy_mode
         eor #1
         sta joy_mode
@@ -334,10 +352,21 @@ fb_bcd: tax
         rts
 
 ; Panel A: cleared, its texts, its idle time.
+fr_book:
+        inx
+        cpx #FR_ITEMS
+        bcc :+
+        cpx #FR_ITEMS+3
+        bcc :++
+:       ldx #FR_ITEMS
+:       txa
+        jmp fr_go
 fr_show:
         sta fr_panel
         jsr fr_clear
         ldx fr_panel
+        cpx #FR_ITEMS
+        jcs fr_items
         lda fr_txt_lo,x
         sta ptr
         lda fr_txt_hi,x
@@ -349,10 +378,91 @@ fr_show:
         lda fr_time_hi,x
         sta fr_t+1
         lda fr_panel
-        beq fr_menu_vars
+        jeq fr_menu_vars
         cmp #FR_SCORES
         jeq fr_table
         rts
+
+; Two groups of six. Use the actual falling icons and pickup messages.
+; Both columns start on even bytes so the HGR colour phases match play.
+fr_items:
+        txa
+        sec
+        sbc #FR_ITEMS
+        tax
+        ora #'0'
+        inc
+        sta fi_number
+        lda fi_first,x
+        sta fr_k
+        lda #<fi_header
+        ldy #>fi_header
+        sta ptr
+        sty ptr+1
+        jsr sh_texts
+        stz fi_pos
+fi_draw:
+        ldx fr_k
+        lda fi_order,x
+        bmi fi_next
+        pha
+        jsr icon_src
+        ldx fi_pos
+        lda fi_rows,x
+        sta r_row
+        lda #2
+        sta r_w
+        cpx #6
+        bcc :+
+        lda #22
+:       sta r_col
+        lda #OBJ_H
+        sta r_h
+        jsr rect_sta
+        pla
+        jsr pick_fetch
+        lda #<msg_text
+        ldy #>msg_text
+        sta ptr
+        sty ptr+1
+        ldx fi_pos
+        lda fi_rows,x
+        clc
+        adc #3
+        sta sh_row
+        ldy #5
+        cpx #6
+        bcc :+
+        ldy #25
+:       ldx #MSG_LEN
+        jsr sh_chars
+fi_next:
+        inc fr_k
+        inc fi_pos
+        lda fi_pos
+        cmp #12
+        bne fi_draw
+        lda #<900
+        sta fr_t
+        lda #>900
+        sta fr_t+1
+        rts
+fi_header: .byte 11, 3, "BONUS "
+fi_number: .byte "1/3    B  NEXT    ESC  BACK", 0, $FF
+fi_pos:    .byte 0
+fi_first:  .byte 0, 12, 24
+fi_rows:
+.repeat 12, I
+        .byte 97 + (I .mod 6) * 16
+.endrepeat
+fi_order:
+        .byte K_W1, K_W2, K_W3, K_AUTO, K_S, K_B
+        .byte K_T, K_ARMOUR, K_SHIELD, K_FREEZE, K_LIFE, K_SKULL
+        .byte K_C10, K_C50, K_C100, K_C200, K_X2, K_X5
+        .byte K_P1K, K_P5K, K_P10K, $FF, K_METEOR, K_MEMORY
+        .byte K_MARK0, K_MARK1, K_MARK2, K_MARK3, K_MARK4, K_MARK5
+        .byte K_MARKDARK, K_E, K_X, K_LT, K_R, K_A
+.assert * - fi_order = NKIND + 1, error, "pickup guide"
 
 ; The menu's settings and the best score.
 fr_menu_vars:
@@ -775,7 +885,6 @@ rec_load:
         bne rl_done
         inc rec_state
         jsr rec_file
-        jsr mus_hush             ; (no interrupt while the disk turns)
         jsr prodos_load
         bcs rl_default
         lda pf_got               ; all of it (a short file: the defaults)
@@ -792,7 +901,11 @@ rec_load:
 rl_set: lda rec_buf+FR_SET     ; the controls, the mode
         and #1
         sta joy_mode
-        jmp fr_set_mode
+        jsr fr_set_mode
+        lda front_skip           ; direct game boot already started the clocks
+        beq :+
+        rts
+:       jmp start_clocks
 rl_done:
         rts
 rl_default:
@@ -841,9 +954,50 @@ rs_done:
 ; rec_err (0: none).
 rec_save:
         jsr rec_file
-        jsr mus_hush
+        lda music_on
+        pha
+        jsr rec_tail
         jsr prodos_save
         sta rec_err
+        pla
+        sta music_on             ; resume from the same PT3 position, keep C
+        lda rec_err
+        rts
+
+; ProDOS may mask interrupts throughout a Disk II write. Gate PT3 even
+; between MLI calls. The AY can release the last note by itself while
+; the CPU is busy. mb_put keeps the shadows in sync for the next tick.
+rec_tail:
+        ldx audio_slot
+        beq rt_done
+        stz music_on
+        lda #1
+        sta mb_chip
+        ldx #8
+        lda #0                   ; no held shot on the effects chip
+        jsr mb_put
+        stz mb_chip
+        ldx #11
+        lda #<4800               ; one descending ramp, ~1.2 s to silence
+        jsr mb_put
+        inx
+        lda #>4800
+        jsr mb_put
+        inx
+        lda #0
+        jsr mb_write             ; retrigger even when shape unchanged
+        ldx #8
+rt_voice:
+        lda mb_shadow,x          ; never start a voice that was silent
+        beq :+
+        bmi :+                   ; $FF: forgotten after S
+        lda #$10
+        jsr mb_put
+:       inx
+        cpx #11
+        bne rt_voice
+        inc mb_chip              ; restore chip 2 for effects
+rt_done:
         rts
 
 ; The parameters of dev/lib/prodos/file.asm (here, in the overlay; the end
@@ -885,16 +1039,21 @@ fr_kbd_txt: .byte "KEYBOARD"
 fr_joy_txt: .byte "JOYSTICK"
 fr_on_txt:  .byte "ON "
 fr_off_txt: .byte "OFF"
+.pushseg
+.rodata                          ; also on the in-game HUD
 fr_mode_txt: .byte "EASY  NORMALHARD  ACE   "
+.popseg
 fr_open_txt: .byte "NOW OPEN:"
 fr_new:   .byte 0                ; a mode just opened (1-3; the overlay is
 fr_tmp:   .byte 0                ; copied afresh at each title: 0)
+practice_levels: .byte 24, 49, 74, 99
 fr_menu_txt:
         .byte 12, 6, "RETURN OR FIRE TO PLAY", 0
+        .byte 13, 6, "1-4  BOSS PRACTICE  25/50/75/100", 0
         .byte 14, 9, "J  CONTROLS", 0
         .byte 15, 9, "S  MUSIC", 0
         .byte 16, 9, "M  MODE", 0
-        .byte 17, 9, "H  HELP", 0
+        .byte 17, 9, "H  HELP      B  BONUSES", 0
         .byte 18, 9, "ESC  QUIT", 0
         .byte 20, 4, "TOP", 0
         .byte 23, 6, "VERHILLE ARNAUD 2026  GPL-3", 0
@@ -903,18 +1062,19 @@ fr_scores_txt:
         .byte 11, 14, "HIGH SCORES", 0
         .byte $FF
 fr_help_txt:
-        .byte 11, 2, "<- -> OR J L, STICK      MOVE", 0
+        .byte 11, 2, "<- -> OR J L MOVE, Z X FINE AIM", 0
         .byte 12, 2, "SPACE, APPLE, BUTTON     FIRE", 0
-        .byte 13, 2, "HOLD FIRE: AUTOFIRE ONCE BOUGHT", 0
-        .byte 14, 2, "CATCH $ COINS AND BONUSES:", 0
+        .byte 13, 2, "HOLD TO FIRE IN EASY OR WITH AUTO", 0
+        .byte 14, 2, "4 FAST KILLS FOR NOVA, HOLD FIRE", 0
         .byte 15, 2, " S SPEED, B BULLETS, T TIME", 0
         .byte 16, 2, " E X T R A: AN EXTRA LIFE", 0
         .byte 17, 2, " ROCK, ? CARD: A SUB-GAME NEXT", 0
-        .byte 18, 2, "A SHOP EVERY 4 LEVELS, A BOSS", 0
-        .byte 19, 2, "EVERY 25. 100 LEVELS, THEN AGAIN.", 0
+        .byte 18, 2, "SHOP EVERY 4 LEVELS, BOSS EVERY 25", 0
+        .byte 19, 2, "BREAK ITS SIDE GUNS OR HIT THE CORE", 0
         .byte 20, 2, "BEAT LEVEL 25: A HARDER MODE (M)", 0
-        .byte 21, 2, "S MUSIC, ESC TITLE", 0
-        .byte 23, 2, "WARGALAGA II IS NOT WARBLADE.", 0
+        .byte 21, 2, "P OR BUTTON 1    PAUSE / RESUME", 0
+        .byte 22, 2, "S MUSIC, TAB CONTROLS, ESC TITLE", 0
+        .byte 23, 2, "STICK HALF WAY FOR FINE AIM", 0
         .byte $FF
 fr_entry_txt:
         .byte 12, 14, "NEW RECORD!", 0

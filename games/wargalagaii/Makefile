@@ -30,13 +30,13 @@ LIB_OBJS := $(BUILD)/mli.o $(BUILD)/video.o $(BUILD)/mouse.o $(BUILD)/apple2fram
 
 all: $(DISK)
 
-src/sprites.inc: tools/sprites.py
+src/sprites.inc: tools/sprites.py tools/fleet.py
 	$(PYTHON) tools/sprites.py
 src/paths.inc: tools/paths.py
 	$(PYTHON) tools/paths.py
 src/sound.inc: tools/sound.py
 	$(PYTHON) tools/sound.py
-src/bonus.inc: tools/bonus.py tools/model.py tools/paths.py
+src/bonus.inc: tools/bonus.py tools/model.py tools/paths.py tools/fleet.py
 	cd tools && $(PYTHON) bonus.py
 src/hud.inc: tools/hud.py tools/model.py
 	$(PYTHON) tools/hud.py
@@ -44,7 +44,7 @@ src/demo.inc: tools/demo.py tools/autopilot.py tools/model.py tools/paths.py
 	$(PYTHON) tools/demo.py
 
 # The title picture (LZ4FH) and the new disk's HIGHSCORES, in the overlay.
-$(BUILD)/title.lz4: tools/title.py tools/sprites.py $(FHPACK)
+$(BUILD)/title.lz4: tools/title.py tools/sprites.py tools/fleet.py $(FHPACK)
 	@mkdir -p $(@D)
 	$(PYTHON) tools/title.py $(BUILD)/title.hgr
 	$(FHPACK) -c -9 -h $(BUILD)/title.hgr $@ > /dev/null
@@ -75,7 +75,7 @@ $(BUILD)/apple2vbl.o: $(APPLE2C)/apple2vbl.s
 	@mkdir -p $(@D)
 	$(CA65) -g -D A2_VBL_SCAN_SEI=1 -o $@ $<
 
-# The PT3 player (dev/lib/apple2/pt3) and the song, linked for aux $2000.
+# PT3 data below the trampoline, with the player at aux $2000.
 $(BUILD)/song.pt3: tools/pt3.py tools/sound.py src/music.s
 	@mkdir -p $(@D)
 	cd tools && $(PYTHON) pt3.py $(abspath $@)
@@ -90,27 +90,31 @@ $(BUILD)/WG2.SYS: $(BUILD)/game.bin src/startup.s $(PRODOS_SYS_CFG) $(PRODOS_SYS
 	$(CA65) --bin-include-dir $(BUILD) -I $(PRODOS) -o $(BUILD)/startup.o src/startup.s
 	$(LD65) -C $(PRODOS_SYS_CFG) -o $@ $(BUILD)/startup.o
 
-# WG2.AUX: the PT3 player and song at aux $2000, the packs at $3000, the
+# WG2.AUX: PT3 score at $1000, player at $2000, packs at $3000, the
 # overlay (shop, Memory Station, title) at $7000, Meteor Storm's code and
 # the demo's player (for $0800) at $9000, the resident data for $1C40 at
 # $9800, the level records at $9C00, the walls' textures at $A200, the
-# boss's shifts at $AA00, the storm's small and big rocks at $B100, the
+# four bosses at $AA00, the storm's small and big rocks at $B100, the
 # pickup texts at $B600, the code and data for $0200 at $B900 (each padded
 # to the next).
-$(BUILD)/WG2.AUX: tools/sprites.py tools/walls.py $(BUILD)/game.bin
+$(BUILD)/WG2.AUX.walls: tools/sprites.py tools/walls.py art/panels.png $(DEV)/tools/apple2img.py
+	@mkdir -p $(@D)
+	$(PYTHON) tools/walls.py --aux $@
+$(BUILD)/WG2.AUX.boss: tools/sprites.py tools/fleet.py $(DEV)/tools/apple2img.py
+	@mkdir -p $(@D)
+	$(PYTHON) tools/sprites.py --boss $@
+$(BUILD)/WG2.AUX: tools/sprites.py tools/fleet.py $(BUILD)/WG2.AUX.walls $(BUILD)/WG2.AUX.boss $(BUILD)/game.bin
 	@mkdir -p $(@D)
 	$(PYTHON) tools/sprites.py --aux $@.packs
-	$(PYTHON) tools/walls.py --aux $@.walls
-	$(PYTHON) tools/sprites.py --boss $@.boss
 	$(PYTHON) tools/sprites.py --storm $@.storm
 	$(PYTHON) -c "import sys; r = lambda f: open(f, 'rb').read(); p, m, s = map(r, sys.argv[1:4]); \
 		l, h, v, w = map(r, sys.argv[4:8]); b, t, k, z = map(r, sys.argv[8:12]); \
-		open(sys.argv[12], 'wb').write(m.ljust(0x1000, b'\0') \
+		open(sys.argv[12], 'wb').write(r(sys.argv[13]).ljust(0x1000, b'\0') + m.ljust(0x1000, b'\0') \
 		+ p.ljust(0x4000, b'\0') + s.ljust(0x2000, b'\0') + l.ljust(0x800, b'\0') + h.ljust(0x400, b'\0') \
 		+ v.ljust(0x600, b'\0') + w + b.ljust(0x700, b'\0') + t.ljust(0x500, b'\0') + k.ljust(0x300, b'\0') \
 		+ z.ljust(0x200, b'\0'))" $@.packs $(BUILD)/game.bin.mus $(BUILD)/game.bin.shop \
 		$(BUILD)/game.bin.low $(BUILD)/game.bin.hi $(BUILD)/game.bin.lv $@.walls $@.boss $@.storm \
-		$(BUILD)/game.bin.pick $(BUILD)/game.bin.low2 $@
+		$(BUILD)/game.bin.pick $(BUILD)/game.bin.low2 $@ $(BUILD)/game.bin.score
 $(DISK): $(BUILD)/WG2.SYSTEM $(BUILD)/WG2.SYS $(BUILD)/WG2.AUX $(BUILD)/HIGHSCORES $(PRODOS_VOLUME_DEPS)
 	$(call prodos_volume,$@,WARGALAGAII,$(BUILD)/WG2.SYSTEM=WG2.SYSTEM#FF2000 \
 		$(BUILD)/WG2.SYS=WG2.SYS#FF2000 $(BUILD)/WG2.AUX=WG2.AUX#060000 \

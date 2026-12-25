@@ -26,14 +26,21 @@ def emit():
     out.append('drop_table:')
     for i in range(0, 64, 16):
         out.append('        .byte ' + ','.join(str(k) for k in model.DROP_TABLE[i:i + 16]))
-    out.append('; levels: kind (0 normal, 1 big, 2 bonus, 3 kamikaze, 4 boss), then the')
-    out.append('; loop-0 parameters: dive gap, max divers, fire gap, bomb dy, kamikaze dy')
-    tables = [('lv_combo', [model.alien_combo(lv) for lv in range(model.LEVELS)]),
-              ('lv_big', [model.big_combo(lv) for lv in range(model.LEVELS)])]
-    for name, values in tables:
+    out.append('; One pair of sprite indices per four-level pack.')
+    for name, combo in (('lv_combo', model.alien_combo), ('lv_big', model.big_combo)):
+        values = [combo(lv) for lv in range(0, model.LEVELS, 4)]
+        assert all(values[lv // 4] == combo(lv) for lv in range(model.LEVELS))
         out.append(f'{name}:')
-        for i in range(0, len(values), 20):
-            out.append('        .byte ' + ','.join(str(v) for v in values[i:i + 20]))
+        out.append('        .byte ' + ','.join(map(str, values)))
+    out.append('gun_dx:                         ; two spreads of four shots per boss')
+    for pair in model.GUN_ANGLES:
+        out.append('        .byte ' + ','.join(str(dx & 255) for wave in pair for dx in wave))
+    assert len(model.BURSTS) * model.BOOM_T == model.BOSS_BOOM_T
+    for axis, name in enumerate(('burst_x', 'burst_y')):
+        out.append(f'{name}:')
+        out.append('        .byte ' + ','.join(str(p[axis] & 255) for group in reversed(model.BURSTS) for p in group))
+    for name in ('NOVA_KILLS', 'NOVA_WINDOW', 'NOVA_TIME'):
+        out.append(f'{name} = {getattr(model, name)}')
     # Lot 10: the rest of a level's record lives in aux memory (game.cfg
     # AUXLV, WG2.AUX at $9C00); setup_level copies the level's LV_REC bytes.
     # Lot 10b: then its formation (model.level_form): rows, the 5 rows'
@@ -88,14 +95,17 @@ def emit():
     out.append('mem_cols: .byte ' + ','.join(str(c) for c, r in M.MEM_GRIDS))
     out.append('mem_rows: .byte ' + ','.join(str(r) for c, r in M.MEM_GRIDS))
     out.append('mem_kinds: .byte ' + ','.join(f'K_{k.upper()}' for k in M.MEM_KINDS))
-    # what a pickup did (render.s msg_draw), in aux memory (lot 11): texts padded centred
+    # Fast two-line notifications and the full names in the title guide.
+    out.append('rail_text:')
+    for text in M.RAIL_TEXT:
+        out.append(f'        .byte "{text}"')
     out.append(f'PICK_T = {M.PICK_T}')
     out += [f'{n} = {getattr(M, n)}' for n in ('PM_POINTS', 'PM_LESS_SPEED', 'PM_LESS_BULLET', 'PM_LOST',
                                                  'PM_MEGA')]
     out.append(f'NPICK = {len(M.PICK_TEXT)}')
     out.append('.pushseg')
     out.append('.segment "PICK"')
-    out.append('PICK_AUX:      ; (aux memory: render.s fetches a text, pick_fetch)')
+    out.append('PICK_AUX:      ; (aux memory: title guide, pick_fetch)')
     for k, text in enumerate(M.PICK_TEXT):
         out.append(f'pick_{k}: .byte "{text.center(PICK_LEN)}"')
     out.append('.popseg')

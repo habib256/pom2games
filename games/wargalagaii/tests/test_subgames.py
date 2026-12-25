@@ -22,6 +22,7 @@ sys.path.insert(0, str(ROOT.parent / 'dev/tools'))
 sys.path.insert(0, str(GAME / 'tools'))
 sys.path.insert(0, str(GAME / 'tests'))
 import a2test
+from block import Block
 from boot import boot
 import model
 import test_game
@@ -35,9 +36,9 @@ def storm_oracle(disk, L, seed, crash, count=1300, every=3):
     crash: no invulnerability in the storm (a rock ends it), else the
     invulnerability holds and the ship gets through."""
     rng = random.Random(seed)
-    names = [n for n in M.Game(3).state() if n != 'prng']
-    first = min(L[n] for n in names)
-    span = max(L[n] + len(v) for n, v in M.Game(3).state().items() if n != 'prng') - first
+    # Check the firing and transition state as well as the storm, without
+    # dumping both HGR pages and the code between zero page and BSS.
+    blk = Block(L, {n: len(v) for n, v in M.Game(3).state().items() if n != 'prng'})
     cheats = [('weapon', 2), ('shot_limit', 10), ('s_level', 5), ('noshop', 1), ('subgame', 1)]
     steps = [L.until('main', 3000), L.poke('front_skip', 1), L.poke('start_level', 3), L.until('game_tick', 3000)]
     sim = M.Game(3)
@@ -47,7 +48,7 @@ def storm_oracle(disk, L, seed, crash, count=1300, every=3):
     top = 0
     for k in range(count):
         if rng.random() < 0.2:
-            move = rng.choice((-1, 0, 1))
+            move = rng.choice((-2, -1, 0, 1, 2) if sim.storm and not crash else (-1, 0, 1))
         if sim.storm and rng.random() < (0.03 if held else 0.1):
             held ^= 1                    # speeding up, slowing down
         pokes = list(cheats) if k == 0 else []
@@ -72,7 +73,7 @@ def storm_oracle(disk, L, seed, crash, count=1300, every=3):
         steps += [L.poke(n, v >> 8 * b, b) for n, v in pokes for b in range(1 + (v > 255))]
         steps.append(L.until('logic_done', 10))
         if k % every == every - 1 or k == count - 1:
-            steps += [f'peek:{first:04X}:{span}', L.peek('prng_lo', 2)]
+            steps += [*blk.peeks(), L.peek('prng_lo', 2)]
     assert stormed and (crashed if crash else through), (stormed, crashed, through)
     r = a2test.run(disk, steps, iie=True, timeout=1500)
     game = M.Game(3)
@@ -86,17 +87,33 @@ def storm_oracle(disk, L, seed, crash, count=1300, every=3):
         if game.shop:
             game.shop_exit()
         if k % every == every - 1 or k == count - 1:
-            got = r.mem(first, span, seen)
+            got = blk.read(r, seen)
             for name, want in game.state().items():
                 if name == 'prng':
                     assert r.mem(L['prng_lo'], 2, seen) == want, f'storm: step {k + 1} prng'
                     continue
-                have = got[L[name] - first:L[name] - first + len(want)]
+                have = got[name]
                 assert have == want, f'storm: step {k + 1} {name}: 6502 {have.hex()} model {want.hex()}'
             seen += 1
     how = 'a rock hit it (no life lost)' if crash else f'through at top speed {top}'
     print(f'PASS Meteor Storm oracle: {count} steps == model (level 4 cleared, the storm, {how}, '
           f'teleport, level {game.level + 1}; score {game.score}, credits {game.credits})')
+
+
+def storm_pause(disk, L):
+    """The countdown and flight both use the same controls as combat."""
+    sample = [L.peek('step_count', 2), L.peek('m_dist', 2), L.peek('paused')]
+    steps = [*boot(L), L.poke('obj_y', 170), L.poke('obj_kind', M.K['meteor']),
+             L.poke('obj_k', 7), L.poke('invul_t', 250), L.until('storm_step', 200),
+             'wait:220', 'key:P', 'wait:24', *sample, 'wait:160', *sample,
+             'btn:1,1', 'wait:40', *sample, 'btn:1,0', 'key:P', 'wait:15',
+             'key:\\e', L.until('front_main', 300)]
+    r = a2test.run(disk, steps, iie=True)
+    assert [r.mem(L['paused'], 1, k)[0] for k in range(3)] == [1, 1, 0]
+    for field in ('step_count', 'm_dist'):
+        values = [int.from_bytes(r.mem(L[field], 2, k), 'little') for k in range(3)]
+        assert values[0] == values[1] != values[2], (field, values)
+    print('PASS Meteor Storm: P freezes distance, button 1 resumes, ESC exits from pause')
 
 
 # --- Memory Station ---------------------------------------------------------
@@ -372,6 +389,7 @@ def main():
     if not a2test.have_a2shot('sub-games'):
         return
     L = a2test.labels(a.labels, strip=True)
+    storm_pause(a.disk, L)
     storm_oracle(a.disk, L, 1, crash=False, count=1500)
     storm_oracle(a.disk, L, 2, crash=True, count=800)
     storm_prizes(a.disk, L)

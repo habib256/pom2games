@@ -118,11 +118,11 @@ def delay_speaker(disk, L):
 
 
 def mockingboard(disk, L):
-    a4 = pt3.note_table()[pt3.pt3_note(sound.MELODY[0][0])]
+    a4 = pt3.note_table()[pt3.pt3_note(sound.PARTS[0][0][0][0])]
     shot = sound.ay_period(sound.SFX[-1][1][0][0])
     steps = [*boot(L), L.peek('audio_slot'), 'storewatch:C030:C4FF', 'wait:120']
-    steps += fire(L, 1) + ['wait:20', 'key:S', 'wait:30'] + fire(L, 1) + ['wait:20', L.peek('music_on'),
-                                                                     'key:\\e', 'wait:200']
+    steps += fire(L, 1) + ['wait:20', 'key:S', 'wait:30'] + fire(L, 1)
+    steps += ['wait:20', L.until('game_tick', 10), L.peek('music_on'), 'key:\\e', 'wait:200']
     r = a2test.run(disk, steps, iie=True, mockingboard=True, timeout=300)
     assert r.mem(L['audio_slot'], 1)[0] == 4, 'Mockingboard found in slot 4'
     w = ay_writes(r.out)
@@ -132,8 +132,10 @@ def mockingboard(disk, L):
     assert (0, a4 & 255) in music and (1, a4 >> 8) in music and (8, 15) in music, music[:12]
     notes = {v for reg, v in music if reg == 0}
     assert len(notes) >= 4, f'the melody moves: {sorted(notes)}'
-    bass = pt3.note_table()[pt3.pt3_note(sound.BASS[0][0])]
+    bass = pt3.note_table()[pt3.pt3_note(sound.PARTS[0][1][0][0])]
     assert (2, bass & 255) in music and (3, bass >> 8) in music, 'the bass on voice B'
+    assert {1, 10, 14} <= {value for reg, value in music if reg == 6}, 'hat and snare noise periods'
+    assert {0x38, 0x1C} <= {value for reg, value in music if reg == 7}, 'channel C plays tone and noise'
     effect = [(reg, v) for c, chip, reg, v in w if chip == 1 and c >= fire_at]
     assert (0, shot & 255) in effect and (8, 11) in effect, effect[:10]
     # S: the music's chip silent from then on, the next shot still heard on chip 2
@@ -195,7 +197,8 @@ def joystick(disk, L):
 
 def cadence(disk, L):
     names = ('frame_count', 'step_count', 'late_count')
-    peeks = [L.peek(n, 2) for n in names]
+    # A video frame can end inside the PT3 IRQ, with auxiliary RAM selected.
+    peeks = [L.until('game_tick', 10)] + [L.peek(n, 2) for n in names]
     r = a2test.run(disk, [*boot(L), L.poke('lives', 9), 'wait:1200', *peeks, 'wait:2000', *peeks],
                    iie=True, mockingboard=True)   # (9 lives: GAME OVER would go to the title)
     w = lambda n, k: int.from_bytes(r.mem(L[n], 2, k), 'little')
@@ -205,33 +208,114 @@ def cadence(disk, L):
           'none late')
 
 
-def steadiness(disk, L):
-    """2026-10-30 (« vérifie la stabilité de la lecture de la musique »): in
-    play every tick lands within 3 000 cycles of its period (a death, GAME
-    OVER, the title, the demo on the way); at power on, the HIGHSCORES read
-    masks interrupts ~0.8 s (ProDOS's Disk II driver): the music's chip is
-    silent by then (mus_hush), no note held."""
-    ml, period = L['mus_ticks'], 1020484 / sound.MUS_HZ
-    r = a2test.run(disk, [*boot(L), f'storewatch:{ml:04X}:{ml:04X}', 'wait:4000'],
-                   iie=True, mockingboard=True, timeout=600)
-    st = [c for pc, a, v, c in stores(r.out)]
-    worst = max(abs(b - a - period) for a, b in zip(st, st[1:]))
-    assert len(st) > 1500 and worst < 3000, (len(st), worst)
-    ack = L['irq_ack']                 # (one storewatch at a time: the ticks by their PC)
-    r = a2test.run(disk, [f'watch:{ack:04X}', 'storewatch:C400:C4FF', L.until('fr_loop', 3000)],
-                   iie=True, mockingboard=True, timeout=600)
-    w = ay_writes(r.out)
-    st = [int(c) for c in re.findall(rf'^watch {ack:04X} .*cycles=(\d+)', r.out, re.M)]
-    gaps = [(a, b) for a, b in zip(st, st[1:]) if b - a > 4 * period]
-    assert gaps, 'the HIGHSCORES read held the interrupts back'
-    for a, b in gaps:
-        vol = {}
-        for c, chip, reg, v in w:
-            if chip == 0 and reg in (8, 9, 10) and c < b:
-                vol[reg] = v
-        assert vol and all(v == 0 for v in vol.values()), (a, b, vol)
-    print(f'PASS music steady: in play every tick within {worst:.0f} cycles of {period:.0f}; '
-          f'{len(gaps)} disk pause(s) at the title, the music silent through them')
+def scenes(disk, L):
+    """Exercise the resident selector, including simultaneous events."""
+    cases = [('flight', {}), ('flight', dict(lkind=1)), ('bonus', dict(lkind=2)),
+             ('chase', dict(lkind=3)), ('chase', dict(hurry=1)),
+             ('chase', dict(storm=1, chain=4)), ('nova', dict(chain=4, hurry=1))]
+    for level, name in zip((24, 49, 74, 99), ('ray', 'claw', 'moth', 'doom')):
+        boss = dict(level=level, lkind=4)
+        cases.extend([(name, dict(boss, boss_hp=21)), ('rage', dict(boss, boss_hp=20)),
+                      ('nova', dict(boss, boss_hp=10, chain=4)), ('win', dict(boss, phase=1))])
+    cases += [('win', dict(boss_boom=1)), ('clear', dict(phase=1, chain=4)),
+              ('loss', dict(ship_state=1, boss_boom=1)), ('over', dict(game_over=1, ship_state=1)),
+              ('rest', dict(paused=1, boss_hp=16)), ('flight', {})]
+    steps = boot(L)
+    previous = {k: None for _, state in cases for k in state}
+    for _, state in cases:
+        steps += [L.poke(k, state.get(k, 0)) for k, v in previous.items() if v != state.get(k, 0)]
+        steps += [f'call:{L["music_select"]:04X}:2', L.peek('music_request')]
+        previous = {k: state.get(k, 0) for k in previous}
+    r = a2test.run(disk, steps, iie=True, mockingboard=True, timeout=600)
+    assert set(name for name, _ in cases) == set(sound.SCENES)
+    for i, (name, state) in enumerate(cases):
+        actual = r.mem(L['music_request'], 1, i)[0]
+        assert actual == list(sound.SCENES).index(name), (name, state, actual)
+    print(f'PASS all {len(sound.SCENES)} musical cues across {len(cases)} game states')
+
+
+def steadiness(disk, L, changes=False):
+    """Compare every AY frame over the main loop, or through forced beat
+    changes, including transitions in the middle of sustained notes."""
+    ack, period = L['irq_ack'], 1020484 / sound.MUS_HZ
+    steps = [*boot(L), *L.poke('freeze_t', b'\xff\xff'), f'watch:{ack:04X}', 'storewatch:C400:C47F']
+    if changes:
+        # Stop just before the interrupt reads the request. Revisit each
+        # scene, which should advance the independent phrase cursors.
+        score = list(sound.SCENES) * 2 + ['flight']
+        for i, cue in enumerate(score):
+            steps += [L.until('score_tick', 40), L.poke('music_request', list(sound.SCENES).index(cue)),
+                      L.until('score_beat', 5), L.until('score_play', 5), L.peek('music_active')]
+            if i + 1 < len(score):
+                steps += [L.until('score_tick', 6), L.until('score_play', 6)] * 9
+        steps += ['wait:5']
+    else:
+        steps += ['wait:1900', *L.poke('level_t', b'\0\0'), 'wait:2000']
+        score = ['flight'] * 165
+    r = a2test.run(disk, steps, iie=True, mockingboard=True, timeout=900)
+    stamps = [int(c) for c in re.findall(rf'^watch {ack:04X} .*cycles=(\d+)', r.out, re.M)]
+    worst = max(abs(b - a - period) for a, b in zip(stamps, stamps[1:]))
+    assert len(stamps) > (280 if changes else 1600) and worst < 3000, (len(stamps), worst)
+    if changes:
+        for k, name in enumerate(score):
+            assert r.mem(L['music_active'], 1, k)[0] == list(sound.SCENES).index(name)
+    player = pt3.Score()
+    reg, writes, j = [0] * 13, ay_writes(r.out), 0
+    for tick, end in enumerate(stamps[1:]):
+        while j < len(writes) and writes[j][0] < end:
+            _, chip, addr, value = writes[j]
+            if chip == 0 and addr < 13:
+                reg[addr] = value
+            j += 1
+        expected = player.tick(score[tick // 10])[:13]
+        assert reg == expected, (tick, reg, expected)
+    if not changes:
+        assert player.player.pattern == 0
+    print(f'PASS {player.ticks} AY frames match adaptive PT3, largest tick error {worst:.0f} cycles')
+
+
+def loading(disk, L):
+    """First disk read before playback, boss practice and return without
+    a gap, then a real settings write with an autonomous AY release."""
+    ack, period = L['irq_ack'], 1020484 / sound.MUS_HZ
+    steps = [L.until('main', 3000), L.until('front_main', 3000), L.until('rec_load', 300),
+             L.peek('mus_ticks'), L.until('start_clocks', 300), L.peek('mus_ticks'),
+             f'watch:{ack:04X}', 'storewatch:C400:C4FF', L.until('fr_loop', 300), 'wait:90',
+             'key:1', L.until('game_tick', 600), 'wait:96', 'key:\\e', L.until('front_main', 600),
+             L.until('fr_loop', 300), 'wait:30', 'key:J', 'wait:26', 'key: ', L.until('game_tick', 600),
+             L.peek('music_on'), L.peek('rec_err'), 'wait:90']
+    r = a2test.run(disk, steps, iie=True, mockingboard=True, timeout=900)
+    assert r.mem(L['mus_ticks'], 1) == r.mem(L['mus_ticks'], 1, 1) == b'\0'
+    assert r.mem(L['music_on'], 1) == b'\1' and r.mem(L['rec_err'], 1) == b'\0'
+    w = [(c, reg, v) for c, chip, reg, v in ay_writes(r.out) if chip == 0]
+    tail, = [c for c, reg, v in w if reg == 13 and v == 0]
+    pre = [int(c) for c in re.findall(rf'^watch {ack:04X} .*cycles=(\d+)', r.out, re.M) if int(c) < tail]
+    worst = max(abs(b - a - period) for a, b in zip(pre, pre[1:]))
+    assert len(pre) > 100 and worst < 3000, (len(pre), worst)
+    assert any(reg in (8, 9, 10) and v == 16 for c, reg, v in w if c > tail)
+    assert any(reg in (8, 9, 10) and 0 < v < 16 for c, reg, v in w if c > tail)
+    print(f'PASS first read before music, boss and title loads within {worst:.0f} cycles, save fades then resumes')
+
+
+def resume(disk, L):
+    """Keep the speaker's place across a drill and honour S through a save."""
+    menu = [L.until('main', 3000), L.until('fr_loop', 3000), 'wait:140']
+    steps = [*menu, 'key:1', L.until('game_tick', 600), L.peek('sh_ev'), L.peek('sh_sl'),
+             'wait:45', 'key:\\e', L.until('front_main', 600), L.until('fr_loop', 300),
+             L.peek('sh_ev'), L.peek('sh_sl'), 'wait:42', L.peek('sh_ev')]
+    r = a2test.run(disk, steps, iie=True, timeout=600)
+    for key in ('sh_ev', 'sh_sl'):
+        assert r.mem(L[key], 1) == r.mem(L[key], 1, 1) != b'\0', key
+    assert r.mem(L['sh_ev'], 1, 2) > r.mem(L['sh_ev'], 1)
+    steps = [*menu, 'key:S', 'wait:25', 'key:J', 'wait:25', 'storewatch:C400:C47F',
+             'key: ', L.until('game_tick', 600), L.peek('rec_err'), L.peek('rec_dirty'),
+             'wait:70', L.until('game_tick', 10), L.peek('music_on'), 'unstorewatch',
+             'key:S', 'wait:20', L.until('game_tick', 10), L.peek('music_on')]
+    r = a2test.run(disk, steps, iie=True, mockingboard=True, timeout=600)
+    assert r.mem(L['rec_err'], 1) == r.mem(L['rec_dirty'], 1) == b'\0'
+    assert r.mem(L['music_on'], 1) == b'\0' and r.mem(L['music_on'], 1, 1) == b'\1'
+    assert not any(v for _, _, reg, v in ay_writes(r.out) if reg in (8, 9, 10))
+    print('PASS speaker resumes on the same note, S keeps the AY silent through a save')
 
 
 def main():
@@ -246,7 +330,11 @@ def main():
     delay_speaker(a.disk, L)
     mockingboard(a.disk, L)
     unmute(a.disk, L)
+    scenes(a.disk, L)
     steadiness(a.disk, L)
+    steadiness(a.disk, L, changes=True)
+    loading(a.disk, L)
+    resume(a.disk, L)
     tempo(a.disk, L)
     joystick(a.disk, L)
     cadence(a.disk, L)

@@ -148,9 +148,6 @@ mem_screen:
         sta ptr+1
         jsr sh_texts
         jsr sh_init_stick
-        stz sh_ev
-        lda #DUET_EVENT_SLICES
-        sta sh_sl
         lda #$80                 ; a key cuts the slice short
         sta DUET_KEYS
         jsr mem_deal

@@ -84,9 +84,7 @@ timing_present:
         cmp #2
         bcc early
         jsr late
-        jsr next_edge
-        bcs present_delay
-        bra show
+        bra last_refresh         ; still sample the stick before the next flip
 early:  cmp #1
         beq last_refresh
         jsr next_edge

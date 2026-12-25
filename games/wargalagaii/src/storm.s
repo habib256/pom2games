@@ -72,22 +72,8 @@ storm_step:
         lda ship_state           ; the ship, as in the game
         sta tmp2                 ; (0: alive this step)
         bne ss_speed
-        lda move_dir
-        beq ss_speed
-        bmi :+
-        lda ship_c
-        sec
-        adc s_level
-        cmp #M_SHIP_MAX+1
-        bcc ss_x
-        lda #M_SHIP_MAX
-        bra ss_x
-:       lda ship_c
-        clc
-        sbc s_level
-        bcs ss_x
-        lda #0
-ss_x:   sta ship_c
+        ldx #M_SHIP_MAX
+        jsr move_ship
 ss_speed:
         jsr ss_held              ; fire held: faster, else slower
         beq ss_slow
@@ -552,7 +538,7 @@ tk_meteor:
         bpl :-
         lda #ROWS
         sta entry_w
-        jmp ls_over
+        jmp meteor_over
 :       rts
 tk_p1k: lda #$10                 ; Meteor Storm's point tabs
         bra :+
@@ -600,10 +586,10 @@ sf_set: sta af_dst
 .assert ALIEN_TABLE .mod 8 = 0 && BIG_TABLE .mod 8 = 0, error, "storm_fetch: tables of 8-byte multiples"
 
 ; ---------------------------------------------------------------------------
-; HUD (render.s): hud_now+19 = the percentage; row 0 from storm_template.
+; HUD (render.s): the percentage and row 0 from storm_template.
 storm_keys:
         jsr storm_pct
-        sta hud_now+19
+        sta hud_now+HK_STORM_PCT
         rts
 hf_storm:
         ldx #39
@@ -613,7 +599,7 @@ hf_storm:
         bpl :-
         ldx #HUD_SCORE
         jsr hud_score
-        lda hud_now+19           ; the percentage, no leading zero
+        lda hud_now+HK_STORM_PCT ; the percentage, no leading zero
         ldx #' '
         ldy #'0'-1
         cmp #100

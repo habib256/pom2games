@@ -29,6 +29,7 @@ from hgr_tables import hgr_offset
 import demo
 import model as M
 import records as R
+import sprites
 import test_screen
 
 PANEL_TOP = 88                       # front.s
@@ -73,11 +74,79 @@ def title(disk, L):
         a = hgr_offset(y)
         assert page[a:a + 40] == hgr[a:a + 40], f'title row {y}'
     assert text_at(page, 12, 6, 'RETURN OR FIRE TO PLAY') and text_at(page, 14, 22, 'KEYBOARD')
+    assert text_at(page, 13, 6, '1-4  BOSS PRACTICE  25/50/75/100')
     assert text_at(page, 15, 22, 'ON ') and text_at(page, 20, 9, 'WAR   50000  L 10')
     assert r.mem(L['joy_mode'], 1, 0)[0] == 1 and text_at(r.mem(0x2000, 8192, 1), 14, 22, 'JOYSTICK')
-    assert r.mem(L['fr_panel'], 1, 1)[0] == HELP and text_at(r.mem(0x2000, 8192, 2), 11, 2, '<- -> OR J L')
+    help_page = r.mem(0x2000, 8192, 2)
+    assert r.mem(L['fr_panel'], 1, 1)[0] == HELP and text_at(help_page, 11, 2, '<- -> OR J L MOVE, Z X FINE AIM')
+    assert text_at(help_page, 23, 2, 'STICK HALF WAY FOR FINE AIM')
+    assert text_at(help_page, 14, 2, '4 FAST KILLS FOR NOVA, HOLD FIRE')
+    assert text_at(help_page, 19, 2, 'BREAK ITS SIDE GUNS OR HIT THE CORE')
+    assert text_at(r.mem(0x2000, 8192, 2), 13, 2, 'HOLD TO FIRE IN EASY OR WITH AUTO')
+    assert text_at(r.mem(0x2000, 8192, 2), 21, 2, 'P OR BUTTON 1    PAUSE / RESUME')
     assert r.mem(L['fr_panel'], 1, 2)[0] == MENU and r.mem(L['joy_mode'], 1, 1)[0] == 0
     print('PASS title: the picture (LZ4FH) on page 1, the menu, J joystick / keyboard, H help, a key: menu')
+
+
+def guide(disk, L):
+    """All three pages should be readable using the actual game graphics."""
+    steps = START(L) + [L.peek('fi_order', 36)]
+    for key in 'Bbbb':
+        steps += ['key:' + key, 'wait:22', L.peek('fr_panel'), 'peek:2000:8192']
+    r = a2test.run(disk, steps + ['key:\\e', 'wait:20', L.peek('fr_panel')], iie=True, timeout=600)
+    order = r.mem(L['fi_order'], 36)
+    assert sorted(order) == [*range(len(M.KINDS)), 255]
+    assert len(set(tuple(sum(sprites.icon_bytes(i), [])) for i in range(len(M.KINDS)))) == len(M.KINDS)
+    assert [r.mem(L['fr_panel'], 1, i)[0] for i in range(5)] == [5, 6, 7, 5, MENU]
+    for i, kind in enumerate(order):
+        if kind == 255:
+            continue
+        page = r.mem(0x2000, 8192, i // 12)
+        x, y = 2 + 20 * (i // 6 % 2), 97 + 16 * (i % 6)
+        assert text_at(page, 11, 3, 'BONUS ' + str(1 + i // 12) + '/3')
+        for row, pixels in enumerate(sprites.icon_bytes(kind)):
+            addr = hgr_offset(y + row) + x
+            assert page[addr:addr+2] == bytes(pixels), (kind, row)
+        name = M.PICK_TEXT[kind].center(12)
+        for row in range(8):
+            addr = hgr_offset(y + 3 + row) + x + 3
+            assert page[addr:addr+12] == bytes(GLYPHS[ord(ch)][row] for ch in name), (name, row)
+    assert r.mem(0x2000, 8192, 0) == r.mem(0x2000, 8192, 3)
+    print('PASS B cycles all 35 pickup icons and labels, ESC returns to the menu')
+
+
+def practice(disk, L):
+    """Each number opens one boss. Quitting, losing and winning return to
+    the menu without records or unlocks, even with a qualifying score."""
+    steps = START(L) + [L.peek('rec_buf', R.REC_SIZE)]
+    for key in '1234':
+        steps += ['key:' + key, L.until('game_tick', 600), L.peek('level'), L.peek('boss_hp'),
+                  L.peek('boss_gun', 2), L.peek('practice'), L.poke('score', 0x95, 2),
+                  L.until('render_done', 60), L.peek('iobuf', 1008), L.peek('cur_big', 756)]
+        if key == '1':
+            steps += [L.poke('boss_hp', 1), L.poke('shot_y', M.BOSS_Y + M.SHOT_DY),
+                      L.poke('shot_c', M.BOSS_X0 + M.BOSS_CORE0), 'wait:110', L.peek('msg_text', 12)]
+        elif key == '3':
+            steps += [L.poke('ship_state', 1), L.poke('lives', 0)]
+        else:
+            steps += ['wait:20', 'key:\\e']
+        steps += [L.until('front_main', 800), L.until('fr_loop', 400), 'wait:12', L.peek('fr_panel'),
+                  L.peek('rec_buf', R.REC_SIZE), L.peek('start_level')]
+    steps += ['key:\\r', L.until('game_tick', 600), L.peek('level'), L.peek('practice')]
+    r = a2test.run(disk, steps, iie=True, timeout=600)
+    assert r.mem(L['msg_text'], 12) == b' BOSS DOWN  '
+    for i, level in enumerate(M.BOSS_LEVELS):
+        assert r.mem(L['level'], 1, i)[0] == level
+        assert r.mem(L['practice'], 1, i)[0] == 1
+        assert r.mem(L['boss_hp'], 1, i)[0] == 60 + 20 * i
+        assert r.mem(L['boss_gun'], 2, i) == bytes([M.GUN_HP] * 2)
+        got = r.mem(L['iobuf'], 1008, i) + r.mem(L['cur_big'], 756, i)
+        want = bytes(b for shift in sprites.boss_shapes(i)[1] for row in shift for b in row)
+        assert got == want, ('boss', level + 1, 'seven shifts')
+        assert r.mem(L['fr_panel'], 1, i)[0] == MENU and r.mem(L['start_level'], 1, i)[0] == 0
+        assert r.mem(L['rec_buf'], R.REC_SIZE, i + 1) == r.mem(L['rec_buf'], R.REC_SIZE)
+    assert r.mem(L['level'], 1, 4)[0] == r.mem(L['practice'], 1, 4)[0] == 0
+    print('PASS 1-4 practise each boss, BOSS DOWN / ESC / loss return, records and modes intact, restart at L1')
 
 
 def idle(disk, L):
@@ -101,7 +170,8 @@ def demo_oracle(disk, L):
     steps past its end (no input) until the title."""
     names, blk = state_names(L)
     checkpoints = []
-    for refreshes in (400, 1000, 1200, 1000, 1400):
+    # Sample inside the second flypast, away from the gap between waves.
+    for refreshes in (400, 800, 900, 820, 1080):
         checkpoints += [f'wait:{refreshes}', L.peek('level'), L.peek('lkind'), L.peek('a_state', M.NALIENS)]
     r = a2test.run(disk, [L.until('main', 3000), L.until('demo_init', 4000), L.peek('step_count', 2),
                           *checkpoints,
@@ -140,7 +210,7 @@ def demo_oracle(disk, L):
 def demo_stop(disk, L):
     for refreshes, how in ((300, ['key:A']), (300, ['btn:0,1', 'wait:4', 'btn:0,0']),
                            (300, ['btn:1,1', 'wait:4', 'btn:1,0']),
-                           (3600, ['key:A']), (3600, ['btn:0,1', 'wait:4', 'btn:0,0'])):
+                           (2950, ['key:A']), (2950, ['btn:0,1', 'wait:4', 'btn:0,0'])):
         r = a2test.run(disk, [L.until('main', 3000), L.until('demo_init', 4000), f'wait:{refreshes}', *how,
                               L.until('front_main', 30), 'wait:60', L.peek('fr_panel'), L.peek('score', 3)],
                        iie=True)
@@ -275,6 +345,8 @@ def main():
         return
     L = a2test.labels(a.labels, strip=True)
     title(a.disk, L)
+    guide(a.disk, L)
+    practice(a.disk, L)
     idle(a.disk, L)
     demo_stop(a.disk, L)
     record_keyboard(a.disk, L)

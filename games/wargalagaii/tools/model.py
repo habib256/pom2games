@@ -6,9 +6,9 @@ same inputs into the 6502 at each logic step and compares the whole state.
 Constants mirror the top of src/game.s; path bytes come from tools/paths.py.
 
 One step, in this order: ship, shots, new shots (weapon, autofire), bombs,
-falling objects, stars, entry waves, formation sway (one row every other
-step), dive launcher, aliens (all frozen by the freeze bonus but for
-explosions), flying list, shots against aliens (and drops), the ship
+falling objects, stars, entry waves, formation sway (slower during mass
+attacks), dive launcher, aliens (freeze holds the action while there is
+a target), flying list, shots against aliens (and drops), the ship
 against bombs then aliens, pickups, enemy fire, ship and bonus timers,
 level (end, teleport, next level).
 
@@ -24,8 +24,9 @@ dive at the ship) or a bonus level (odd pack: aliens fly past and
 never fire, all 40 shot = a prize). A complete kamikaze wave pays a prize.
 Levels 25/50/75/100 are boss
 levels (step 4). Each pack is harder; after level 100 the game loops,
-mirrored and harder still. Between two levels: TELEPORT_T steps.
+mirrored and harder still. The teleport runs alongside the last drops.
 """
+import fleet
 import paths
 
 FIELD_TOP = 8
@@ -43,7 +44,7 @@ SHOT_DY = 8
 SHOT_H = 6
 SHOT_Y0 = SHIP_Y - SHOT_H
 STAR_COLS = 2 * FIELD_CELLS // 7  # byte columns of the field
-NSTARS = 16                     # (24 until lot 6: ~1 100 cycles a frame back)
+NSTARS = 10                     # same three parallax speeds, cheaper busy frames
 
 ROWS, COLS = 5, 8
 NALIENS = ROWS * COLS
@@ -52,7 +53,7 @@ ALIEN_CELLS, ALIEN_H = 7, 8
 FORM_X0, FORM_DX = 5, 12        # cells (11, 14 before the walls)
 FORM_Y0, FORM_DY = 20, 14       # rows
 SWAY_MAX = 12
-SWAY_EVERY = 3                  # steps per row move (2 until lot 6: frame budget)
+SWAY_EVERY, SWAY_BUSY, SWAY_FLY = 3, 10, 5
 DEAD, ENTER, DIVE, HOME, FORM, BOOM = range(6)
 HOME_DX, HOME_DY = 2, 4
 ENTRY_FIRST, WAVE_GAP, LAUNCH_GAP = 20, 60, 6
@@ -74,13 +75,15 @@ RESPAWN_INVUL = 60
 SHIELD_T = 60                   # after armour took a bomb
 SHIP_HIT_X0, SHIP_HIT_X1 = 1, 5     # cells of the ship that can be hit
 SHIP_HIT_Y0, SHIP_HIT_Y1 = SHIP_Y + 2, SHIP_Y + 9
+# Visible hull in those five columns, excluding the tip and wing tips.
+BOMB_HULL = ((6, 7), (2, 9), (2, 7), (2, 9), (6, 7))
 POINTS_SEATED, POINTS_FLYING = 50, 100
 
 # Lot 6: levels.
 PASS, KAMI = 6, 7               # alien states: flies past (bonus), dives at the ship
 NORMAL, BIG, BONUS, KAMIKAZE, BOSS = range(5)   # level kinds
 LEVELS = 100
-TELEPORT_T = 60                 # steps between two levels
+TELEPORT_T = 30                 # minimum steps between two levels
 BONUS_PRIZE = 10000             # all 40 shot on a bonus level
 KAMI_PRIZE = 2000               # a kamikaze wave shot down: 2000, 4000, 8000...
 BOSS_LEVELS = (24, 49, 74, 99)  # level indexes (levels 25, 50, 75, 100)
@@ -92,8 +95,8 @@ DEMO_NEXT = {1: 2, 4: 7, 8: 24}  # attract mode: ordinary, big, kami, bonus, bos
 BIG_HP, POINTS_BIG = 2, 200
 # The boss (levels 25, 50, 75, 100; lot 10c: bigger, smooth): 24 cells x
 # 28 rows at BOSS_Y, a cell every BOSS_STEP steps, bouncing between the
-# walls; only its core (cells 9..14) takes hits, its claws swallow shots; a
-# rosette of 5 bombs every boss_gap steps, an aimed bomb half-way; shot
+# walls. Destroying a side gun removes its pair from the spread. The core
+# (cells 9..14) fires straight down and aims a bomb half-way. When shot
 # down: 5000 points, its escorts explode, a life and a 200 coin drop.
 BOSS_CELLS, BOSS_H, BOSS_Y = 24, 28, 24
 BOSS_CORE0, BOSS_CORE1 = 9, 14
@@ -102,8 +105,26 @@ BOSS_MAX_X = 80                 # its 9 bytes: never on a wall)
 BOSS_STEP = 8
 BOSS_X0 = BOSS_MAX_X // 2
 BOSS_BOOM_T = 40
+# Five expanding shock fronts, four blasts each. The boss has no escorts
+# in these slots. The x positions follow its final position on the field.
+BURSTS = (
+    ((6, 26), (12, 26), (6, 38), (12, 38)),
+    ((2, 32), (9, 20), (16, 32), (9, 44)),
+    ((0, 20), (18, 20), (0, 45), (18, 45)),
+    ((-1, 32), (9, 12), (21, 32), (9, 54)),
+    ((-1, 11), (22, 11), (-1, 57), (22, 57)),
+)
 POINTS_BOSS, POINTS_BOSS_HIT = 5000, 10
-ROSETTE = (-2, -1, 0, 1, 2)
+GUN_HP, GUN_WIDTH, POINTS_GUN = 6, 6, 500
+# Inner pair first, then the tips. The two sides can be destroyed separately.
+GUN_CELLS = (4, 19, 1, 22)
+GUN_ANGLES = (
+    ((0, 0, -1, 1), (0, 0, -1, 1)),      # ray: open fan
+    ((1, -1, 0, 0), (1, -1, 0, 0)),      # crab: crossing pincers
+    ((1, 1, 1, 1), (-1, -1, -1, -1)),    # moth: sweep right, then left
+    ((1, -1, -1, 1), (0, 0, 1, -1)),     # skull: split, then close
+)
+NOVA_KILLS, NOVA_WINDOW, NOVA_TIME = 4, 45, 90
 # Lot 7: the shop, after the 4th level of each pack (levels 4, 8 ... 100)
 # when the player has SHOP_MIN credits: (name, price) from the Warblade
 # 1.2c list, the items this game has. The game's logic is frozen while it is
@@ -181,16 +202,18 @@ def level_kind(level):
 
 
 def alien_combo(level):
-    """Small alien design x tint of the level's pack: WG2.AUX table index
-    design * 4 + tint (design pack mod 6, tint (pack div 6) mod 4)."""
+    """Begin with the sheet colours, then cycle the four tints per species."""
     pack = level // 4
-    return pack % 6 * 4 + pack // 6 % 4
+    design = pack % 6
+    if pack == 24:  # DOOM's beetle escort instead of repeating pack 0
+        design = 5
+    return design * 4 + (fleet.TINTS[design] ^ (pack // 6 % 4))
 
 
 def big_combo(level):
     """Big alien design x tint of the level's pack (WG2.AUX big table)."""
     pack = level // 4
-    return pack % 2 * 4 + pack // 6 % 4
+    return pack % 2 * 4 + (fleet.TINTS[6 + pack % 2] ^ (pack // 6 % 4))
 
 
 # Lot 10: Warblade's formations are shapes, not a full grid, and mix two
@@ -306,6 +329,8 @@ DROP_RATE = 40                  # rand8 < 40: a kill drops something (~16 %)
 S_MAX, B_MIN, B_MAX, T_MIN, T_MAX = 5, 5, 10, 3, 9
 GAUGE_POINTS = 500              # a gauge icon at its maximum
 AUTO_GAP = 4                    # autofire: a volley every 4 steps, fire held
+EASY_GAP = 10                   # EASY only: slower repeat without the bonus
+FIRE_BUFFER = 3                 # steps a tap can wait for a free shot
 KINDS = ['c10', 'c50', 'c100', 'c200', 's', 'b', 't', 'w1', 'w2', 'w3', 'auto', 'armour',
          'life', 'skull', 'e', 'x', 'lt', 'r', 'a', 'x2', 'x5', 'shield', 'freeze',
          'mark0', 'mark1', 'mark2', 'mark3', 'mark4', 'mark5', 'markdark', 'meteor', 'memory',
@@ -324,7 +349,7 @@ DROP_TABLE = [K[n] for n in KINDS for _ in range(WEIGHTS[n])]
 assert len(DROP_TABLE) == 64
 WEAPONS = [[(3, 0)], [(1, 0), (5, 0)], [(3, 0), (1, -1), (5, 1)]]   # (cell, dx) per shot
 EXTRA = ['e', 'x', 'lt', 'r', 'a']
-# What a pickup did, named mid-field for PICK_T steps (and a sound): one
+# What a pickup did, named on the side panel for PICK_T steps (and a sound): one
 # text per kind (pick_msg = the kind), then what replaces it: a gauge, the
 # armour or the lives already full (points instead), the skull's malus.
 PICK_T = 45                     # 1.5 s
@@ -339,6 +364,23 @@ PICK_TEXT = ['+10 CREDITS', '+50 CREDITS', '+100 CREDITS', '+200 CREDITS', 'EXTR
 PM_POINTS, PM_LESS_SPEED, PM_LESS_BULLET, PM_LOST = range(len(KINDS), len(KINDS) + 4)
 PM_MEGA = PM_LOST + 1           # then the M_TIERS (lot 11)
 assert len(PICK_TEXT) == PM_MEGA + 1 + len(M_TIERS) and max(map(len, PICK_TEXT)) <= 12
+
+
+# Two four-character lines on the right rail. The menu keeps the full names.
+RAIL = [
+    ('+10', 'CRED'), ('+50', 'CRED'), ('+100', 'CRED'), ('+200', 'CRED'),
+    ('SPD', '+1'), ('SHOT', '+1'), ('TIME', '+10S'),
+    ('GUN', 'X1'), ('GUN', 'X2'), ('GUN', 'X3'), ('AUTO', 'FIRE'),
+    ('HULL', '+1'), ('LIFE', '+1'), ('BAD', 'LUCK'),
+    *(('GET', ch) for ch in 'EXTRA'), ('PTS', 'X2'), ('PTS', 'X5'),
+    ('SHLD', 'ON'), ('ICE', 'ON'), *(('MARK', str(k)) for k in range(1, 7)),
+    ('DARK', 'MARK'), ('ROCK', 'RUN'), ('MEM', 'GAME'),
+    ('+1K', 'PTS'), ('+5K', 'PTS'), ('+10K', 'PTS'), ('FULL', '+PTS'),
+    ('SPD', '-1'), ('SHOT', '-1'), ('LOST', 'ITEM'),
+    ('MEGA', '+PTS'), ('XTRE', '+PTS'), ('SUPR', '+PTS'), ('EXTR', '+PTS'),
+]
+RAIL_TEXT = [a.center(4) + b.center(4) for a, b in RAIL]
+assert len(RAIL_TEXT) == len(PICK_TEXT) and all(len(s) == 8 for s in RAIL_TEXT)
 
 
 def pick_bad(msg):
@@ -428,7 +470,7 @@ class Game:
         self.obj_kind = [0] * N_OBJ
         self.s_level, self.t_level, self.weapon = 1, T_MIN, 0
         self.autofire_t = self.mult_t = self.shield_t = self.freeze_t = 0
-        self.mult, self.auto_cnt, self.extra_bits = 1, 0, 0
+        self.mult, self.auto_cnt, self.fire_buf, self.extra_bits = 1, 0, 0, 0
         self.marks, self.mark_dark, self.subgame = 0, 0, 0
         self.pick_msg = self.pick_t = 0
         self.shop, self.rank = 0, 0
@@ -438,6 +480,8 @@ class Game:
         self.e_dx = [0] * E_SHOTS
         self.boss_hp = self.boss_x = self.boss_dir = self.boss_boom = self.boss_gap = self.boss_t = 0
         self.boss_mv = 0
+        self.boss_wave = self.chain = self.nova_t = 0
+        self.boss_gun = [0, 0]
         self.hurry = self.h_x = self.h_dir = self.h_t = 0
         self.storm = self.station = 0
         self.m_speed = self.m_dist = self.m_acc = self.m_time = self.m_wait = self.m_crash = 0
@@ -450,10 +494,12 @@ class Game:
 
     def boss_setup(self):
         n = self.level // 25 + 4 * self.loop
+        self.boss_gun = [GUN_HP, GUN_HP]
         self.boss_hp = min(250, 60 + 20 * n)   # (lot 10c: x2, it moves a cell at a time)
         self.boss_x, self.boss_dir, self.boss_boom, self.boss_mv = BOSS_X0, 1, 0, BOSS_STEP
         self.boss_gap = max(16, 40 - 5 * n)
         self.boss_t = self.boss_gap
+        self.boss_wave = 0
 
     def setup_level(self):
         self.lkind = level_kind(self.level)
@@ -511,20 +557,53 @@ class Game:
     def alive(self):
         return not self.ship_state and not self.game_over
 
+    def fire_weapon(self, fire, held):
+        if not self.alive() or self.phase:
+            self.fire_buf = self.auto_cnt = 0
+            return
+        self.auto_cnt = min(EASY_GAP, self.auto_cnt + 1)
+        nova = self.chain == NOVA_KILLS
+        automatic = nova or self.autofire_t
+        if fire:
+            self.fire_buf = FIRE_BUFFER + 1
+        if self.fire_buf:
+            self.fire_buf -= 1
+        elif not held or self.auto_cnt < (AUTO_GAP if automatic else EASY_GAP) \
+                or not (automatic or (self.mode == EASY and not self.demo)):
+            return
+        free = [x for x in reversed(range(MAX_SHOTS if nova else self.shot_limit)) if not self.shot_y[x]]
+        if not free:
+            return
+        # A partial volley stays symmetric about the ship's centre line.
+        pattern = WEAPONS[min(2 if nova else self.weapon, len(free) - 1)]
+        for x, (cell, dx) in zip(free, pattern):
+            self.shot_y[x] = SHOT_Y0
+            self.shot_c[x] = self.ship_c + cell
+            self.shot_dx[x] = dx & 0xFF
+        self.auto_cnt = self.fire_buf = 0
+
+    def freeze_target(self):
+        """A frozen ship below the muzzle or outside the screen cannot be shot."""
+        return self.boss_hp or any(s not in (DEAD, BOOM) and self.shown(i)
+                                   and self.box(i)[2] < SHIP_Y for i, s in enumerate(self.a_state))
+
+    def move_ship(self, move_dir, limit):
+        """±1 uses the speed gauge, ±2 moves one cell for fine aiming."""
+        speed = 1 if abs(move_dir) == 2 else self.s_level + 1
+        if move_dir > 0:
+            self.ship_c = min(self.ship_c + speed, limit)
+        elif move_dir < 0:
+            self.ship_c = max(self.ship_c - speed, 0)
+
     def step(self, move_dir=0, fire=False, held=False):
-        """move_dir: -1 left, 0, 1 right; fire: a new press; held: fire is
-        held down (autofire)."""
+        """Negative moves left, positive right. Fire is a tap, held repeats."""
         if self.shop or self.station:   # (the game waits for the screen)
             return
         if self.storm:
             self.storm_step(move_dir, held)
             return
-        speed = self.s_level + 1
         if self.alive():
-            if move_dir > 0:
-                self.ship_c = min(self.ship_c + speed, SHIP_MAX)
-            elif move_dir < 0:
-                self.ship_c = max(self.ship_c - speed, 0)
+            self.move_ship(move_dir, SHIP_MAX)
         for x in range(MAX_SHOTS):
             y = self.shot_y[x]
             if y:
@@ -532,18 +611,7 @@ class Game:
                 c = (self.shot_c[x] + self.shot_dx[x]) & 0xFF
                 self.shot_c[x] = c
                 self.shot_y[x] = y if y >= FIELD_TOP and c < FIELD_CELLS else 0
-        volley = self.autofire_t and held and not self.auto_cnt
-        self.auto_cnt = (self.auto_cnt + 1) % AUTO_GAP
-        if (fire or volley) and self.alive() and not self.phase:
-            for cell, dx in WEAPONS[self.weapon]:
-                for x in reversed(range(self.shot_limit)):
-                    if not self.shot_y[x]:
-                        self.shot_y[x] = SHOT_Y0
-                        self.shot_c[x] = self.ship_c + cell
-                        self.shot_dx[x] = dx & 0xFF
-                        break
-                else:
-                    break
+        self.fire_weapon(fire, held)
         for k in range(E_SHOTS):
             y = self.e_y[k]
             if y:
@@ -562,20 +630,30 @@ class Game:
                 y -= 192 - FIELD_TOP
                 self.star_col[i] = (self.star_col[i] + 17) % STAR_COLS
             self.star_y[i] = y
-        if self.freeze_t:               # frozen: only explosions go on
+        if self.phase:
+            if self.alive():
+                self.pickups()
+            self.ship_timers()
+            self.level_step()
+            return
+        if self.freeze_t and self.freeze_target():
             for i in range(NALIENS):
                 if self.a_state[i] == BOOM:
                     self.alien(i)
         else:
             self.launch()
-            self.sway()
-            self.dive()
+            if not self.freeze_t:
+                self.sway()
+                self.dive()
             for i in range(NALIENS):
                 self.alien(i)
-            self.boss_move()
-            self.hurry_move()
+            if not self.freeze_t:
+                self.boss_move()
+                self.hurry_move()
         if self.boss_boom:
             self.boss_boom -= 1
+            if self.boss_boom and not self.boss_boom % BOOM_T:
+                self.boss_burst()
         self.flying = [i for i in reversed(range(NALIENS)) if self.target(i) and self.shown(i)]
         for x in reversed(range(MAX_SHOTS)):
             if self.shot_y[x]:
@@ -599,8 +677,16 @@ class Game:
                     self.invul_t = RESPAWN_INVUL
                 else:
                     self.game_over = 1
-        elif self.invul_t:
+        elif self.invul_t and not self.phase:
             self.invul_t -= 1
+        if self.pick_t:
+            self.pick_t -= 1
+        if self.phase:
+            return
+        if self.nova_t:
+            self.nova_t -= 1
+            if not self.nova_t:
+                self.chain = 0
         if self.autofire_t:
             self.autofire_t -= 1
         if self.mult_t:
@@ -611,14 +697,14 @@ class Game:
             self.shield_t -= 1
         if self.freeze_t:
             self.freeze_t -= 1
-        if self.pick_t:
-            self.pick_t -= 1
 
     # --- levels -------------------------------------------------------------
     def level_step(self):
         if self.game_over:              # (levels went on behind GAME OVER)
             return
         if self.phase:                  # teleporting
+            if self.clear_t == 1 and (any(self.obj_y) or self.ship_state):
+                return
             self.clear_t -= 1
             if not self.clear_t:
                 self.phase = 0
@@ -627,9 +713,7 @@ class Game:
         self.level_t = min(0xFFFF, self.level_t + 1)
         if not self.hurry and self.level_t >= HURRY_T and self.lkind in (NORMAL, BIG):
             self.hurry, self.h_x, self.h_dir, self.h_t = 1, 0, 1, HURRY_FIRE
-        # (objects still falling hold the end: the boss's life and coin were
-        # wiped 40 steps after it fell, half-way down; bug hunt 6)
-        if self.entry_w != ROWS or any(self.a_state) or self.boss_hp or self.boss_boom or any(self.obj_y):
+        if self.entry_w != ROWS or any(self.a_state) or self.boss_hp or self.boss_boom:
             return
         if self.lkind == BONUS and self.bonus_kills == NALIENS:
             self.add_score(BONUS_PRIZE)
@@ -637,12 +721,12 @@ class Game:
         self.level_over()
 
     def level_over(self):
-        """The teleport: shots, bombs, objects and the saucer gone."""
+        """Clear danger immediately. The last drops stay collectible."""
         self.phase, self.clear_t = 1, TELEPORT_T
         self.hurry = 0
         self.shot_y = [0] * MAX_SHOTS
         self.e_y = [0] * E_SHOTS
-        self.obj_y = [0] * N_OBJ
+        self.fire_buf = 0
 
     def teleported(self):
         """The teleport is over: a sub-game whose icon was caught, then the
@@ -666,6 +750,7 @@ class Game:
             self.level = 0
             self.loop = min(255, self.loop + 1)   # (wrapped to 0: easy again)
         self.setup_level()
+        self.entry_t = 1                # the LEVEL banner already gave warning
 
     # --- shop (lot 7) -------------------------------------------------------
     def can_buy(self, item):
@@ -752,11 +837,7 @@ class Game:
     def storm_step(self, move_dir, held):
         alive = not self.ship_state
         if alive:
-            speed = self.s_level + 1
-            if move_dir > 0:
-                self.ship_c = min(self.ship_c + speed, M_SHIP_MAX)
-            elif move_dir < 0:
-                self.ship_c = max(self.ship_c - speed, 0)
+            self.move_ship(move_dir, M_SHIP_MAX)
         if alive and held:
             self.m_speed = min(M_SPEED_MAX, self.m_speed + M_ACC)
         else:
@@ -1029,6 +1110,7 @@ class Game:
             if self.lkind != BOSS:                   # lot 11: the level ends now
                 self.a_state = [DEAD] * NALIENS
                 self.entry_w = ROWS
+                self.obj_y = [0] * N_OBJ
                 self.level_over()
         else:
             self.subgame = 2
@@ -1038,16 +1120,34 @@ class Game:
         self.a_state[i] = BOOM
         self.a_timer[i] = BOOM_T
 
+    def shot_kill(self, i):
+        self.explode(i)
+        if not self.alive() or self.chain == NOVA_KILLS:
+            return
+        self.chain += 1
+        # ship_timers runs at the end of this same step.
+        self.nova_t = NOVA_WINDOW + 1
+        if self.chain == NOVA_KILLS:
+            self.nova_t = NOVA_TIME + 1
+            self.e_y = [0] * E_SHOTS
+
     def shoot(self, x):
         c, y = self.shot_c[x], self.shot_y[x]
         if self.boss_hp and self.boss_x <= c <= self.boss_x + BOSS_CELLS - 1 \
                 and y <= BOSS_Y + BOSS_H - 1 and y + SHOT_H - 1 >= BOSS_Y:
-            self.shot_y[x] = 0          # the wings swallow it, the core bleeds
-            if self.boss_x + BOSS_CORE0 <= c <= self.boss_x + BOSS_CORE1:
+            self.shot_y[x] = 0
+            offset = c - self.boss_x
+            if BOSS_CORE0 <= offset <= BOSS_CORE1:
                 self.boss_hp -= 1
                 self.add_score(POINTS_BOSS_HIT)
                 if not self.boss_hp:
                     self.boss_down()
+            elif offset < GUN_WIDTH or offset >= BOSS_CELLS - GUN_WIDTH:
+                side = int(offset >= BOSS_CELLS - GUN_WIDTH)
+                if self.boss_gun[side]:
+                    self.boss_gun[side] -= 1
+                    if not self.boss_gun[side]:
+                        self.add_score(POINTS_GUN)
             return
         # seated: the one band a shot can touch, then the column
         r = shot_row(y)
@@ -1057,7 +1157,7 @@ class Game:
                 i = r * COLS + dx // FORM_DX
                 if self.a_state[i] == FORM and not self.a_big[i]:
                     self.shot_y[x] = 0
-                    self.explode(i)
+                    self.shot_kill(i)
                     self.add_score(POINTS_SEATED)
                     self.drop(i)
                     return
@@ -1069,11 +1169,11 @@ class Game:
                     self.a_hp[i] -= 1
                     if self.a_hp[i]:            # dented
                         return
-                    self.explode(i)
+                    self.shot_kill(i)
                     self.add_score(POINTS_BIG)
                     self.drop_mark(i)
                     return
-                self.explode(i)
+                self.shot_kill(i)
                 self.add_score(POINTS_FLYING)
                 if self.lkind == BONUS:
                     self.bonus_kills += 1
@@ -1088,8 +1188,11 @@ class Game:
     def ship_hits(self):
         for k in reversed(range(E_SHOTS)):
             y = self.e_y[k]
-            if y and self.ship_c + SHIP_HIT_X0 <= self.e_c[k] <= self.ship_c + SHIP_HIT_X1 \
-                    and y <= SHIP_HIT_Y1 and y + BOMB_H - 1 >= SHIP_HIT_Y0:
+            col = self.e_c[k] - self.ship_c - SHIP_HIT_X0
+            if not y or not 0 <= col < len(BOMB_HULL):
+                continue
+            top, bottom = BOMB_HULL[col]
+            if y <= SHIP_Y + bottom and y + BOMB_H - 1 >= SHIP_Y + top:
                 self.e_y[k] = 0
                 if self.armour:
                     self.armour -= 1
@@ -1121,8 +1224,12 @@ class Game:
         mid = self.boss_x + BOSS_CELLS // 2
         if not self.boss_t:
             self.boss_t = self.boss_gap
-            for dx in ROSETTE:
-                self.bomb(BOSS_Y + BOSS_H, mid, dx)
+            self.bomb(BOSS_Y + BOSS_H, mid, 0)
+            angles = GUN_ANGLES[self.level // 25][self.boss_wave]
+            self.boss_wave ^= 1
+            for i, (muzzle, dx) in enumerate(zip(GUN_CELLS, angles)):
+                if self.boss_gun[i % 2]:
+                    self.bomb(BOSS_Y + BOSS_H, self.boss_x + muzzle, dx)
         elif self.boss_t == self.boss_gap // 2:
             self.bomb(BOSS_Y + BOSS_H, mid, (mid < self.ship_c + 3) - (mid > self.ship_c + 3))
 
@@ -1146,19 +1253,28 @@ class Game:
                 self.e_y[k], self.e_c[k], self.e_dx[k] = y, c, dx & 0xFF
                 return
 
+    def boss_burst(self):
+        for i, (x, y) in enumerate(BURSTS[(BOSS_BOOM_T - self.boss_boom) // BOOM_T]):
+            self.a_x[i], self.a_y[i] = self.boss_x + x, y
+            self.explode(i)
+
     def boss_down(self):
         self.entry_w = ROWS
+        self.boss_gun = [0, 0]
+        self.e_y = [0] * E_SHOTS
         self.add_score(POINTS_BOSS)
         self.boss_boom = BOSS_BOOM_T
         for i in range(NALIENS):
             if self.a_state[i] not in (DEAD, BOOM):
                 self.explode(i)
+        self.boss_burst()
         for kind, k in (('life', 0), ('c200', 1)):
             self.obj_y[k] = BOSS_Y + 8
             self.obj_k[k] = (self.boss_x + BOSS_CELLS // 2) // 7 - k
             self.obj_kind[k] = K[kind]
 
     def kill(self):
+        self.chain = self.nova_t = 0
         self.ship_state = DEATH_T
         self.lives -= 1
 
@@ -1214,9 +1330,12 @@ class Game:
             self.entry_t = entry_params(self.level)[1]
 
     def sway(self):
-        self.sway_t = (self.sway_t + 1) % SWAY_EVERY     # one row every 3 steps
-        if self.sway_t:
+        self.sway_t += 1
+        if self.sway_t < SWAY_EVERY:
             return
+        if self.sway_t < SWAY_BUSY and sum(s not in (DEAD, FORM) for s in self.a_state) >= SWAY_FLY:
+            return
+        self.sway_t = 0
         r = self.sway_row
         self.row_off[r] = self.form_off
         self.row_anim[r] ^= 1
@@ -1332,6 +1451,7 @@ class Game:
                 'freeze_t': self.freeze_t.to_bytes(2, 'little'),
                 'mult': bytes([self.mult]),
                 'auto_cnt': bytes([self.auto_cnt]),
+                'fire_buf': bytes([self.fire_buf]),
                 'extra_bits': bytes([self.extra_bits]),
                 'marks': bytes([self.marks]),
                 'mark_dark': bytes([self.mark_dark]),
@@ -1366,6 +1486,10 @@ class Game:
                 'kami_dy': bytes([self.kami_dy]),
                 'e_dx': bytes(self.e_dx),
                 'boss_hp': bytes([self.boss_hp]),
+                'boss_gun': bytes(self.boss_gun),
+                'boss_wave': bytes([self.boss_wave]),
+                'chain': bytes([self.chain]),
+                'nova_t': bytes([self.nova_t]),
                 'boss_x': bytes([self.boss_x]),
                 'boss_dir': bytes([self.boss_dir & 0xFF]),
                 'boss_boom': bytes([self.boss_boom]),
