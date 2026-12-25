@@ -1,7 +1,8 @@
 ; messages.inc -- the game's own texts (the original's are not reused).
 ; A message is a NUL-terminated string; "|" starts a new line, "^" inserts the
 ; inventory name (or typed noun), "#" the number in msgnum, "$" accessible
-; stock, "!" the travel stop reason, "~" the first unknown word (12 chars).
+; stock, "%" the plural S unless msgnum = 1,
+; "!" the travel stop reason, "~" the first unknown word (12 chars).
 ; Three lines, 37 characters after the indicator/indent; the last column is
 ; reserved and expanded names are clipped to prevent scrolling.
 
@@ -15,7 +16,7 @@ m_notfood:  .byte   "YOU CAN'T EAT THAT.", 0
 m_usedrink: .byte   "PLEASE USE 'DRINK'.", 0
 m_hours:    .byte   "DURATION? E.G. 10 MIN OR 1 H", 0
 m_ounces:   .byte   "HOW MANY OUNCES? ESC CANCELS.", 0
-m_travel:   .byte   "TRAVEL: # MINUTES.|!", 0
+m_travel:   .byte   "TRAVEL: # MINUTE%.|!", 0
 m_moving:   .byte   "TRAVELLING: # MIN.", 0
 m_edge:     .byte   "STOP HERE. THE MAP ENDS AHEAD.", 0
 m_water:    .byte   "WATER AHEAD. USE SWIM TO CROSS.", 0
@@ -25,21 +26,24 @@ m_dark:     .byte   "IT IS TOO DARK TO TRAVEL.", 0
 m_nolight:  .byte   "NOT ENOUGH LIGHT.", 0
 .segment "ENVIRON"
 ; Meals and drinks already have the simulation loaded when printing results.
-m_ate:      .byte   "YOU ATE # OUNCES.|ACCESSIBLE BEFORE: $ OZ.", 0
-m_drank:    .byte   "YOU DRANK # OUNCES.|ACCESSIBLE BEFORE: $ OZ.", 0
+m_ate:      .byte   "YOU ATE # OUNCE%.|ACCESSIBLE BEFORE: $ OZ.", 0
+m_drank:    .byte   "YOU DRANK # OUNCE%.|ACCESSIBLE BEFORE: $ OZ.", 0
 .segment "TEXT"
 m_food_object: .byte "NAME A FOOD. TRY EAT CHEESE.",0
 m_drink_object: .byte "TRY DRINK WATER.",0
-m_rested:   .byte   "YOU RESTED # HOURS.", 0
-m_waited:   .byte   "YOU WAITED # HOURS.", 0
-m_wait_minutes: .byte "YOU WAITED # MINUTES.",0
+m_rested:   .byte   "YOU RESTED # HOUR%.", 0
+m_waited:   .byte   "YOU WAITED # HOUR%.", 0
+m_wait_minutes: .byte "YOU WAITED # MINUTE%.",0
 m_goal:     .byte   "YOU HAVE REACHED THE RANGER OUTPOST.|YOU SURVIVED. PRESS A KEY.", 0
 m_dead:     .byte   "YOU DID NOT SURVIVE THE WILDERNESS.|PRESS A KEY.", 0
-m_weak:     .byte   "YOU ARE VERY WEAK. REST, EAT AND DRINK.", 0
+m_weak:     .byte   "VERY WEAK. REST, EAT AND DRINK.", 0
 
+; The fixed-map encounter handler writes the matching species and options
+; here before the view replaces OUTDOOR. Native discoveries keep this text.
 m_fauna_stop: .byte "A DISCOVERY INTERRUPTS YOUR ACTION.",0
+m_fauna_end:
 
-m_rest_minutes: .byte "YOU RESTED # MINUTES.",0
+m_rest_minutes: .byte "YOU RESTED # MINUTE%.",0
 m_duration_end: .byte "REQUESTED TRAVEL TIME ENDED.",0
 m_pace: .byte "TERRAIN OR PACE PREVENTS THIS STEP.",0
 m_escape_end: .byte "STOPPED BY ESC.",0
@@ -83,7 +87,7 @@ w_period:   .byte   "NIGHTDAWN AM   PM   DUSK "
 
 .segment "TEXT"
 .segment "GDATA"
-m_dead_travel: .byte "YOU DID NOT SURVIVE THE WILDERNESS.|TRAVEL: # MINUTES. PRESS A KEY.",0
-m_goal_travel: .byte "RANGER OUTPOST REACHED. YOU SURVIVED.|TRAVEL: # MINUTES. PRESS A KEY.",0
-m_weak_travel: .byte "VERY WEAK. REST, EAT AND DRINK.|TRAVEL: # MINUTES.|!",0
+m_dead_travel: .byte "YOU DIED.|TRAVEL: # MINUTE%.",0
+m_goal_travel: .byte "RANGERS REACHED.|TRAVEL: # MINUTE%.",0
+m_weak_travel: .byte "VERY WEAK. REST, EAT AND DRINK.|TRAVEL: # MINUTE%.|!",0
 .segment "TEXT"

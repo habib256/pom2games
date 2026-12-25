@@ -37,11 +37,21 @@ def stationary_lifetime():
 
 
 
+def load_filters(idle, done):
+    # The filter and probability routines live in WILDSIT. Load it directly
+    # instead of relying on a goal check to change the current overlay.
+    address, target = L['idle'], L['overlay_load']
+    code = bytes((0xA9, 10, 0x20, target & 255, target >> 8,
+                  0x4C, address & 255, address >> 8))
+    return ([idle] + call(['env_day']) + [done, idle] + a2test.pokes(address, code)
+            + [f'until:{address+5:04X}:6000', idle])
+
+
 def main():
     stationary_lifetime()
     idle = L.until('idle',20000)
     done = f'until:{L["idle"]+3:04X}:6000'
-    steps = [idle] + call(['env_day']) + [done,idle] + call(['at_goal']) + [done,idle]
+    steps = load_filters(idle, done)
     addr,target = L['idle'],L['fauna_eligible']
     code = bytes((0x20,target&255,target>>8,0x08,0x68,0x8D,0xFF,0x95,0x4C,addr&255,addr>>8))
     steps += a2test.pokes(addr, code)
@@ -56,7 +66,7 @@ def main():
         assert bool(data[0]&1)==fixture[2],(fixture,data)
     print('  162 original filter fixtures: all species and six criteria OK')
 
-    steps = [idle] + call(['env_day']) + [done,idle] + call(['at_goal']) + [done,idle] + call(['fauna_probability'])
+    steps = load_filters(idle, done) + call(['fauna_probability'])
     probabilities = []
     for species,rate in enumerate((80,40,100)):
         for level in (1,4,10):
@@ -120,8 +130,9 @@ def main():
         steps+=hours('NATURE',0)+[L.peek('nature_frequency')]
         steps+=hours('REST',1)+[L.peek('animal_kind')]
         steps+=hours('NATURE',5)+[L.peek('nature_frequency')]
-        # Dawn permits bear/cougar; a second successful roll replaces the bear.
-        steps+=poke('s_hour',5)+[L.poke('fauna_rng',4)]
+        # On generated terrain NATURE 5 scales the shared stream. The
+        # first eligible interval now produces a snake and ends REST.
+        steps+=poke('s_hour',5)
         steps+=hours('REST',1)+[L.peek('animal_kind'),'peek:2000:8192',
                               L.peek('s_elap',5),L.peek('scene_minutes')]
         steps+=['key:STATUS\r','wait:1',L.until('wait_key',6000),'key: ','wait:1',idle,
@@ -129,11 +140,11 @@ def main():
         steps+=hours('NATURE',101)+[L.peek('nature_frequency'),'peek:0400:1024']
         steps+=hours('NATURE',100)+[L.peek('nature_frequency')]
         r=a2test.run(disk,steps,emulator=a2test.A2SHOT,timeout=900)
-    assert r.dumps[0:4]==[b'\0',b'\0',b'\5',b'\0'],r.dumps[0:4]
-    expected=scene_ref.render(m,12*256,8*256,140)
+    assert r.dumps[0:4]==[b'\0',b'\0',b'\5',b'\x08'],r.dumps[0:4]
+    expected=scene_ref.render(m,12*256,8*256,140,(8,12*256,8*256,140))
     assert view_rows(r.dumps[4])==expected
-    assert abs(fp(r.dumps[5])-2)<1e-6 and r.dumps[6]==b'\0'
-    assert r.dumps[7:9]==[b'\5',b'\0'],r.dumps[7:9]
+    assert abs(fp(r.dumps[5])-1.5)<1e-6 and r.dumps[6]==b'\0'
+    assert r.dumps[7:9]==[b'\5',b'\x08'],r.dumps[7:9]
     # STATUS borrows HGR for the goal calculation. Compare displayed rows
     # and the retained terrain cache; unused bytes can contain SIM scratch.
     before = [r.dumps[4][a2test.hgr_offset(y):a2test.hgr_offset(y)+40] for y in range(176)]
@@ -142,7 +153,7 @@ def main():
                           [y for y,(a,b) in enumerate(zip(before,after)) if a!=b])
     assert r.dumps[10]==b'\5' and 'FREQUENCY MUST' in '\n'.join(text_screen(r.dumps[11]))
     assert r.dumps[12]==b'\x64'
-    print('  NATURE settings persist; original REST skips encounter draws and STATUS preserves the view OK')
+    print('  NATURE 0 suppresses encounters; NATURE 5 interrupts REST at 30 min; STATUS preserves the snake and view OK')
     print('Fauna: OK')
 
 

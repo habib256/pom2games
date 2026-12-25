@@ -140,8 +140,8 @@ inventory_redraw:
         jsr     puts
         .byte " OZ",0
         jmp     @line
-@uses:  cpx     #41
-        bcc     @line
+@uses:  cpx     #39             ; matches and fuel have uses, the lens does not
+        beq     @line
         cpx     #52
         bcs     @line
         cpx     #43             ; sunglasses are equipment, not a consumable

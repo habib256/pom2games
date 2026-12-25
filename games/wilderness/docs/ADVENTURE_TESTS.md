@@ -8,19 +8,42 @@ modèle Python ne suffisent pas à établir cette parité.
 
 ## Exécution
 
-Depuis `wilderness/`, avec les disques originaux déjà extraits localement :
+Depuis `games/wilderness/`, la série ordinaire utilise la carte générée.
+Pour la comparaison, deux faces locales sont nécessaires.
+
+| Face | Fichiers acceptés par ordre de préférence |
+|---|---|
+| Programme | `build/SIERRA.woz`, `original/WILDERNESS.woz`, `original/extras/Wilderness - Sierra Nevadas.a2r` |
+| Données | `build/JOURNEY.dsk`, `original/extras/Wilderness - Journey.a2r` |
 
 ```sh
 make test
+make prepare-original
 make test-original
 python3 tests/test_adventure.py --scenario overnight
 ```
 
-Les prérequis sont `build/SIERRA.woz`, `build/JOURNEY.dsk`,
-`build/files/TOPO.B`, les modules du port et a2shot. `make extract` prépare
-les données originales ; elles restent hors git. Les nouvelles sondes de géographie préparent aussi
-`build/re_geography/heights.bin` et `types.bin`. Un prérequis absent,
-une question inattendue, un délai dépassé ou une différence fait échouer
+[`tools/reference.py`](../tools/reference.py) vérifie les prérequis sans
+accès au réseau. L'option `--prepare` de `make prepare-original` sert à
+générer les données manquantes à partir des deux images locales, dont
+`build/files/TOPO.B`, les fenêtres de modules, la mémoire initiale et
+`build/re_geography/heights.bin` et `types.bin`. Les extractions restent
+hors Git. Conserver un répertoire de travail par jeu de sources, car la
+préparation réutilise les fichiers présents.
+
+En l'absence de WOZ, [reference_flux.py](../tools/reference_flux.py)
+utilise les captures A2R2 locales de la face programme. Il repère le
+chevauchement de deux tours dans le flux décodé et conserve un tour
+complet de chaque piste avec ses intervalles entre secteurs. La sélection
+exige 16 secteurs lisibles pour chacune des 35 pistes. La relecture de la
+WOZ en lecture seule doit restituer les mêmes suites de bits. Cette
+méthode a permis de démarrer le programme dans POM2 et de relever les
+37 632 points de géographie. Aucun de ces fichiers de travail n'entre
+dans la préversion. Pour contrôler le lecteur sans support d'origine,
+lancer `python3 tests/test_reference_flux.py`. Le test utilise des pistes
+synthétiques et vérifie aussi le refus d'une piste incomplète.
+
+Un prérequis absent, une question inattendue, un délai dépassé ou une différence fait échouer
 la commande. Aucun scénario en erreur n'est présenté comme réussi.
 
 ## Méthode et preuves
@@ -66,12 +89,15 @@ mange 8 oz de fromage depuis le sac puis se repose une heure.
 | `overnight` | 10 | 0 différence |
 | `travel` | 10 | 0 différence |
 | `discovery` | 10 | 0 différence |
-| `march` | 61 | 0 différence ; crash → x70/y86 |
-| `encounter` | 83 | 0 différence ; ours, crotale, SCARE échoués, venin et soins |
+| `march` | 61 | 0 différence jusqu’à x70/y86 |
+| `encounter` | 83 | 0 différence jusqu’à x80/y86, ours, crotale, échecs de SCARE, venin et soins |
 
-Les cinq scénarios courts sont conservés dans `build/comparison-stage17/`,
-la marche dans `build/comparison-stage16/`. Ils utilisent la géographie Sierra
-native, sans cabane ajoutée ni déplacement imposé dans la mémoire du jeu.
+Les sept scénarios totalisent 185 commandes et sept contrôles de départ.
+Ils ont été rejoués avec les mêmes empreintes des trois images des deux
+moteurs. Ils utilisent la géographie Sierra native, sans cabane ajoutée
+ni déplacement imposé dans la mémoire du jeu. L’exécution avec
+`--scenario all` écrit un `report.json` par scénario dans
+`build/adventure/`. L’option `--out` permet de choisir un autre dossier.
 
 Le vent et le ressenti concordent désormais sur ces aventures, avec les
 mêmes tirages aléatoires et la même cadence de santé. WALK utilise la charge,
@@ -83,7 +109,7 @@ Les actions sans déplacement conservent leurs propres tirages de ressources.
 
 Les interactions natives consultent les 224 × 168 positions originales,
 y compris les cellules impaires, le type rivière/lac et les bois.
-`test_geography.py --original` compare 37 632 positions à la routine originale.
+`python3 tests/test_geography.py` compare 37 632 positions à la routine originale.
 Le rendu reste une carte de 112 × 84 cellules ; les images ne sont donc pas
 une reproduction exacte de la géographie fine. La cabane native doit être
 trouvée pendant l’aventure ; elle n’est pas préplacée sur la carte de comparaison.

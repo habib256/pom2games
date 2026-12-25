@@ -15,6 +15,10 @@ module_medical_command:
         lda     #0
         sta     care_minutes
         lda     verb
+        cmp     #V_TREAT
+        jeq     care_splint
+        cmp     #V_MAKE
+        jeq     care_splint
         cmp     #26             ; STOP BLEEDING
         bne     @shield
         lda     noun
@@ -53,6 +57,15 @@ module_medical_command:
         jmp     care_apply
 @medicine:
         lda     noun
+        cmp     #93             ; USE SPLINT
+        jeq     care_splint
+        cmp     #9              ; USE TENT
+        bne     :+
+        lda     verb
+        cmp     #V_USE
+        jne     care_unsupported
+        jmp     do_camp_task
+:       lda     noun
         cmp     #53
         bne     :+
         lda     verb
@@ -145,6 +158,78 @@ care_ok:
         lda     #<m_ok
         ldx     #>m_ok
         jmp     message
+
+; Generated-map action. Treat one current fracture, without leaving the
+; shared selector 3 set (it would also treat the other limb or a later injury).
+care_splint:
+        lda     MAP+37
+        bne     care_unsupported
+        lda     verb
+        cmp     #V_TREAT
+        beq     @target
+        cmp     #V_USE
+        beq     :+
+        cmp     #V_MAKE
+        bne     care_unsupported
+:       lda     noun
+        cmp     #93
+        bne     care_unsupported
+        ; With both fractures untreated, the leg has the lower health floor.
+        ldx     #2
+        lda     injury_active,x
+        beq     @arm
+        lda     injury_treated,x
+        beq     @gear
+        bne     @arm
+@target:
+        lda     noun
+        cmp     #111            ; TREAT ARM
+        beq     @arm
+        cmp     #112            ; TREAT LEG
+        bne     care_unsupported
+        ldx     #2
+        bne     @check
+@arm:   ldx     #1
+@check: lda     injury_active,x
+        beq     @none
+        lda     injury_treated,x
+        bne     @none
+@gear:  stx     splint_limb
+        ldx     #60             ; reachable rope and a cutting tool
+        jsr     have
+        bcc     @missing
+        ldx     #59
+        jsr     have
+        bcs     @apply
+        ldx     #58
+        jsr     have
+        bcc     @missing
+@apply: ldx     splint_limb
+        lda     #1
+        sta     injury_treated,x
+        cpx     #1
+        beq     @arm_msg
+        lda     #<splint_leg
+        ldx     #>splint_leg
+        jmp     @done
+@arm_msg:
+        lda     #<splint_arm
+        ldx     #>splint_arm
+@done:  jsr     message
+        lda     #30
+        jmp     task_minutes
+@none:  lda     #<splint_none
+        ldx     #>splint_none
+        jmp     message
+@missing:
+        lda     #<splint_gear
+        ldx     #>splint_gear
+        jmp     message
+splint_limb: .byte 0
+splint_arm:  .byte "ARM SPLINTED. 30 MINUTES.",0
+splint_leg:  .byte "LEG SPLINTED. 30 MINUTES.",0
+splint_none: .byte "NO UNTREATED FRACTURE FOR THIS.",0
+splint_gear: .byte "NEED ROPE AND A KNIFE OR AXE.",0
 care_use_message: .byte "PLEASE USE 'USE'.",0
 care_argument_message: .byte "MEDICINES USE ONE DOSE AT A TIME.|OMIT THE NUMBER AND UNIT.",0
 care_invalid_message: .byte "THAT ACTION DOES NOT APPLY HERE.",0

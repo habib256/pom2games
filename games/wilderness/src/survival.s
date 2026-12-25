@@ -9,6 +9,22 @@ module_survival_clock:
         lda     act
         cmp     #1
         beq     @travel
+        ; Generated maps credit only time actually spent resting. A wildlife
+        ; interruption can end the action at any of these clock boundaries.
+        lda     MAP+37
+        bne     @age
+        lda     verb
+        cmp     #V_REST
+        beq     @rest
+        cmp     #V_CAMP
+        beq     @rest
+        cmp     #V_EXER
+        bne     @age
+@rest:  fld     s_step
+        jsr     rest_credit
+        fld     s_elap
+        fst     s_last+10
+@age:
         jsr     fauna_age       ; travel ages animals in module_fauna instead
         jmp     @clock
 @travel:
@@ -85,6 +101,8 @@ module_rest_prepare:
         sta     resource_retention_due
         lda     #30
         sta     health_period
+        lda     MAP+37          ; keep the reference game's advance credit
+        beq     @done
         lda     verb
         cmp     #V_WAIT
         beq     @done
@@ -92,9 +110,7 @@ module_rest_prepare:
         ldy     minutes
         jsr     GIVAYF
         fst     t1
-        fop     FMULT, sv_0_05
-        fop     FSUB, s_defr     ; original credits requested rest before clock
-        fst     s_defr
+        jsr     rest_credit
         fld     t1
         fop     FMULT, sv_0_017
         jsr     AYINT
@@ -107,6 +123,14 @@ module_rest_prepare:
         fst     s_rest
 @done:  jmp     module_fauna_cap
 
+.segment "GCODE"
+rest_credit:
+        fop     FMULT, sv_0_05
+        fop     FSUB, s_defr
+        fst     s_defr
+        rts
+
+.segment "ENVIRON"
 module_meal_prepare:
         lda     #1
         sta     resource_retention_due
@@ -141,24 +165,27 @@ module_meal_prepare:
 
 ; T0B/S0D converts each condition to an integer percent before multiplying.
 ; This includes the truncation to 99% for a small positive deficit.
+; Transient detail for the loss screen, overwritten on every health tick.
+; A restored game cannot be dead, so these rows never belong in the save.
+.segment "BSS"
+health_keep: .res 3
+.segment "ENVIRON"
 module_health:
         jsr     injury_health
         fld     s_injury_factor
         fst     t1
-        lda     #0
-        sta     g0
+        ldx     #0
 @condition:
-        ldx     g0
+        stx     g0
+        lda     #100
+        sta     health_keep,x
         lda     cdef_lo,x
         ldy     cdef_hi,x
         jsr     MOVFM
         jsr     clamp0
         ldx     g0
+        ldy     cdef_hi,x
         lda     cdef_lo,x
-        pha
-        lda     cdef_hi,x
-        tay
-        pla
         tax
         jsr     MOVMF
         lda     FAC
@@ -176,20 +203,21 @@ module_health:
         jsr     $EA39          ; native multiplies by 10 twice, then INT
         jsr     $EA39
         jsr     AYINT
-        lda     $A0
-        ldy     $A1
+        ldx     g0
+        lda     $A1
+        sta     health_keep,x
+        tay
+        lda     #0
         jsr     GIVAYF
         fst     t2
         fld     f_100
         fop     FDIV, t2
         fop     FMULT, t1
         fst     t1
-@next:  inc     g0
-        lda     g0
-        cmp     #3
-        bcs     :+
-        jmp     @condition
-:
+@next:  ldx     g0
+        inx
+        cpx     #3
+        jcc     @condition
         fld     f_hmax
         fop     FMULT, t1
         fop     FMULT, s_therm_factor
@@ -244,6 +272,18 @@ module_fauna_cap:
 module_outdoor_fauna_cap:
         ldx     animal_kind
         beq     @done
+        lda     fauna_alert
+        cmp     #1
+        bne     @limit
+        ldy     @offsets-6,x
+        ldx     #0
+@copy:  lda     @stops,y
+        sta     m_fauna_stop,x
+        iny
+        inx
+        cmp     #0
+        bne     @copy
+@limit:
         lda     #60
         sec
         sbc     animal_age
@@ -251,6 +291,14 @@ module_outdoor_fauna_cap:
         bcs     @done
         sta     health_period
 @done:  rts
+@offsets: .byte 0, @cougar-@stops, @snake-@stops
+@stops: .byte "BEAR. SCARE OR IGNORE.",0
+@cougar: .byte "COUGAR. SCARE OR IGNORE.",0
+@snake: .byte "RATTLESNAKE. MOVE OR IGNORE.",0
+@end:
+        .assert @cougar-@stops <= m_fauna_end-m_fauna_stop, error
+        .assert @snake-@cougar <= m_fauna_end-m_fauna_stop, error
+        .assert @end-@snake <= m_fauna_end-m_fauna_stop, error
 
 .segment "ENVIRON"
 
@@ -258,9 +306,11 @@ sv_last_lo: .byte <s_last, <(s_last+5), <(s_last+10)
 sv_last_hi: .byte >s_last, >(s_last+5), >(s_last+10)
 sv_since_lo: .byte <s_drink, <s_eat, <s_rest
 sv_since_hi: .byte >s_drink, >s_eat, >s_rest
+.segment "RODATA"
 sv_food_water: .byte 5,0,25,0,0,20,0,60,0,20,50,20,80,60,90
+.segment "ENVIRON"
 sv_0_05: .byte $7C,$4C,$CC,$CC,$CD ; 0.05
-sv_0_017: .byte $7B,$0B,$43,$95,$81 ; 0.017
+sv_0_017 = th_0_017             ; same float, same SIM image
 sv_0_8: .byte $80,$4C,$CC,$CC,$CD ; 0.8
 sv_0_007: .byte $79,$65,$60,$41,$89 ; 0.007
 sv_495: .byte $89,$77,$80,$00,$00 ; 495.0

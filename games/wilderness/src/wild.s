@@ -105,6 +105,7 @@ start:
 .segment "LOWCODE"
 quit:   lda     #0
         sta     WNDTOP
+        jsr     HOME            ; text_finish leaves CV just below row 23
         jmp     apple2_exit
 
 ; view_full -- draw the whole view from (px, py) toward heading

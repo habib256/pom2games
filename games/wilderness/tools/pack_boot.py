@@ -31,9 +31,17 @@ def compress(data):
             while candidates and pos - candidates[0] > 4095:
                 candidates.popleft()
             for prev in reversed(candidates):
-                length = 3
-                while length < limit and data[prev + length] == data[pos + length]:
-                    length += 1
+                # Only a strictly longer match can replace the nearest one.
+                # This rejects thousands of equal prefixes in flat terrain
+                # before walking their bytes again at the end of a run.
+                if data[prev + best] != data[pos + best]:
+                    continue
+                if data[prev:prev+limit] == data[pos:pos+limit]:
+                    length = limit
+                else:
+                    length = 3
+                    while length < limit and data[prev + length] == data[pos + length]:
+                        length += 1
                 if length > best:
                     best, distance = length, pos - prev
                 if best == limit:
@@ -115,15 +123,15 @@ def write_packages(build, out, mapbin=None):
     from mkmap import MAP_BYTES, FOREST_BYTES
     mask = mapdata[MAP_BYTES:MAP_BYTES+FOREST_BYTES] if mapdata[26] else b''
     if len(mask) != FOREST_BYTES: mask = bytes(FOREST_BYTES)
-    inputs = [(0x0926, (build / 'wildforest.bin').read_bytes()),
-              (0x0800, mask), (0x0A00, (build / 'wildtxt.bin').read_bytes()),
+    # WILDBOOT installs the resident woodland code at $0926.
+    inputs = [(0x0800, mask), (0x0A00, (build / 'wildtxt.bin').read_bytes()),
               (0x1000, (build / 'wildlo.bin').read_bytes()),
               (0x4000, (build / 'wildgame.bin').read_bytes()),
               (0x6000, (build / 'wild.bin').read_bytes()),
               (0x7000, mapdata[:MAP_BYTES])]
     groups = [bytearray()]
     raw_size = 0
-    limits = {0x0800: 0x0926, 0x0926: 0x0A00, 0x0A00: 0x1000, 0x1000: 0x2000, 0x4000: 0x5800,
+    limits = {0x0800: 0x0926, 0x0A00: 0x1000, 0x1000: 0x2000, 0x4000: 0x5800,
               0x6000: 0x7000, 0x7000: 0x9500}
     # Share the dictionary across neighboring resident regions. Small linker
     # gaps are unused game RAM and can be restored as zero; never bridge HGR

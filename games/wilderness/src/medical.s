@@ -492,6 +492,11 @@ module_medical_status:
         jsr     pdec
         jsr     puts
         .byte "%",0
+        lda     MAP+37
+        bne     :+
+        jsr     puts
+        .byte "||FRACTURES: TREAT ARM / TREAT LEG",0
+:
         jsr     puts
         .byte "||B: STATUS   ESC/RETURN/SPACE: VIEW",0
 @key:   jsr     wait_key

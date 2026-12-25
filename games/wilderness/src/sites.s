@@ -14,6 +14,8 @@ module_site:
         ldx     #>site_leave
         jmp     message
 @enter: lda     noun
+        cmp     #9
+        jeq     do_camp_task
         cmp     #137             ; SHELTER, not manufactured HUT (95)
         bne     @specific
         lda     tree_in
@@ -44,10 +46,18 @@ module_site:
         sta     animal_kind
         jmp     show_view
 @exit:  lda     noun
+        cmp     #9
+        bne     :+
+        lda     shelter_inside
+        cmp     #IN_TENT
+        bne     @specific
+        beq     @pack
+:
         cmp     #137
         bne     @specific
         lda     shelter_inside
         beq     @outside
+@pack:
         lda     #0
         sta     shelter_inside
         sta     scene_minutes
@@ -87,16 +97,24 @@ module_shelter_view:
         ; the indoor description when the command has no message yet.
         lda     shown
         bne     @done
+        lda     shelter_inside
+        cmp     #IN_TENT
+        bne     :+
+        lda     #<site_tent
+        ldx     #>site_tent
+        jmp     message
+:
         lda     #<site_inside
         ldx     #>site_inside
         jmp     message
 @done:  rts
 
 site_inside: .byte "YOU ARE INSIDE THE CABIN.|USE EXIT SHELTER TO GO OUTSIDE.",0
+site_tent: .byte "INSIDE YOUR TENT. EXIT TENT TO PACK.",0
 site_outside: .byte "YOU ARE OUTSIDE THE SHELTER.",0
 site_already: .byte "YOU ARE ALREADY INSIDE THE SHELTER.",0
 site_absent: .byte "THERE IS NO SHELTER HERE.",0
-site_specific: .byte "USE ENTER SHELTER OR EXIT SHELTER.|CRAFTED SHELTERS ARE NOT AVAILABLE.",0
+site_specific: .byte "USE ENTER SHELTER OR EXIT SHELTER.",0
 site_leave: .byte "EXIT SHELTER BEFORE TRAVELLING.",0
 
 ; 32 x 14 cells, one character per cell, centred on the player initially.
@@ -108,6 +126,10 @@ module_topo:
 ; Refresh only the top twenty text rows during travel. Simulation already
 ; hides HGR; preserve its code, the progress message and the message cursor.
 module_topo_moving:
+        lda     px+1
+        sta     moving_map_x
+        lda     py+1
+        sta     moving_map_y
         lda     CH
         pha
         lda     CV
@@ -452,6 +474,13 @@ topo_here:
         cmp     MAP+18
         bne     @crash
         lda     shelter_inside
+        cmp     #IN_TENT
+        bne     :+
+        jsr     puts
+        .byte "IN TENT: EXIT TENT",0
+        rts
+:
+        cmp     #0
         bne     @inside
         jsr     puts
         .byte "AT CABIN (P+H): ENTER SHELTER",0

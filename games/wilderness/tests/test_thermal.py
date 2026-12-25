@@ -43,7 +43,9 @@ def native_clothing_transfers():
                   'wait:1', idle, L.peek('s_insul', 5), L.peek('health_period'),
                   L.peek('it_place', 1, 2)]
     with tempfile.TemporaryDirectory() as tmp:
-        r = a2test.run(disk_with(tmp, m), steps, emulator=a2test.A2SHOT)
+        # Match the other thermal runs on busy hosts. Each individual change
+        # must still return to idle within the same 20,000 emulated frames.
+        r = a2test.run(disk_with(tmp, m), steps, emulator=a2test.A2SHOT, timeout=1800)
     for i, place in enumerate((0, 2, 3)):
         assert r.mem(L['it_place'] + 2, 1, i) == bytes([place])
         assert r.mem(L['health_period'], 1, i) == bytes([15])

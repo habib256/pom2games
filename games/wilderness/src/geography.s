@@ -61,7 +61,7 @@ cell_native:
         tya
         pha
         txa
-        ldy     #23
+        ldy     #FIRST_GEO
 @bank:  cmp     #7
         bcc     @load
         sec

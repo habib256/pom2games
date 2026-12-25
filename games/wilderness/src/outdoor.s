@@ -537,11 +537,11 @@ module_outdoor_report:
 @done:  rts
 out_message_lo: .byte <out_no_water,<out_no_canteen,<out_full,<out_filled,<out_heavy,<out_no_animal,<out_calm,<out_weapon,<out_scared,<out_defended,<out_injured,<out_noise_failed,<out_watching,<out_attack_failed,<out_stolen_msg,<out_protected,<out_wounded_win
 out_message_hi: .byte >out_no_water,>out_no_canteen,>out_full,>out_filled,>out_heavy,>out_no_animal,>out_calm,>out_weapon,>out_scared,>out_defended,>out_injured,>out_noise_failed,>out_watching,>out_attack_failed,>out_stolen_msg,>out_protected,>out_wounded_win
-out_no_water: .byte "REFILL NEEDS A NEARBY BANK.|USE FILL CANTEEN WITHOUT A QUANTITY.",0
-out_no_canteen: .byte "CARRY A CANTEEN BEFORE COLLECTING WATER.",0
+out_no_water: .byte "REFILL NEEDS A NEARBY BANK.|USE FILL CANTEEN.",0
+out_no_canteen: .byte "CARRY A CANTEEN FIRST.",0
 out_full: .byte "YOUR 2QT CANTEEN IS FULL: 64 OZ.",0
-out_filled: .byte "CANTEEN FILLED TO 64 OZ. 10 MINUTES.|RIVER WATER IS UNTREATED.",0
-out_heavy: .byte "REFILL REFUSED: WEIGHT OR VOLUME.|DROP SOME GEAR AND TRY AGAIN.",0
+out_filled: .byte "CANTEEN FILLED TO 64 OZ. 10 MINUTES.|UNTREATED. BOIL WATER.",0
+out_heavy: .byte "REFILL REFUSED: WEIGHT OR VOLUME.|DROP GEAR AND RETRY.",0
 out_no_animal: .byte "NO MATCHING ANIMAL HERE.",0
 out_calm: .byte "THE ANIMAL LEAVES.",0
 out_weapon: .byte "ATTACK NEEDS ACCESSIBLE AXE OR KNIFE.",0

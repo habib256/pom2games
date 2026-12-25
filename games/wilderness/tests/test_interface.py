@@ -273,7 +273,8 @@ def help_pages():
         s.step('key:HELP\\r')
         travel=page()
         assert travel[2].startswith('1/3  TRAVEL')
-        for example in ('RANGER OUTPOST','INVENTORY, STATUS, TOPO','WALK 10 MIN / WALK 1 H'):
+        for example in ('RANGER OUTPOST','INVENTORY, STATUS, TOPO','WALK 10 MIN / WALK 1 H',
+                        'USE COMPASS THEN LOOK AZ', 'SAVE / RESTORE'):
             assert example in '\n'.join(travel)
         gear=page('2')
         assert gear[2].startswith('2/3  EQUIPMENT')
@@ -282,7 +283,7 @@ def help_pages():
             assert example in '\n'.join(gear)
         survival=page('3')
         assert survival[2].startswith('3/3  SURVIVAL')
-        for example in ('DRINK WATER 4 OZ','REST 1 H','ENTER SHELTER','USE FIRSTAID KIT','OZ = OUNCES'):
+        for example in ('DRINK WATER 4 OZ','BOIL WATER','REST 1 H','ENTER SHELTER','USE TENT','USE SNAKEBITE KIT','OZ = OUNCES'):
             assert example in '\n'.join(survival)
         assert page('B')==gear and page('B')==travel
         assert page('B')==survival, 'back from first page must wrap to last'

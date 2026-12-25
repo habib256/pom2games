@@ -61,7 +61,7 @@ def main():
         r=a2test.run(disk,steps,emulator=a2test.A2SHOT,timeout=900)
         assert state(r.mem(L['px'],6))==(12*256+128,8*256,140)
         assert abs(fp(r.mem(L['s_elap'],5))-9/60)<1e-6
-        assert r.mem(L['animal_kind'],1)==b'\10' and r.mem(L['scene_minutes'],1)==b'\11'
+        assert r.mem(L['animal_kind'],1)==b'\10' and r.mem(L['scene_minutes'],1)==b'\0'
         print('  WALK 1: rattlesnake stops the action after one half-cell and exactly 9 minutes OK')
 
         steps=[idle,L.poke('px',12,1)]+[L.poke('weather_seed',0,i) for i in range(4)]

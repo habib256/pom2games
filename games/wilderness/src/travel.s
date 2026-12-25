@@ -1,4 +1,8 @@
 ; VERHILLE Arnaud — GPL-3.0 (see LICENSE at repository root).
+.segment "GZP": zeropage
+; fauna_accept can page OUTDOOR in and then reload TRAVEL in mid-scan.
+; The phase must survive that reload or high encounter rates repeat forever.
+resource_phase: .res 1
 .segment "TRAVEL"
 
 ; T0A/S05 scans small game and fish even during meals and WAIT. REST/CAMP
@@ -42,8 +46,10 @@ resource_scan:
         ldx     resource_phase
         lda     resource_order,x
         sta     resource_species
-        tax
-        lda     resource_offsets,x
+        asl                     ; 12 bytes of limits per species (0..12)
+        adc     resource_species
+        asl
+        asl
         tax
         ldy     #0
 @pair:  lda     fauna_env,y
@@ -106,6 +112,18 @@ resource_scan:
         fop     FDIV, resource_shelter
         jmp     @roll
 @animal:
+        ; The stationary scan bypasses scene_update. Apply the same exclusions
+        ; here, before the draw, and use the actual NATURE multiplier.
+        ldy     nature_frequency
+        jeq     @next
+        lda     shelter_inside
+        jne     @next
+        cpy     #1
+        beq     :+
+        jsr     GIVAYF          ; A = 0, Y = frequency
+        fop     FMULT, resource_threshold
+        fst     resource_threshold
+:
         ldy     scene_minutes
         lda     #0
         jsr     GIVAYF
@@ -129,16 +147,24 @@ resource_scan:
         jsr     fauna_accept
         jmp     @next
 @resource:
+        ; Generated maps have a permanent cabin printed on TOPO. Keep food
+        ; rolls for the shared random stream, but only stop for an encounter.
+        lda     MAP+37
+        bne     :+
+        cpx     #12
+        beq     @next
+        bne     @record
+:
         lda     act
         cmp     #1
-        bne     :+
+        bne     @record
         lda     #1
         sta     fauna_alert     ; native discoveries interrupt the current walk
-:
-        lda     resource_bits,x
+@record:
+        lda     resource_bits-4,x
         ora     resource_seen
         sta     resource_seen
-        lda     resource_bits,x
+        lda     resource_bits-4,x
         ora     MAP+36
         sta     MAP+36
         cpx     #12
@@ -178,8 +204,7 @@ module_stationary_resources_tail:
         sta     resource_phase
         jmp     resource_scan_species
 resource_order: .byte 6,7,8,9,10,11,12,0,1,2,3,4,5
-resource_bits: .byte 0,0,0,0,1,2,4,8,16,32,64,128,0
-resource_offsets: .byte 0,12,24,36,48,60,72,84,96,108,120,132,144
+resource_bits: .byte 1,2,4,8,16,32,64,128,0
 resource_ranges:
         .byte 50,34,11,252,15,6,55,25,25,25,30,20
         .byte 50,50,12,251,10,12,50,40,35,35,30,20
@@ -198,9 +223,9 @@ resource_tenth: .byte $7D,$4C,$CC,$CC,$CD
 resource_shelter: .byte $7C,$4C,$CC,$CC,$CD
 resource_animal_rates: .byte 80,40,100,0
 resource_animal_k: .byte $70,$27,$C5,$AC,$48
-resource_phase: .byte 0
 resource_species: .byte 0
-resource_threshold: .res 5
+; The discovery scan always follows calculation of the step duration.
+resource_threshold = walk_scale
 .segment "TRAVEL"
 
 ; Native T08/S07: one injury-probability preparation roll, followed by
@@ -289,17 +314,10 @@ module_walk_step:
         fop     FMULT, t1
         fop     FMULT, walk_height
         fop     FMULT, walk_rise_cost
-@base:  lda     wdx
-        ora     wdx+1
-        beq     @straight
-        lda     wdy
-        ora     wdy+1
-        beq     @straight
-        fop     FADD, trv_diagonal
-        jmp     @time
-@straight:
-        fop     FADD, trv_straight
-@time:  fop     FMULT, walk_scale
+@base:  jsr     travel_length
+        jsr     FADD
+        fop     FMULT, walk_scale
+travel_duration:
         fop     FADD, f_half
         jsr     AYINT
         lda     $A0
@@ -332,11 +350,11 @@ module_walk_climb:
 
 walk_speed: .byte $82,$40,0,0,0 ; 3 miles/hour
 walk_run_speed: .byte $84,$10,0,0,0 ; 9
-walk_nine: .byte $84,$10,0,0,0
+walk_nine = walk_run_speed
 walk_eleven: .byte $84,$30,0,0,0
 walk_slope_unit: .byte $85,$4C,$3A,$FB,$7E ; native 25.5288
 walk_rise_cost: .byte $7D,$19,$99,$99,$9A ; .075
-walk_climb_energy: .byte $7E,$4C,$CC,$CC,$CD ; .2
+walk_climb_energy = f_0_2
 walk_scale: .res 5
 walk_height: .res 5
 .segment "GDATA"
@@ -433,9 +451,20 @@ module_swim_next:
         inc     travel_major
         jmp     @minor
 @minus: dec     travel_major
-@minor: fld     travel_accum
+@minor: lda     bank_accum
+        beq     @advance
+        ldx     #1
+@match: lda     bank_heading,x
+        cmp     heading,x
+        bne     @advance
+        dex
+        bpl     @match
+        fld     bank_accum      ; resume the exact pending step at this heading
+        jmp     @keep
+@advance:
+        fld     travel_accum
         fop     FADD, travel_delta
-        fst     travel_accum
+@keep:  fst     travel_accum
         fld     travel_accum
         fop     FADD, f_half
         jsr     AYINT
@@ -564,36 +593,32 @@ module_swim_step:
         fld     t2
         fop     FDIV, t1
         fst     t1
+        jsr     travel_length
+        jsr     MOVFM
+        fop     FMULT, t1
+        jmp     travel_duration
+
+; Return the address of the step length in A,Y for either FADD or MOVFM.
+travel_length:
         lda     wdx
         ora     wdx+1
         beq     @straight
         lda     wdy
         ora     wdy+1
         beq     @straight
-        fld     trv_diagonal
-        jmp     @duration
-@straight:
-        fld     trv_straight
-@duration:
-        fop     FMULT, t1
-        fop     FADD, f_half
-        jsr     AYINT
-        lda     $A0
-        bne     @unsupported    ; spend currently accepts only byte durations
-        lda     $A1
-        beq     @unsupported
-        sta     stepmin
-        clc
+        lda     #<trv_diagonal
+        ldy     #>trv_diagonal
         rts
-@unsupported:
-        sec
+@straight:
+        lda     #<trv_straight
+        ldy     #>trv_straight
         rts
 
 ; Original float encodings, including their final mantissa bits.
-trv_adjust:   .byte $82,$00,$00,$00,$00 ; 2 ($4BBE initial modifier)
+trv_adjust = f_2                ; $4BBE initial modifier
 trv_180:      .byte $88,$34,$00,$00,$00
-trv_five:     .byte $83,$20,$00,$00,$00
-trv_six:      .byte $83,$40,$00,$00,$00
+trv_five = f_5
+trv_six = f_6
 trv_straight: .byte $7F,$4C,$CC,$CC,$CD ; .4
 trv_diagonal: .byte $80,$11,$26,$E9,$79 ; .567
 
@@ -610,7 +635,16 @@ module_land_metabolic:
         jsr     travel_pounds
         fop     FMULT, walk_metabolic_k
         fop     FADD, f_rest_rate
-        rts
+        ; On generated maps RUN covers about three times the distance per
+        ; minute. Four times the effort makes speed trade off against energy.
+        lda     MAP+37
+        bne     :+
+        lda     verb
+        cmp     #V_RUN
+        bne     :+
+        inc     FAC             ; positive normal float, multiply by four
+        inc     FAC
+:       rts
 walk_metabolic_k: .byte $7B,$0B,$43,$95,$82 ; .017
 
 travel_pounds:

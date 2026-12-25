@@ -25,9 +25,9 @@ def main():
     image = DISK.read_bytes()
     for name, path, sectors in (
             ('WILDSIM', 'wildsim.bin', (32, 22)),
-            ('WILDPLN', 'original_graphics/wreck.bin', (8, 6)),
-            ('WILDBER', 'original_graphics/bear.bin', (4, 2)),
-            ('WILDHUT', 'original_graphics/cabin.bin', (5, 3))):
+            ('WILDPLN', 'sprites/wreck.bin', (8, 6)),
+            ('WILDBER', 'sprites/bear.bin', (4, 2)),
+            ('WILDHUT', 'sprites/cabin.bin', (5, 3))):
         original = (HERE / 'build' / path).read_bytes()
         encoded = read_file(image, name)
         assert encoded.startswith(MAGIC), name
@@ -37,9 +37,9 @@ def main():
     assert not read_file(image, 'WILDMED').startswith(MAGIC)
     print('  DOS header limits transfers: packed modules reduce sectors; extents retained: OK')
     modules = {1:'wildvoc.bin',2:'wildscr.bin',3:'wildsim.bin',
-               4:'wildwat.bin',5:'original_graphics/wreck.bin',
-               6:'original_graphics/bear.bin',7:'original_graphics/cougar.bin',
-               8:'original_graphics/rattlesnake.bin',9:'original_graphics/cabin.bin',
+               4:'wildwat.bin',5:'sprites/wreck.bin',
+               6:'sprites/bear.bin',7:'sprites/cougar.bin',
+               8:'sprites/rattlesnake.bin',9:'sprites/cabin.bin',
                10:'wildsit.bin',11:'wildprj.bin',12:'wildtrv.bin',13:'wildinp.bin',
                14:'wilditm.bin',15:'wildhud.bin',16:'wildsta.bin',17:'wildmed.bin',
                18:'wildmed.bin',19:'wildmvi.bin',20:'wildtre.bin',21:'wildadv.bin',22:'wildout.bin'}

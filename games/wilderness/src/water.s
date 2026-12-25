@@ -1,4 +1,5 @@
-; Water collection owns its window; simulation and quantities use resident bridges.
+; Water collection and equipment for camp share this window. Simulation
+; and quantities use resident bridges.
 .segment "GCODE"
 water_quantity:
         jsr     get_quantity
@@ -230,3 +231,164 @@ out_x: .byte 0
 out_y: .byte 0
 out_rows: .byte 0
 out_cols: .byte 0
+
+; One canteen at a time on the generated map. Do the entire preflight before
+; consuming anything. Spend may replace the WATER overlay, so return through
+; resident code. Only the canteen is treated, never a separate ground pile.
+.segment "GCODE"
+do_camp_task:
+        lda     #4
+        jsr     overlay_load
+        jmp     module_camp_task
+camp_spend:
+        lda     #10
+task_minutes:
+        ldx     #0
+        jsr     spend
+        ; Successful tasks occupy at most two lines. Keep their result
+        ; readable when the health update also issues a warning.
+        lda     fauna_alert
+        bmi     @reaction
+        bne     @animal
+        lda     weak_health
+        beq     @done
+        lda     #<m_weak
+        ldx     #>m_weak
+        bne     @append
+@animal:
+        lda     #<m_fauna_stop
+        ldx     #>m_fauna_stop
+@append:
+        sta     gp2
+        stx     gp2+1
+        lda     #23
+        jsr     vtab
+        lda     #2
+        sta     CH
+        jmp     message_string
+@reaction:
+        jmp     outdoor_report
+@done:  rts
+
+.segment "WATER"
+module_camp_task:
+        lda     MAP+37
+        beq     :+
+        lda     #<m_notyet
+        ldx     #>m_notyet
+        jmp     message
+:       lda     verb
+        cmp     #V_BOIL
+        jne     pitch_tent
+        lda     noun
+        cmp     #N_WATER
+        beq     :+
+        lda     #<boil_what
+        ldx     #>boil_what
+        jmp     message
+:       lda     tree_in
+        ora     shelter_inside
+        bne     @land
+        ldx     py+1
+        ldy     px+1
+        jsr     cell_at
+        bmi     @land
+        lda     it_place+64
+        beq     @empty
+        cmp     #5
+        bcs     @empty
+        lda     it_place+N_WATER
+        cmp     #5
+        bcs     @empty
+        lda     it_pack_lo+N_WATER
+        ora     it_pack_hi+N_WATER
+        beq     @empty
+        lda     water_untreated
+        beq     @clean
+        ldx     #73             ; cooking utensils
+        jsr     have
+        bcc     @gear
+        ldx     #38             ; matches
+        jsr     have
+        bcc     @gear
+        lda     it_pack_lo+38
+        beq     @gear
+        ldx     #40             ; one ounce of fuel per use
+        jsr     have
+        bcc     @gear
+        lda     it_pack_lo+40
+        beq     @gear
+        lda     it_oz_lo+40
+        beq     @gear
+        dec     it_pack_lo+38
+        dec     it_pack_lo+40
+        dec     it_oz_lo+40
+        lda     #0
+        sta     water_untreated
+        jsr     load_totals
+        lda     #<boil_done
+        ldx     #>boil_done
+        jsr     message
+        jmp     camp_spend
+@land:  lda     #<boil_land
+        ldx     #>boil_land
+        jmp     message
+@empty: lda     #<boil_empty
+        ldx     #>boil_empty
+        jmp     message
+@clean: lda     #<boil_clean
+        ldx     #>boil_clean
+        jmp     message
+@gear:  lda     #<boil_gear
+        ldx     #>boil_gear
+        jmp     message
+boil_what:  .byte "TRY BOIL WATER.",0
+boil_land:  .byte "BOIL WATER OUTSIDE ON DRY LAND.",0
+boil_empty: .byte "CARRY WATER IN THE CANTEEN FIRST.",0
+boil_clean: .byte "CANTEEN WATER IS ALREADY CLEAN.",0
+boil_gear:  .byte "NEED UTENSILS, MATCHES AND FUEL.",0
+boil_done:  .byte "WATER BOILED. 10 MINUTES.|USED 1 MATCH AND 1 OZ OF FUEL.",0
+
+; Keep the tent in its carried slot. It cannot be moved until EXIT TENT
+; or EXIT SHELTER, both of which put it away. Never evict an active animal.
+pitch_tent:
+        lda     shelter_inside
+        bne     @inside
+        lda     tree_in
+        bne     @land
+        ldx     py+1
+        ldy     px+1
+        jsr     cell_at
+        bmi     @land
+        lda     animal_kind
+        bne     @animal
+        lda     it_place+9
+        beq     @missing
+        cmp     #5
+        bcs     @missing
+        lda     #IN_TENT
+        sta     shelter_inside
+        lda     #<tent_ready
+        ldx     #>tent_ready
+        jsr     message
+        jmp     camp_spend
+@inside:
+        lda     #<tent_inside
+        ldx     #>tent_inside
+        jmp     message
+@land:  lda     #<tent_land
+        ldx     #>tent_land
+        jmp     message
+@animal:
+        lda     #<tent_animal
+        ldx     #>tent_animal
+        jmp     message
+@missing:
+        lda     #<tent_missing
+        ldx     #>tent_missing
+        jmp     message
+tent_ready: .byte "TENT UP. 10 MINUTES.|EXIT TENT TO PACK IT.",0
+tent_inside: .byte "ALREADY INSIDE. USE EXIT SHELTER.",0
+tent_land: .byte "PITCH YOUR TENT ON DRY GROUND.",0
+tent_animal: .byte "DEAL WITH THE ANIMAL FIRST.",0
+tent_missing: .byte "CARRY THE TENT FIRST.",0

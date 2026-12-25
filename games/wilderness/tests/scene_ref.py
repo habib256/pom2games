@@ -1,6 +1,6 @@
 """Independent billboard projection and foreground occlusion reference.
 
-Terrain pixels come from view_ref. Original sprite samples are composed only
+Terrain pixels come from view_ref. Sprite samples are composed only
 above the terrain frontier reached before the billboard's distance plane.
 """
 import math
@@ -8,7 +8,7 @@ from common import HERE, view_ref
 from re_graphics import decode
 
 ASSETS = {5:'wreck',6:'bear',7:'cougar',8:'rattlesnake',9:'cabin'}
-IMAGES = {key:decode((HERE/f'build/original_graphics/{name}.bin').read_bytes())[0]
+IMAGES = {key:decode((HERE/f'build/sprites/{name}.bin').read_bytes())[0]
           for key,name in ASSETS.items()}
 BASES = {key:max(y for y,row in enumerate(im) if any(c >= 0 for c in row))
          for key,im in IMAGES.items()}

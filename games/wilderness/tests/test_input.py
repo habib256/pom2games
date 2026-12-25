@@ -117,7 +117,7 @@ def durations(disk):
         assert 'YOU RESTED 10 MINUTES.' in screen(s)
         assert abs(fp(s.step(L.peek('s_elap',5)).data)*60-46)<1e-6
         command(s,'REST 1 H')
-        assert 'YOU RESTED 1 HOURS.' in screen(s)
+        assert 'YOU RESTED 1 HOUR.' in screen(s)
         assert abs(fp(s.step(L.peek('s_elap',5)).data)*60-106)<1e-6
         water=s.step(L.peek('it_pack_lo',1,22)).data[0]
         command(s,'DRINK WATER 4 OZ')
@@ -125,14 +125,14 @@ def durations(disk):
         assert 'YOU DRANK 4 OUNCES.' in screen(s)
         for text in ('  SLEEP 1 MIN', ' REST 1 MIN   '):
             command(s,text)
-            assert 'YOU RESTED 1 MINUTES.' in screen(s),text
+            assert 'YOU RESTED 1 MINUTE.' in screen(s),text
         assert abs(fp(s.step(L.peek('s_elap',5)).data)*60-108)<1e-6
         before=snapshot(s)
         command(s,'  WALK 1 MIN')
         assert snapshot(s)==before, 'leading spaces bypassed short-step refusal'
         command(s,'  DRINK WATER 1 OZ   ')
         assert s.step(L.peek('it_pack_lo',1,22)).data[0]==water-5
-        assert 'YOU DRANK 1 OUNCES.' in screen(s)
+        assert 'YOU DRANK 1 OUNCE.' in screen(s)
     print('  Inline H/MIN/OZ, refused short step, native half-step admission, exact budgets and minute rest: OK')
     print('  Leading/trailing spaces: sleep, rest, qualified drinking and atomic short-step refusal OK')
 
@@ -173,6 +173,9 @@ def nature_inline(disk):
 def azimuth(disk):
     with a2test.Session(disk) as s:
         s.step(IDLE)
+        before = snapshot(s)
+        command(s, 'LOOK AZ')
+        assert 'USE COMPASS FIRST' in screen(s) and snapshot(s) == before
         command(s, 'USE COMPASS')
         declination = int.from_bytes(s.step('peek:7018:1').data, 'little', signed=True)
         for answer in ('359', '90', '0', '360', ''):
@@ -185,6 +188,8 @@ def azimuth(disk):
             after = s.step(L.peek('heading', 2)).data
             if answer in ('360', ''):
                 assert after == before, answer
+                if answer == '360':
+                    assert 'FROM 0 TO 359' in screen(s), screen(s)
             else:
                 # Allow the compass's two-degree error and heading quantization.
                 degrees = int.from_bytes(after, 'little') * 360 / 560

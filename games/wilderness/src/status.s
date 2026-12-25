@@ -1,5 +1,6 @@
 .segment "STATUS"
-th_display10: .byte $84,$20,0,0,0
+status_days_per_hour: .byte $7C,$2A,$AA,$AA,$AB ; 1/24
+status_start_day: .byte $87,$7C,$95,$82,$D8     ; May 6, 07:00 + half a minute
 th_display95: .byte $80,$73,$33,$33,$33
 module_status:
         jsr     text_screen
@@ -27,9 +28,7 @@ module_status:
         jsr     goal_pct
         jsr     pdec
         jsr     puts
-        .byte   "%|", 0
-        jsr     puts
-        .byte "TO ",0
+        .byte   "%|TO ", 0
         lda     journey_left
         jsr     pdec
         jsr     puts
@@ -153,7 +152,7 @@ module_status:
         jsr     puts
         .byte   "|TEMP ", 0
         fld     s_body
-        fop     FMULT, th_display10
+        jsr     $EA39           ; Applesoft MUL10
         fop     FADD, f_half
         jsr     AYINT
         lda     $A1
@@ -221,16 +220,17 @@ module_status:
         jsr     status_stock_line
         jsr     puts
         .byte   "||ENVIRONMENT:|DATE ", 0
-        ; date: day of year = INT(date * 365 + 1)
-        fld     s_date
-        fop     FMULT, f_365
-        fop     FADD, f_one
+        ; The seasonal phase s_date does not start at civil midnight.
+        ; Use the same minute rounding as the watch, without changing weather.
+        fld     s_elap
+        fop     FMULT, status_days_per_hour
+        fop     FADD, status_start_day
         jsr     AYINT
         lda     $A1
         sta     g0
         lda     $A0
         sta     g1
-        ldx     #0              ; month: subtract month lengths
+@year:  ldx     #0              ; month: subtract month lengths
 @mon:   lda     g1
         bne     @sub
         lda     g0
@@ -245,8 +245,9 @@ module_status:
         sbc     #0
         sta     g1
         inx
-        cpx     #11
+        cpx     #12
         bcc     @mon
+        bcs     @year           ; the calendar repeats after December
 @mgot:  lda     #<w_months
         sta     gp2
         lda     #>w_months
@@ -592,7 +593,7 @@ status_stock_oz:
 status_stock_kind: .byte 0
 
 .segment "STATUS"
-mdays:  .byte   31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30
+mdays:  .byte   31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31
 cname_lo: .byte <w_dehyd, <w_starv, <w_exhau
 cname_hi: .byte >w_dehyd, >w_starv, >w_exhau
 tlimits: .byte  32, 60, 80, 95

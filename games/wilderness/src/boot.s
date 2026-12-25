@@ -127,6 +127,13 @@ next_file:
         inc     number
         jmp     load
 done:
+        ; The tiny woodland helper fits in the loader window and replaces
+        ; HELLO after the final BLOAD. Leave both 8 KB packs for game data.
+        ldx     #forest_end-forest
+:       lda     forest-1,x
+        sta     $0926-1,x
+        dex
+        bne     :-
         jsr     exit_restore    ; give the game a clean DOS ZP / RESET snapshot
         jmp     $6000
 
@@ -142,3 +149,7 @@ number: .byte "1,A$2000", 0
 
         .include "exit.asm"
         .include "dos.asm"
+
+forest: .incbin "build/wildforest.bin"
+forest_end:
+.assert forest_end-forest <= $0A00-$0926, error

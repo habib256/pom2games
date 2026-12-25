@@ -23,13 +23,56 @@ restants ; le [CHANGELOG](../CHANGELOG.md) conserve l'historique des étapes.
 | Thermique | Couches sèches/mouillées, température corporelle, récupération et facteurs de santé | `test_thermal.py`, `test_wet.py` |
 | Vent et frissons | Ressenti signé, coût entier en kcal par pas, supplément des frissons | `test_wind_energy.py` |
 | Immersion | SWIM : entrée depuis la berge, effort original selon le poids total, immersion, sortie sur la rive opposée ; REST dans l'eau conserve l'immersion | `test_shore.py`, `test_wet.py`, `test_swim_energy.py` |
-| Sprites | Épave, cabane, ours, couguar et crotale originaux, cap, transparence, pixels noirs et clipping | `test_sprites.py` |
+| Sprites | Épave, cabane, ours, couguar et crotale dessinés localement, cap, transparence, pixels noirs et clipping | `test_scenery.py`, `test_sprites.py` |
 | Ciel | Soleil à azimut géographique et hauteur saisonnière, lune nocturne datée (extension 1985), phase stylisée, occlusion par relief/nuages et rotations | `test_sky.py` ; géométrie solaire décrite dans `logic/environment.md` |
 | Composition | Terrain et sprites par colonne, arrêt conservateur des rayons masqués | `test_scene_render.py` |
 | Cabane, TOPO et MAP | Entrée/sortie, protection thermique ; TOPO graphique, MAP textuelle et défilement | `test_sites.py`, `test_graphical_topo.py`, `tools/re_site_probe.py` |
 | Sites voisins | Position fixe, projection, tailles, clipping et occlusion par le relief proche | `test_projection.py`, `scene_ref.py` |
 | Faune | Six critères Sierra, tirages par pas, remplacement, interruption des actions et réglage NATURE ; réactions par espèce, seuils Sierra bruit/blessure/combat, vol et protections | `test_fauna.py`, `test_fauna_steps.py`, `tools/re_fauna_probe.py`, `tools/re_fauna_accept_probe.py`, `test_animal_reactions.py`, `tools/re_animal_reactions_probe.py` |
 | Aventure | Progression par distance, collecte à la berge et contamination, bilan de victoire/mort | `test_journey.py` |
+| Partie sur carte générée | Arrivée au clavier, sortie DOS, calendrier civil, repos, effort et rencontres | `test_trip.py`, `test_release.py` |
+| Camp et soins | Traitement de l'eau de la gourde, tente, attelles | `test_boil.py`, `test_camp.py`, `test_splint.py` |
+| [Sauvegardes](SAVE.md) | Deux fichiers DOS, contrôle après écriture, reprise à froid, récupération | `test_save.py`, `test_checkpoint.py` |
+| Reprise sur plusieurs cartes | Deux graines, dix difficultés, reprise sous la tente et refus entre cartes | `make test-maps` |
+| Archive locale | Démarrage DSK et WOZ, traversées, victoire, défaite et retour à BASIC | `make check-preview` |
+
+### Deux configurations de carte
+
+L'octet `MAP+37` distingue les cartes générées (0) et la carte native de
+comparaison (1). Sur les premières, la cabane affichée reste en place.
+Les tirages de ressources sans action disponible conservent la progression
+du hasard. Seule une rencontre exploitable interrompt le trajet. Le nom de
+l'animal et des actions possibles apparaissent alors dans le message.
+`NATURE 0` empêche les nouvelles rencontres. Une rencontre en cours peut
+toujours entraîner une réaction.
+
+Sur une carte générée, quand le prochain demi-pas aboutit dans l’eau,
+WALK et RUN retiennent le cap et la valeur de l’accumulateur de l’axe
+secondaire. Au même cap, la nouvelle commande utilise cette valeur pour
+le premier pas au lieu de recommencer à la position arrondie. Sinon,
+à 85° par exemple, six demi-pas décalent la trajectoire d’une demi-case,
+mais un pas isolé ne la décale pas. Cela pouvait faire disparaître la
+rivière entre la marche et la nage. Tout pas accepté annule cette mémoire.
+Le changement de cap reste libre. `test_shore.py` vérifie la berge oblique,
+le demi-tour, la sauvegarde, la reprise et la traversée.
+
+La date de STATUS suit les minutes écoulées depuis le 6 mai à 7 h, avec
+une année civile de 365 jours. Le calcul saisonnier reste distinct. Sur
+les cartes générées, la vitesse nominale de RUN vaut trois fois celle de
+WALK et son débit énergétique de base vaut quatre fois celui de WALK.
+Les frissons et la pente modifient ensuite le coût réel. Un trajet très
+court au froid peut coûter davantage en marchant si le joueur grelotte
+pendant toute la durée. Ce réglage reste à évaluer en partie libre.
+
+Sur une carte générée, les intervalles de repos et d'attente affichent
+les minutes déjà passées et vérifient Échap avant de poursuivre. Une
+rencontre ou une fin de partie reste prioritaire. Les repas conservent
+leur propre logique et ne sont pas interrompus au clavier.
+`test_interrupt.py` compare l'état complet sauvegardable et la vue
+après une interruption à ceux d'une demande de durée identique en minutes.
+La routine résidente de forêt est copiée de `WILDBOOT` à `$0926` après
+le dernier BLOAD. Cela préserve les deux fichiers de démarrage de la
+carte par défaut sans réduire la cadence des calculs de survie.
 | Limites de déplacement | Marche et nage arrêtées à deux cases du bord ; temps des seuls pas acceptés | `test_boundary.py` |
 
 Les tests de sprites valident les pixels de l'image finale, les rotations,
@@ -90,19 +133,30 @@ encore de temps.
 
 REST commence par 30 minutes puis utilise le pas choisi par la santé,
 jusqu'à 240 minutes. Les compteurs d'événements et les déficits ne sont
-actualisés que lorsque l'intervalle accumulé atteint ce pas. Le crédit de
-repos porte sur la durée demandée ; les crédits négatifs sont bornés lors
+actualisés que lorsque l'intervalle accumulé atteint ce pas. Sur les cartes
+générées, le repos est crédité à chaque intervalle réellement passé. Une
+interruption arrête ce cumul. Sur la carte native, le crédit est accordé
+d'avance pour la durée demandée. Les crédits négatifs sont bornés lors
 du calcul de santé. Déshydratation, faim et fatigue sont converties en
 pourcentages entiers avant multiplication, comme dans T0B/S0D.
+
+Le calcul conserve les trois pourcentages de santé restante dans
+`health_keep`. Le bilan de défaite affiche leur complément à 100 ainsi
+que celui des facteurs thermique et médical arrondis en pourcentage.
+Ces nombres représentent des réductions successives, avec une précision
+limitée à l'unité. Sur la partie de `test_defeat.py`, attendre au crash
+donne 13 % pour l'eau, 2 % pour la nourriture et 96 % pour le repos.
+La fraction restante vaut 0,87 × 0,98 × 0,04 soit environ 3,4 %.
+Les trois octets servent uniquement à l'affichage du bilan et sont
+recalculés à chaque évaluation de santé.
 
 Les commandes de repos avec durée explicite (`SLEEP 8 H`, `WAIT 10 MIN`,
 etc.) passent directement de l'analyse numérique au code résident, sans
 charger le vocabulaire puis recharger l'analyse numérique. `SLEEP` seul
 utilise également ce chemin et demande la durée. Les commandes qualifiées
-conservent l'analyse complète. Sur la première scène à 1,023 MHz, un sommeil
-de huit heures passe de 32,1 à 26,8 secondes et de sept à cinq lectures DOS.
-La cadence de simulation et le redessin final restent identiques ; le test
-`test_sleep.py` compare santé, inventaire et image à un REST avec invite.
+conservent l'analyse complète. Sur la première scène, le sommeil de huit
+heures utilise quatorze chargements de modules. `test_sleep.py` compare la
+santé, l'inventaire et l'image à un REST avec invite.
 
 Les tests différentiels [d'aventure](ADVENTURE_TESTS.md) vérifient ces règles
 dans les deux exécutables. Les premiers compteurs concordent, mais le test
@@ -157,8 +211,13 @@ La température d'eau vaut 70 − plancher(0,3 × altitude/100) °F.
 Chaque pas sélectionne immersion 2 sur l'eau, sec 0 sur terre. Aucun séchage
 progressif n'est ajouté. La pluie sélectionne l'humidité ; cabane et raincoat
 porté protègent de cette sélection. Abri fabriqué, feu, déclencheurs et
-soins complets restent à intégrer. La cabane trouvée protège déjà du vent
-et utilise l'air ambiant +15 °F ; les abris fabriqués restent à porter.
+soins complets restent à intégrer. La cabane protège du vent et utilise
+l'air ambiant +15 °F. La tente montée applique actuellement la même
+protection. `shelter_inside` vaut 0 dehors, 1 dans la cabane et 2 sous tente.
+Sur une carte générée, il faut porter la tente, se trouver à terre et
+avoir réglé toute rencontre pour pouvoir la monter en dix minutes.
+La tente reste à son emplacement d'inventaire et ne peut être déposée
+qu'après la sortie.
 
 ### Sites, sprites et rencontres
 
@@ -188,9 +247,10 @@ cabane et les rangers ; `=` indique l'eau. Huit glyphes codent le niveau par
 tranches de 16. Entrée, Espace ou ESC restituent le mode mixte et la même
 page HGR. TOPO affiche désormais la feuille graphique (voir Séparation TOPO / MAP).
 Les Y du monde augmentent vers le nord : les lignes sont donc dessinées par
-Y décroissant, et défiler vers le haut augmente l'origine Y. Pendant WALK,
-le module TOPO est chargé une fois puis actualisé à chaque pas, sans attente
-de touche. La fenêtre temporaire 0–19 protège les quatre lignes de messages ;
+Y décroissant, et défiler vers le haut augmente l'origine Y. Pendant WALK
+sur carte générée, le premier pas impose un affichage. Les suivants
+réutilisent la carte tant que la case entière ne change pas. Le rendu
+de la carte native garde sa cadence. La fenêtre temporaire 0–19 protège les quatre lignes de messages ;
 le curseur est restauré et la simulation en page HGR reste intacte.
 
 Le rendu TOPO ne passe plus par HOME. Pendant sa construction, le vecteur
@@ -202,8 +262,9 @@ ROM. Cela retire les anciens chiffres ou repères tout en préservant les points
 virgules, espaces et légendes déjà corrects. Le vecteur est restauré avant de
 rendre la main ; aucun chargement disque n'intervient pendant son remplacement.
 `test_sites.py` compte les instructions d'écriture lors du défilement et exige
-zéro écriture pour une carte inchangée. `test_walk.py` exige exactement autant
-d'écritures que d'octets visiblement modifiés sur chacun des douze pas réels.
+zéro écriture pour une carte inchangée. `test_walk.py` compare le nombre
+d'écritures au nombre d'octets visiblement modifiés et surveille les
+chargements du module lors des demi-pas.
 
 Sur la case du site ou de l'animal, les images gardent leur azimut fixe et
 leur taille originale. L'épave conserve ses lignes 67–158 ; les autres
@@ -263,7 +324,8 @@ actuel distingue dégagé/rocheux/bois/maquis/eau, sans distinction rivière/lac
 
 La probabilité est `minutes × NATURE × √difficulté × taux × 10⁻⁵`, avec
 les taux 80/40/100. Les calculs flottants ROM sont comparés à 45 mesures de
-l'original ; le tirage utilise toujours le LFSR indépendant de la météo.
+l'original. Les découvertes passent par le hasard partagé avec la météo.
+Les réactions gardent leur propre générateur.
 NATURE accepte des entiers 0–100 (initialement 1), alors que l'original accepte
 aussi des fractions positives et règle séparément la fréquence des ressources.
 La valeur zéro pour désactiver les nouvelles rencontres est une extension du
@@ -274,8 +336,10 @@ La faune lit l'horloge et le terrain : elle reste dans le module ENV déjà
 chargé, ce qui évite un aller-retour disque avec THERM à chaque pas.
 La marche et la nage affichent les minutes parcourues après chaque pas,
 sans attendre une touche ; `test_walk.py` contrôle aussi le retour à la
-commande après une longue marche et l'absence de lectures disque à l'arrêt. Repos et
-repas ne déclenchent pas de tirage ; marche/nage gardent leur cadence reconstruite.
+commande après une longue marche et l'absence de lectures disque à l'arrêt.
+Loin du crash et hors abri, les intervalles stationnaires, repas compris,
+peuvent déclencher une rencontre. Le réglage NATURE porte sur les animaux.
+Les autres ressources conservent leurs tirages propres.
 Il n'y a plus de cumul d'action plafonné à 255 minutes. `scene_update` bloque
 les tirages sous abri et les appels sans temps écoulé ne tirent rien. Avec
 NATURE zéro et aucune présence, il évite aussi lecture disque et hasard.
@@ -331,7 +395,7 @@ Les zones résidentes sont presque pleines.
 | 1 | `WILDVOC` | Vocabulaire et parcours des mots saisis |
 | 2 | `WILDSCR` | INVENTORY groupé/paginé et texte HELP |
 | 3 | `WILDSIM` | Soleil du jour, rencontres, compteurs, crédits de survie et santé |
-| 4 | `WILDWAT` | Collecte d’eau, quantités et transactions de la gourde |
+| 4 | `WILDWAT` | Collecte d'eau, quantités, traitement de la gourde et montage de la tente |
 | 5 | `WILDPLN` | Épave |
 | 6 | `WILDBER` | Ours Sierra |
 | 7 | `WILDCOU` | Couguar Sierra |
@@ -349,7 +413,8 @@ Les zones résidentes sont presque pleines.
 | 20 | `WILDTRE` | Initialisation et interactions avec les arbres ; LOOK est résident |
 | 21 | `WILDADV` | Distance, score, climat journalier, vêtements et quantités de ressources |
 | 22 | `WILDOUT` | Réactions animales, contamination, borne de présence animale et remise à zéro médicale quotidienne |
-| 23–46 | `WILDGA`…`WILDGX` | Banques de géographie native fine pour les interactions |
+| 23 | `WILDSAV` | Lectures et écritures DOS des deux générations sur carte générée |
+| 24–47 | `WILDGA`…`WILDGX` | Banques de géographie native fine pour les interactions |
 
 Les modules restent sur la disquette pendant la partie. Un module
 présent dans la fenêtre n'est pas relu. Simulation, thermique, effort de nage

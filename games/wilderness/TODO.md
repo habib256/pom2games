@@ -1,8 +1,8 @@
 # Wilderness — next development steps
 
 The game has the terrain engine, the basic commands, the simulation, object
-and load management, dry/immersed thermals and the five original Sierra
-Nevada sprites. The cabin is usable and TOPO shows the sites; the Sierra
+and load management, dry/immersed thermals and five local drawings.
+The cabin and tent are usable and TOPO shows the sites. The Sierra
 wildlife filters and rates are ported, but its movements, how long it stays
 and its reactions are still provisional.
 
@@ -13,18 +13,47 @@ stays in [ANALYSE.md](docs/ANALYSE.md) and [docs/logic/](docs/logic/ENGINE.md).
 The history of the steps is in [CHANGELOG.md](CHANGELOG.md).
 The lots below give the proposed order of work.
 
+## Release checks for the generated map
+
+- [x] Keep the printed cabin fixed, let non-interactive discoveries pass
+  without an interruption and show a response when an animal interrupts.
+- [x] Exercise outdoor encounters away from the crash, shelter, NATURE 0/1/100,
+  actual rest credit, the civil calendar and the BASIC prompt after each exit.
+- [x] Measure the cost of running over 3 and 13 steps, with a lighter pack,
+  on a slope and from a cold start. Keep a direct victory test at NATURE 1.
+- [x] Add persistent SAVE and RESTORE including failed writes and cold startup.
+  Complete a trip from the archived DSK across an emulator restart.
+- [x] Add water treatment, a portable tent and treatment of arm/leg fractures.
+- [x] Provide a reproducible offline playtest archive with locally drawn
+  scenery, DSK, WOZ, instructions and checksums. See `make check-preview`.
+- [x] Keep the pending water step across commands and saves at an oblique
+  bank. Check an attempted walk, changing direction and swimming on restore.
+- [x] Display the health reductions at defeat and test them on a WOZ.
+  Complete a second expedition with a night in the cabin, a tent, water
+  treatment, five reboots and two crossings. Verify saves at levels 1–10.
+- [x] Record keyboard routes to the rangers for seed 1985 at all ten
+  difficulties. Keep the failed level-seven attempt as a control.
+- [ ] Decide how to present the native score. The level-seven heat loss
+  also reaches 100%, so the score alone cannot identify a victory.
+- [ ] Observe a first playthrough by someone unfamiliar with the route.
+  Evaluate navigation, travel time, energy costs and incentives to camp.
+- [ ] Confirm redistribution terms for all inputs, including the DOS tracks.
+  Test a writable disk on a physical II+ and persistence on each target host.
+- [x] Boot Sierra from the local program capture and parse the Journey
+  data with `make prepare-original`. Check the 37,632 terrain samples.
+- [ ] Match a full crash-to-rangers expedition against Sierra.
+
 ## Priority: a complete adventure compared with the original
 
 The `make test-original` driver runs the original on ROM and the port with
 the same commands. It keeps the observations and fails on every
-difference, without ignoring an unfinished command. The five short scenarios
-and the native walk to x70/y86 match; they do not yet cover
-an arrival at the rangers.
+difference, without ignoring an unfinished command. The five short scenarios,
+the native walk to x70/y86 and the encounter sequence to x80/y86 match
+at 192 checkpoints. Arrival at the rangers remains to be compared.
 See [ADVENTURE_TESTS.md](docs/ADVENTURE_TESTS.md).
 
-- [ ] Port the compass's random accuracy, the walking steps and costs;
-  distinguish the remembered ground stock from the accessible quantities in
-  the reports.
+- [ ] Compare the compass error with a compass in hand, raster walking steps
+  and costs across a full adventure. Check remembered and accessible stocks.
 - [ ] Keep the geography and sites of the original map without losing
   the odd cells; establish a replayable crash → rangers route.
 - [ ] Compare this route up to the victory, with meals, hydration,
@@ -57,12 +86,9 @@ rest without a draw, walking interruptions, replacement refusals and the shelter
 
 ## 4. Complete the thermal environment: weather, rain and fire
 
-- [ ] Port the weather fronts: sky, rain, snow, wind, trend and frost.
-  The felt wind is already integrated; the full evolution of the fronts is
-  missing.
-- [ ] Link the rain to the wetness selector and to the protection worn;
-  establish the transitions out of the rain without inventing a gradual
-  drying.
+- [ ] Compare weather-front timing and stops in adverse conditions throughout
+  a trip. In particular, reproduce the rest after the Sierra encounter fixture.
+- [ ] Check wetness and raincoat protection over transitions out of the rain.
 - [ ] Port the lighting, fuel, duration and extinction of the fire.
 - [ ] Combine air, wind, immersion, shelter and fire correctly; complete
   the triggers and treatments of thermal conditions 20–21.
@@ -85,10 +111,10 @@ the shivering calories and the recovery towards 98.6 °F.
 - [ ] Establish the exact accounting of containers, the load limits
   and their effect on walking; replace the calibrated additive model.
 - [ ] Complete the triggers from injuries, contamination and malaria,
-  SPLINT, the thermal treatments and the transactions specific to USE
+  the thermal treatments and the transactions specific to USE
   (placing objects, sterilising the kit).
-- [ ] Compare collection/contamination with the original and port water
-  treatment; add hunting, fishing and gathering.
+- [ ] Compare collection, contamination, water treatment and splinting with
+  the original. Add hunting, fishing and gathering.
 - [ ] Port crafting by object family: shelters, tools and weapons
   (HUT, IGLOO, TRENCH, BOW, SPEAR…), with consumption and action times.
 - [ ] Complete HELP, the messages and the inputs specific to the new actions.
@@ -99,9 +125,10 @@ checked with and without treatment.
 
 ## 6. Allow long games and several regions
 
-- [ ] SAVE / RESTORE: define a versioned format including map, objects
-  on the ground, simulation, weather, sites, wildlife and random generators.
-- [ ] Check an identical resume after a save, and the read errors.
+- [x] Version saves on generated maps. Bind the state to the map and restore
+  ground objects, simulation, weather, wildlife and random generators.
+- [x] Check identical warm and cold resumes, interrupted writes and read errors.
+- [ ] Plan storage for saves alongside the full native geography.
 - [ ] Integrate the six regions: climate parameters, wildlife, sprites and maps.
 - [ ] Complete the effects of the ten difficulty levels.
 - [ ] Evaluate the second scenario and CLUE once the

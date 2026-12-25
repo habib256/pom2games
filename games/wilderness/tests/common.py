@@ -24,8 +24,8 @@ def disk_with(tmp, mapbin):
     m = Path(tmp) / 'map.bin'
     m.write_bytes(mapbin)
     d = Path(tmp) / 'test.dsk'
-    subprocess.run(['python3', str(HERE / 'tools/build_disk.py'),
-                    '--out', str(d), '--map', str(m)], check=True, capture_output=True)
+    subprocess.run([sys.executable, str(HERE / 'tools/build_disk.py'),
+                    '--out', str(d), '--map', str(m)], check=True, stdout=subprocess.DEVNULL)
     return d
 
 

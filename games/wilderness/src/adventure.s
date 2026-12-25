@@ -345,14 +345,43 @@ module_ending:
         jeq     @lost
         jsr     puts
         .byte "        RANGER OUTPOST REACHED",13,13
-        .byte "   +-------------------------------+",13
-        .byte "        YOU SURVIVED WILDERNESS",13
-        .byte "   +-------------------------------+",13,13
+        .byte "      * YOU SURVIVED WILDERNESS *",13,13
         .byte "THE RANGERS WELCOME YOU TO SAFETY.",13,13,0
         jmp     @stats
+; Each factor multiplies health. Display its reduction separately.
+@factor:
+        fop     FMULT, f_100
+        fop     FADD, f_half
+        jsr     AYINT
+        lda     $A1
+@loss:  eor     #$FF
+        sec
+        adc     #100
+        jmp     pdec
 @lost:  jsr     puts
         .byte "       LOST IN THE WILDERNESS",13,13
-        .byte "YOUR JOURNEY ENDED BEFORE RESCUE.",13,13,0
+        .byte "YOUR JOURNEY ENDED. HEALTH TOO LOW.",13,13
+        .byte "HEALTH PENALTIES (%)",13,"WATER ",0
+        lda     health_keep
+        jsr     @loss
+        jsr     puts
+        .byte "  FOOD ",0
+        lda     health_keep+1
+        jsr     @loss
+        jsr     puts
+        .byte "  REST ",0
+        lda     health_keep+2
+        jsr     @loss
+        jsr     puts
+        .byte 13,"BODY TEMP ",0
+        fld     s_therm_factor
+        jsr     @factor
+        jsr     puts
+        .byte "  MEDICAL ",0
+        fld     s_injury_factor
+        jsr     @factor
+        jsr     CROUT
+        jsr     CROUT
 @stats: jsr     puts
         .byte "JOURNEY TIME: ",0
         fld     s_elap
@@ -435,15 +464,15 @@ module_ending:
         jsr     module_goal_pct
         jsr     pdec
         jsr     puts
-        .byte "%",13,13,"       PRESS A KEY TO RETURN TO DOS",0
+        .byte "%",13,13,"REBOOT TO REPLAY.",13,"       PRESS A KEY TO RETURN TO DOS",0
 ending_key:
         jsr     wait_key
         jmp     quit
-adv_half: .byte $80,0,0,0,0
+adv_half = f_half
 adv_ceil: .byte $80,$7F,$F9,$72,$47 ; .9999, ceiling at display precision
-adv_one: .byte $81,0,0,0,0
-adv_100: .byte $87,$48,0,0,0
-adv_60: .byte $86,$70,0,0,0
+adv_one = f_one
+adv_100 = f_100
+adv_60 = f_60
 adv_distance: .res 5
 
 .segment "ADVENTURE"

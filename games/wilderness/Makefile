@@ -1,11 +1,17 @@
 # Wilderness: A Survival Adventure (Electric Transit, 1985), reimplementation.
 #
 #   make            -> build/WILDERNESS.dsk (Apple II+ 48 KB, DOS 3.3)
-#   make run        -> boot it in POM2
+#   make ART=journey -> local reference artwork, for comparison only
+#   make run        -> boot the build image in POM2
+#   make play       -> play a permanent copy outside build/ (one per map)
+#   make preview    -> reproducible local DSK + WOZ archive, seed 1985 level 4
+#   make check-preview -> play the archived disks through victory and death
+#   make test-maps  -> cold saves and cross-map refusals at all difficulties
+#   make test-endurance -> compare both trips with a reboot after each action
 #   make test       -> fast tier in a2shot (about a minute): boot, map, the
 #                      view bit for bit against tools/view_ref.py, overlays,
 #                      weather and swimming arithmetic
-#   make test-long  -> every other scenario (~40 min): random positions and
+#   make test-long  -> every other scenario (timing depends on host): random positions and
 #                      commands against a model of the player, the simulation
 #                      (tests/test_sim.py), journey, items, sites, pans...
 #   make fuzz       -> longer random positions / synthetic maps
@@ -23,8 +29,45 @@ BIN  := $(BUILD)/wild.bin
 MAPBIN := $(BUILD)/map.bin
 SEED ?= 1985
 LEVEL ?= 4
+ART ?= local
 
 all: $(DISK)
+
+# A rebuild or "make clean" must leave the player's disk alone. This copy
+# keeps the engine it was started with as well as both DOS save records.
+PLAYDISK := parties/WILDERNESS-$(SEED)-$(LEVEL).dsk
+.PHONY: play playdisk
+playdisk: $(DISK)
+	@mkdir -p parties
+	@if test ! -e "$(PLAYDISK)"; then cp -n "$(DISK)" "$(PLAYDISK)"; fi
+	@test -s "$(PLAYDISK)"
+	@echo "Player disk: $(PLAYDISK)"
+
+play: playdisk
+	$(POM2) --preset $(APPLE2_PRESET) $(APPLE2_RUN_FLAGS) "$(PLAYDISK)"
+
+$(BUILD)/WILDERNESS.woz: $(DISK) $(DSK2WOZ_DEPS)
+	$(PYTHON) $(DEV)/tools/dsk2woz.py $< $@
+
+# Local testing only. Never pick up the optional Journey artwork or copy a
+# player's saves into the archive. Keep the published XL disk separate.
+.PHONY: preview check-preview
+preview: $(BUILD)/WILDERNESS.woz
+	$(PYTHON) -I tools/preview.py
+
+check-preview: preview $(A2SHOT) $(A2RUN)
+	$(PYTHON) tests/test_preview.py
+	$(PYTHON) tests/test_checkpoint.py
+	$(PYTHON) tests/test_expedition.py
+	$(PYTHON) tests/test_defeat.py
+
+.PHONY: test-maps
+test-maps: all $(A2RUN)
+	$(PYTHON) tests/test_save_maps.py
+
+.PHONY: test-endurance
+test-endurance: preview $(A2RUN)
+	$(PYTHON) tests/test_endurance.py
 
 $(BUILD)/wild.o: src/medical.s src/hazards.s src/care.s
 $(BUILD)/wild.o: src/clock.inc
@@ -69,38 +112,72 @@ $(BIN): $(BUILD)/wild.o src/wild.cfg
 	$(LD65) -C src/wild.cfg -m $(BUILD)/wild.map -Ln $(BUILD)/wild.lbl -o $@ $<
 
 SPRITE_NAMES := wreck bear cougar rattlesnake cabin
-SPRITE_BINS := $(addprefix $(BUILD)/original_graphics/,$(addsuffix .bin,$(SPRITE_NAMES)))
+SPRITE_BINS := $(addprefix $(BUILD)/sprites/,$(addsuffix .bin,$(SPRITE_NAMES)))
+
+# The normal build is offline. Keep reference extractions separate so that
+# an old file cannot leak into a later local build or its alternate maps.
+ifeq ($(ART),local)
+SPRITE_SOURCE := tools/scenery.py
+DRAW_SPRITES = $(PYTHON) -I tools/scenery.py $(BUILD)/sprites
+else ifeq ($(ART),journey)
+SPRITE_SOURCE := $(BUILD)/original_graphics/.done
+DRAW_SPRITES = cp $(addprefix $(BUILD)/original_graphics/,$(addsuffix .bin,$(SPRITE_NAMES))) $(BUILD)/sprites/
+else
+$(error ART must be local or journey)
+endif
+
+$(BUILD)/art.args: FORCE
+	@mkdir -p $(@D)
+	@echo "$(ART)" | cmp -s - $@ || echo "$(ART)" > $@
+
+$(BUILD)/sprites/.done: $(BUILD)/art.args $(SPRITE_SOURCE) Makefile
+	@mkdir -p $(@D)
+	$(DRAW_SPRITES)
+	@touch $@
+
+$(SPRITE_BINS): $(BUILD)/sprites/.done
+	@test -f "$@" || $(DRAW_SPRITES)
+	@touch "$@"
 
 # GNU make 3.81 on macOS: one extraction, then timestamp its five outputs.
 $(BUILD)/original_graphics/.done: tools/re_graphics.py tools/smalldos.py $(BUILD)/JOURNEY.dsk
 	$(PYTHON) tools/re_graphics.py
 	@touch $@
 
-$(SPRITE_BINS): $(BUILD)/original_graphics/.done
-	@test -f "$@" || $(PYTHON) tools/re_graphics.py
-	@touch "$@"
+# Comparison builds use an existing local disk. Only the explicit
+# analysis targets below fetch reference material.
+$(BUILD)/JOURNEY.dsk:
+	@test -f "$(JOURNEY_A2R)" || { echo "ART=journey requires local $@ or $(JOURNEY_A2R)"; exit 1; }
+	@mkdir -p $(@D)
+	$(PYTHON) -I $(DEV)/tools/re6502/flux2dsk.py "$(JOURNEY_A2R)" $@
 
-
-$(BUILD)/JOURNEY.dsk: original/extras/Wilderness\ -\ Journey.a2r
-	$(PYTHON) -I $(DEV)/tools/re6502/flux2dsk.py "$<" $@
-
-$(BUILD)/boot.o: src/boot.s $(A2_ASM_DEPS)
+$(BUILD)/boot.o: src/boot.s $(BIN) $(A2_ASM_DEPS)
 	@mkdir -p $(@D)
 	$(CA65) -g -t none $(A2_INCS) -o $@ $<
 
 $(BUILD)/boot.bin: $(BUILD)/boot.o src/boot.cfg
 	$(LD65) -C src/boot.cfg -m $(BUILD)/boot.map -Ln $(BUILD)/boot.lbl -o $@ $<
 
-$(DISK): $(BIN) $(MAPBIN) $(BUILD)/boot.bin $(SPRITE_BINS) $(DOS33_DEPS) tools/build_disk.py tools/graphical_topo.py tools/pack_boot.py tools/pack_overlay.py tools/smalldos.py Makefile
+$(BUILD)/save_api.inc: $(BIN) tools/save_layout.py
+	$(PYTHON) -I tools/save_layout.py $(BUILD)/wild.lbl $@
+
+$(BUILD)/save.o: src/save.s $(BUILD)/save_api.inc $(DEV)/lib/apple2/fm.asm
+	$(CA65) -g -t none $(A2_INCS) -I $(BUILD) -l $(BUILD)/save.lst -o $@ $<
+
+$(BUILD)/wildsav.bin: $(BUILD)/save.o src/save.cfg
+	$(LD65) -C src/save.cfg -m $(BUILD)/save.map -Ln $(BUILD)/save.lbl -o $@ $<
+
+$(DISK): $(BIN) $(MAPBIN) $(BUILD)/boot.bin $(BUILD)/wildsav.bin $(SPRITE_BINS) $(DOS33_DEPS) tools/build_disk.py tools/graphical_topo.py tools/pack_boot.py tools/pack_overlay.py tools/smalldos.py Makefile
 	@mkdir -p $(BUILD)
 	$(PYTHON) -I tools/build_disk.py --out $(DISK) --build $(BUILD) --master $(SYSTEM)
 
-# Both tiers run their scripts in parallel (dev/tools/run_tests.py: one a2shot
-# each, longest first from build/test_times.json); TEST_JOBS=1 runs them in
+# Both tiers run their scripts in parallel (dev/tools/run_tests.py, longest
+# first from build/test_times.json); TEST_JOBS=1 runs them in
 # sequence. The scripts share no output file (build/boot-packages is
 # rewritten only when it changes, through a rename).
 TEST_JOBS ?=
 FAST_TESTS := \
+	'tests/test_scenery.py' \
 	'tests/test_boot.py' \
 	'tests/test_mapgen.py' \
 	'tests/test_transitions.py' \
@@ -115,6 +192,15 @@ FAST_TESTS := \
 	'tests/test_swim_energy.py' \
 	'tests/test_swim_raster.py'
 LONG_TESTS := \
+	'tests/test_interrupt.py' \
+	'tests/test_splint.py' \
+	'tests/test_camp.py' \
+	'tests/test_geography.py --synthetic' \
+	'tests/test_boil.py' \
+	'tests/test_save.py' \
+	'tests/test_trip.py' \
+	'tests/test_release.py' \
+	'tests/test_resource_random.py' \
 	'tests/test_journey.py' \
 	'tests/test_pack_boot.py' \
 	'tests/test_overlay_codec.py' \
@@ -168,8 +254,8 @@ else
 endif
 
 # Long tier: every other emulator scenario (journey, inventory, sites,
-# projection, pans, simulation, random commands, fuzz...), ~40 min.
-test-long: all $(if $(A2SHOT_HOST),$(A2SHOT))
+# projection, pans, simulation, random commands, fuzz...).
+test-long: all $(if $(A2SHOT_HOST),$(A2SHOT) $(A2RUN))
 ifeq ($(A2SHOT_HOST),)
 	@echo "wilderness: SKIP long tests, they need a2shot (macOS arm64 or Linux x86_64)"
 else
@@ -177,10 +263,14 @@ else
 	    --times $(BUILD)/test_times.json $(LONG_TESTS)
 endif
 
-# longer differential fuzz: make fuzz FUZZ_SEED=7
-# The original disks must already be available locally (make extract).
+# Only use local sources for the optional Sierra comparison.
+.PHONY: prepare-original
+prepare-original: all $(A2SHOT)
+	$(PYTHON) -I tools/reference.py --prepare
+
 # This is strict: known gameplay differences and unfinished commands fail.
-test-original: all $(A2SHOT)
+test-original: all $(A2SHOT) $(A2RUN)
+	$(PYTHON) -I tools/reference.py
 	$(PYTHON) ../../dev/tests/test_a2shot_session.py
 	$(PYTHON) tests/test_medical.py --original
 	$(PYTHON) tests/test_care.py --original
@@ -189,6 +279,8 @@ test-original: all $(A2SHOT)
 	$(PYTHON) tests/test_weather_cycle.py --original
 	$(PYTHON) tests/test_weather_front.py --original
 	$(PYTHON) tests/test_weather_frequency.py --original
+	$(PYTHON) tests/test_resource_random.py --original
+	$(PYTHON) tests/test_geography.py
 	$(PYTHON) tools/re_animal_reactions_probe.py
 	$(PYTHON) tests/test_swim_energy.py --original
 	$(PYTHON) tests/test_swim_cadence.py --original
@@ -210,9 +302,6 @@ DEMO_ID := Wilderness_A_Survival_Adventure_Demonstration_Disk_Apple_II_Series_El
 PROGRAM_WOZ := original/WILDERNESS.woz
 JOURNEY_A2R := original/extras/Wilderness - Journey.a2r
 DEMO_DSK := original/WILDERNESS_DEMO.dsk
-
-original/extras/Wilderness\ -\ Journey.a2r: original/extras/.done
-	@test -f "$@"
 
 originals: $(PROGRAM_WOZ) $(DEMO_DSK) original/extras/.done
 
