@@ -5,10 +5,30 @@
 ; Non-reentrant; the controller restores its field pointer after each cell.
 .include "hgr_glyph_double.inc"
 .export _hgr_hud_cell_run, _hgr_hud_cell_width
-.import _hgr_font, _hgr_rowlo, _hgr_rowhi, glyph_addr, hgr_dbl_lo, hgr_dbl_hi
-.importzp _hgr_g_col, _hgr_g_bit, _hgr_g_y, _hgr_g_glyph, _hgr_t_font
+.import _hgr_rowlo, _hgr_rowhi, hgr_dbl_lo, hgr_dbl_hi
+.importzp _hgr_g_col, _hgr_g_bit, _hgr_g_y, _hgr_g_glyph
 .importzp ptr1, ptr2, ptr3, ptr4, tmp1, tmp2, tmp3, tmp4
-; glyph_addr finishes using tmp2 before the row fragments are initialized.
+.ifndef HGRC_HUD16_SHARED_FONT
+HGRC_HUD16_SHARED_FONT = 0
+.endif
+.if HGRC_HUD16_SHARED_FONT
+.import _hgr_font
+font_base = _hgr_font
+.else
+; The numeric HUD needs only a space and ten digits. Put a blank glyph
+; immediately before '0' so the same ASCII offset works for all digits.
+.rodata
+.macro bbglyph code, r0,r1,r2,r3,r4,r5,r6,r7
+ .if code = $20 .or (code >= $30 .and code <= $39)
+  .byte r0,r1,r2,r3,r4,r5,r6,r7
+ .endif
+.endmacro
+digits:
+.include "../font/bbfont_glyphs.inc"
+.delmacro bbglyph
+.assert (*-digits)=11*8, error, "Expected space and ten digits"
+font_base = digits - ($2f-$20)*8
+.endif
 m0 = tmp2
 m1 = tmp3
 m2 = tmp4
@@ -33,15 +53,22 @@ shift: .res 1                   ; pen bit * 16
         sta (ptr2),y
 .endmacro
 _hgr_hud_cell_run:
-        pha
-        lda #<_hgr_font
-        sta _hgr_t_font
-        lda #>_hgr_font
-        sta _hgr_t_font+1
-        pla
-        sec
-        sbc #$20
-        jsr glyph_addr
+.if !HGRC_HUD16_SHARED_FONT
+        cmp #$20
+        bne :+
+        lda #$2f                ; blank precedes digit zero in the small bank
+:
+.endif
+        ; Shifting ASCII by three discards the $20 bias. Bit 5 was
+        ; always one, so account for the incoming carry in the base.
+        asl a
+        asl a
+        asl a
+        adc #<(font_base-1)
+        sta _hgr_g_glyph
+        lda #>(font_base-1)
+        adc #0
+        sta _hgr_g_glyph+1
         lda #0
         sta keep_tail
         sta keep_tail+1

@@ -7,12 +7,15 @@
 .import _spr_under, _spr_count, _spr_capacity, _spr_invalid, _spr_dbuf, _spr_drawpage
 .import _spr_slots, _spr_block, _spr_dirty, _spr_damage_fn
 .import _hgr_ms_restore_run, _hgr_msu_run, _hgr_ms_block
-.importzp _hgr_ms_x, _hgr_ms_y, _hgr_ms_spr, _hgr_ms_under
+.importzp tmp2, _hgr_ms_x, _hgr_ms_y, _hgr_ms_spr, _hgr_ms_under
 .bss
 selected: .res 1              ; bit per slot in this restore/draw pass
 first: .res 1
-id: .res 1
-under: .res 2
+; Only live after the optional damage callback. Visibility, both masked
+; kernels and the x-table builders preserve tmp2. The kernels walk a
+; copy of the under pointer in ptr4, leaving this argument intact.
+id = tmp2
+under = _hgr_ms_under
 .code
 _hgr_spr_render:
         lda _spr_count
@@ -70,7 +73,7 @@ ready:
         stx id
         beq restored_pointer
         jsr add_under_n
-        jmp restored_pointer
+        beq restored_pointer    ; the last DEX left X=0 and Z set
 restore:
         dec id                  ; id > first left C=1
         lda under
@@ -155,7 +158,7 @@ drawn:
         cmp _spr_count
         bcs added
         jsr add_under
-        jmp draw
+        beq draw                ; same zero-count exit
 parameters:
         lda id
         asl
@@ -165,10 +168,6 @@ shape_at_y:
         sta _hgr_ms_spr
         lda _spr_shape+1,y
         sta _hgr_ms_spr+1
-        lda under
-        sta _hgr_ms_under
-        lda under+1
-        sta _hgr_ms_under+1
         rts
 add_under:
         ldx #1

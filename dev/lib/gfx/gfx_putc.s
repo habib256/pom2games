@@ -3,7 +3,7 @@
 ; in C: row 255 must never overflow to zero when advancing a zero-sized grid.
 .export _gfx_putc
 .import _gfx_cursor_col, _gfx_cursor_row, _gfx_text_cols, _gfx_text_rows
-.import _gfx_cell_glyph, pusha
+.import _gfx_cell_glyph, pushax
 .code
 _gfx_putc:
         cmp #10
@@ -12,9 +12,9 @@ _gfx_putc:
         beq carriage
         cmp #32
         bcc done
-        jsr pusha
+        tax                     ; push column (low) and character (high) together
         lda _gfx_cursor_col
-        jsr pusha
+        jsr pushax
         lda _gfx_cursor_row
         jsr _gfx_cell_glyph
         inc _gfx_cursor_col

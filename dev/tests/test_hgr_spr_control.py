@@ -19,6 +19,8 @@ import test_hgr
 from test_hgr import DEV, a2test, compile_source, run
 
 SLOT = 192
+MASKED_MEMBERS = ('hgr_sprmask.s', 'hgr_sprmask_rows.inc', 'hgr_sprmask_draw.s',
+                  'hgr_sprmask_save.s', 'hgr_sprmask_restore.s', 'hgr_sprmask_save_draw.s')
 
 
 def case(mode=0, db=1, count=1, cap=96, pool=0xfff0, size=65535,
@@ -577,7 +579,7 @@ def bench(out=None, reference=False):
                        'hgr_sprshape.c', 'hgr_sprtargets.c', 'hgr_spractive.c', 'hgr_sprhistory.c',
                        'hgr_spr_define.s', 'hgr_spr_init.s', 'hgr_sprengine_asm.s',
                        'hgr_spr_control.s', 'hgr_spr_visibility.s',
-                       'hgr_sprdamage.s', 'hgr_sprmask.s', 'hgr.h', 'hgrc.mk', 'hgrc_build.mk')
+                       'hgr_sprdamage.s', *MASKED_MEMBERS, 'hgr.h', 'hgrc.mk', 'hgrc_build.mk')
             report = dict(schema=2, compiler=(version.stdout + version.stderr).strip(),
                           flags='-Oirs', results=results,
                           case_environments={name: 'ii_plus' for name in results},
@@ -662,6 +664,8 @@ def check_archive():
                         'hgr_sprengine_asm.o': frame,
                         'hgr_spr_visibility.o': frame or bool(damage),
                         'hgr_sprmask.o': frame, 'hgr_phases.o': frame,
+                        'hgr_sprmask_restore.o': frame, 'hgr_sprmask_save_draw.o': frame,
+                        'hgr_sprmask_save.o': False, 'hgr_sprmask_draw.o': False,
                         'hgr_sprdefault.o': name == 'compat',
                         'hgr_spr_init_pool.o': name in ('init', 'compat'),
                         'hgr_spr_define.o': name == 'define',
@@ -718,7 +722,7 @@ def bench_archive(out=None):
                    'hgr_sprshape.c', 'hgr_sprtargets.c', 'hgr_spractive.c', 'hgr_sprhistory.c',
                    'hgr_spr_define.s', 'hgr_spr_init.s', 'hgr_sprengine_asm.s',
                    'hgr_spr_control.s', 'hgr_spr_visibility.s', 'hgr_sprdamage.s',
-                   'hgr_sprmask.s', 'hgr.h', 'hgrc.mk', 'hgrc_build.mk')
+                   *MASKED_MEMBERS, 'hgr.h', 'hgrc.mk', 'hgrc_build.mk')
         artifacts = [DEV / 'lib/hgrc' / name for name in members]
         report = dict(schema=2, compiler=(version.stdout + version.stderr).strip(),
                       flags='-Oirs', results=results,

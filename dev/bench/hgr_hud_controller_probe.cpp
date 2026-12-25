@@ -34,6 +34,7 @@ struct Instance {
     std::map<unsigned,unsigned> preserves;
     std::map<unsigned,unsigned> entry_fields;
     std::vector<unsigned char>handler;
+    unsigned restore_tmp1=0;
     unsigned a(const char*n) {
         return L.at(std::string(".")+n);
     }
@@ -65,8 +66,7 @@ struct Instance {
         bss=a("__BSS_RUN__");
         bss_size=a("__BSS_SIZE__");
         for (unsigned p=bss;p<bss+bss_size;++p)wr(p,0);
-        assert(rd(a("_hgr_build_rows"))==0xad);
-        ready=word(a("_hgr_build_rows")+1);
+        ready=a("hgr_rows_ready");
         for (unsigned i=0;i<768;++i)font.push_back(rd(a("_hgr_font")+i));
         handler={
             0x48,0x8a,0x48,0x98,0x48
@@ -82,6 +82,7 @@ struct Instance {
         for (unsigned p:scratch)handler.insert(handler.end(),{0x85,(unsigned char)p});
         handler.insert(handler.end(),{0xad,0x04,0xc4,0xee,0x02,0x10,0xd0,0x03,0xee,0x03,0x10});
         for (auto it=scratch.rbegin();it!=scratch.rend();++it) {
+            if (*it==a("tmp1")) restore_tmp1=0x901+handler.size();
             if (HGRC_TEST_BAD_IRQ && *it==a("ptr3"))handler.insert(handler.end(),{0x68,0xea,0xea});
             else handler.insert(handler.end(),{0x68,0x85,(unsigned char)*it});
         }
@@ -231,9 +232,11 @@ struct Instance {
                     ++entry_irqs;
                     ++entry_fields[field];
                     if(HGRC_TEST_BAD_LOW) {
-                        unsigned changed=0;
-                        for(unsigned p=0;p+2<handler.size();++p)if(handler[p]==0x68&&handler[p+1]==0x85&&handler[p+2]==a("tmp1")){wr(0x901+p,0xea);wr(0x902+p,0xea);++changed;}
-                        assert(changed==1);
+                        // Use the emitted STA. A zero-page operand can itself
+                        // be an opcode in an accidental match across instructions.
+                        assert(restore_tmp1 && rd(restore_tmp1)==0x85 && rd(restore_tmp1+1)==a("tmp1"));
+                        wr(restore_tmp1,0xea);
+                        wr(restore_tmp1+1,0xea);
                         fprintf(stderr,"ENTRY TMP1 IRQ fault injected at actual IRQ entry %u\n",entry_irqs);
                     }
                 }
@@ -270,7 +273,7 @@ struct Instance {
         assert(core.readRam(RamBank::Main,0,after.data(),after.size()));
         std::array<bool,256>scratch{
         };
-        for (const char*n:{"ptr1","ptr2","ptr3","ptr4","sp","_hgr_g_glyph","_hgr_t_font","_hgr_u_ptr"})scratch[a(n)]=scratch[a(n)+1]=true;
+        for (const char*n:{"ptr1","ptr2","ptr3","ptr4","sp","_hgr_g_glyph","_hgr_u_ptr"})scratch[a(n)]=scratch[a(n)+1]=true;
         for (const char*n:{"tmp1","tmp2","tmp3","tmp4","_hgr_g_col","_hgr_g_bit","_hgr_g_y","_hgr_u_lo","_hgr_u_hi"})scratch[a(n)]=true;
         for (unsigned p=0;p<after.size();++p) {
             if (p<256&&scratch[p]||p>=bss&&p<bss+bss_size||p>=0x1e0&&p<=0x1ff||p>=0x1002&&p<=0x1003)continue;

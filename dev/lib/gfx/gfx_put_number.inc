@@ -1,32 +1,26 @@
 ; VERHILLE Arnaud — GPL-3.0 (see LICENSE at repository root).
-; A/X holds the input word. buffer_size includes the terminating NUL.
-.macro gfx_put_number convert, buffer_size
-        ; Save the fastcall word only while reserving and passing the buffer.
-        pha
-        txa
-        pha
+; Point the native converter directly at the local buffer. Size includes
+; the terminating NUL. The caller has saved the value in converter scratch.
+.import _gfx_text, addysp
+.importzp sp
+.macro gfx_number_buffer dest, size
         lda sp
         sec
-        sbc #buffer_size
+        sbc #size
         sta sp
+        sta dest
         bcs :+
         dec sp+1
-:       lda sp
-        ldx sp+1
-        jsr pushax
-        pla
-        tax
-        pla
+:       lda sp+1
+        sta dest+1
+.endmacro
+
+; sp still points at the first character, including a possible minus sign.
+.macro gfx_render_number convert, size
         jsr convert
-        ; Conversion consumed its pointer; sp now points to the local buffer.
         lda sp
         ldx sp+1
         jsr _gfx_text
-        lda sp
-        clc
-        adc #buffer_size
-        sta sp
-        bcc :+
-        inc sp+1
-:       rts
+        ldy #size
+        jmp addysp
 .endmacro

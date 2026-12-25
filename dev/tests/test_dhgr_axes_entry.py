@@ -29,10 +29,17 @@ def expected(cases):
     output=bytearray(8*256)
     for index,(vertical,a,b,c,set_bit) in enumerate(cases):
         if vertical:
-            x=a;y,end=sorted((b,c));width=1;height=(min(end,191)-y+1)&255
+            x=right=a
+            y,bottom=sorted((b,c))
         else:
-            x,end=sorted((a,b));y=c;width=(min(end,559)-x+1)&65535;height=1
-        values=(1,x&255,x>>8,y,width&255,width>>8,height,set_bit)
+            x,right=sorted((a,b))
+            y=bottom=c
+        pattern=127 if set_bit else 0
+        if x>=560 or y>=192:
+            values=(0,)+(0xA5,)*6+(pattern,)
+        else:
+            right=min(right,559)
+            values=(1,x&255,x>>8,y,right&255,right>>8,min(bottom,191)-y+1,pattern)
         for plane,value in enumerate(values):output[plane*256+index]=value
     return output
 
@@ -47,8 +54,22 @@ def main():
 void page_done(void);void finished(void);void align_call(void);
 unsigned char records[8][256],index,align_mode;
 static const unsigned anchors[3]={0,559,65535u};
+extern unsigned dhgr_span_x,dhgr_span_end;
+extern unsigned char dhgr_pattern[4];
+static void capture(void) {
+    unsigned char p=dhgr_pattern[0];
+    if(dhgr_pattern[1]!=p||dhgr_pattern[2]!=p||dhgr_pattern[3]!=p)for(;;) {}
+    records[1][index]=(unsigned char)dhgr_span_x;
+    records[2][index]=(unsigned char)(dhgr_span_x>>8);
+    records[4][index]=(unsigned char)dhgr_span_end;
+    records[5][index]=(unsigned char)(dhgr_span_end>>8);
+    records[7][index]=p;
+}
 static void prepare(void) {
-    unsigned char j;records[0][index]=0;
+    unsigned char j;
+    dhgr_span_x=dhgr_span_end=0xA5A5u;
+    dhgr_pattern[0]=dhgr_pattern[1]=dhgr_pattern[2]=dhgr_pattern[3]=0xA5u;
+    records[0][index]=0;
     for(j=1;j<8;++j)records[j][index]=0xA5u;
 }
 int main(void) {
@@ -61,34 +82,41 @@ int main(void) {
             index=(unsigned char)value;prepare();
             if(mode<3)dhgr_hline(value,anchor,191,index);
             else dhgr_hline(anchor,value,191,index);
+            capture();
             if(guard!=0xA55Au)for(;;) {}
             ++value;if((unsigned char)value==0)page_done();
         } while(value);
     }
     for(value=0;value<256;++value) {
         index=(unsigned char)value;prepare();dhgr_hline(65535u,0,index,index);
+        capture();
     }
     page_done();
     for(value=0;value<256;++value) {
         index=(unsigned char)value;prepare();dhgr_hline(513,559,191,index);
+        capture();
     }
     page_done();value=0;
     do {
         index=(unsigned char)value;prepare();dhgr_vline(value,255,0,42);
+        capture();
         ++value;if((unsigned char)value==0)page_done();
     } while(value);
     value=0;
     do {
         index=(unsigned char)value;prepare();dhgr_vline(559,(unsigned char)(value>>8),index,index);
+        capture();
         ++value;if((unsigned char)value==0)page_done();
     } while(value);
     for(value=0;value<256;++value) {
         index=(unsigned char)value;prepare();dhgr_vline(65535u,255,192,index);
+        capture();
     }
     page_done();
     for(align_mode=0;align_mode<8;++align_mode) {
         for(value=0;value<256;++value) {
             index=(unsigned char)value;prepare();align_call();
+            capture();
             if(guard!=0xA55Au)for(;;) {}
         }
         page_done();
@@ -177,28 +205,41 @@ verify:
 fail: jmp fail
 ''')
         build(work,source,extra_sources=(marker,align))
-        stub='''.export _dhgr_fill_bits
-.import _records, _index, addysp
-.importzp sp, ptr1, ptr2, ptr3, ptr4, tmp1, tmp2, tmp3, tmp4
+        stub='''.export _dhgr_span_asm, _dhgr_span_x, _dhgr_span_end, dhgr_vline_run
+.import _records, _index, _dhgr_pattern
+.importzp ptr1, ptr2, ptr3, ptr4, tmp1, tmp2, tmp3, tmp4
 .bss
-saved_set: .res 1
+_dhgr_span_x: .res 2
+_dhgr_span_end: .res 2
 .code
-_dhgr_fill_bits:
- sta saved_set
- ldx _index
- lda _records,x
+dhgr_vline_run:
+ sta _dhgr_span_x
+ sta _dhgr_span_end
+ stx _dhgr_span_x+1
+ stx _dhgr_span_end+1
+ lda tmp1
+ ldx tmp3
+_dhgr_span_asm:
+ ldy _index
+ sta _records+768,y
+ txa
+ sta _records+1536,y
+ lda _records,y
  bne fail
  lda #1
- sta _records,x
- lda saved_set
- sta _records+1792,x
+ sta _records,y
+ lda _dhgr_pattern
+ cmp _dhgr_pattern+1
+ bne fail
+ cmp _dhgr_pattern+2
+ bne fail
+ cmp _dhgr_pattern+3
+ bne fail
+ lda #$a5
 '''
-        for slot,plane in enumerate((6,4,5,3,1,2)):
-            stub+=f' ldy #{slot}\n lda (sp),y\n sta _records+{plane*256},x\n'
-        stub+=' lda #$a5\n'
         for name in ('ptr1','ptr1+1','ptr2','ptr2+1','ptr3','ptr3+1','ptr4','ptr4+1','tmp1','tmp2','tmp3','tmp4'):
             stub+=f' sta {name}\n'
-        stub+=' tax\n ldy #6\n jmp addysp\nfail: jmp fail\n'
+        stub+=' tax\n tay\n rts\nfail: jmp fail\n'
         sink=work/'sink.s';sink.write_text(stub);obj=work/'sink.o';run(['ca65','-o',obj,sink])
         run(['cl65','-t','none','-C',DEV/'cc65/apple2_hgr_c.cfg',
              '-Ln',work/'test.lbl','-o',work/'test.bin',work/'crt0_apple2.o',work/'entry.o',
@@ -213,7 +254,7 @@ _dhgr_fill_bits:
         for index,batch in enumerate(cases):
             assert result.dumps[index]==expected(batch),('DHGR axes batch',index,batch[0])
         print(f'DHGR axes entry: {len(cases)*256:,} calls, full endpoint domains, byte pairs/selectors, '
-              f'ordering and clipped/wrapped extents, scratch/caller guards '
+              f'inclusive spans, patterns, rejection and scratch/caller guards '
               f'and 2,048 stack placements; IIe={args.iie}.')
 
 

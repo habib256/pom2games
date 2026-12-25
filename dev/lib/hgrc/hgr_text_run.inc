@@ -8,13 +8,7 @@
         ldy #0
         lda (_hgr_t_s),y
         beq @done
-        sec
-        sbc #$20
-        cmp #96                 ; unsigned: control or high byte -> space
-        bcc @okc
-        lda #0
-@okc:
-        jsr glyph_addr
+        jsr hgr_char_addr
         lda _hgr_t_col
         sta _hgr_g_col
         lda _hgr_t_bit

@@ -4,7 +4,7 @@
 ; reuse it in a ten-byte private frame; backend cc65 scratch is free.
 ; Degenerate boxes reuse five slots and tail-call their single gfx_line.
 .export _gfx_ellipse
-.import _gfx_line, _gfx_width, _gfx_height, gfx_ellipse_scale
+.import _gfx_line, _gfx_width, _gfx_height, gfx_ellipse_magnitude
 .import pusha, incsp6, addysp
 .include "gfx_registers.inc"
 .code
@@ -69,7 +69,7 @@ visible:
         ; C retains the original extent bit zero: rx=0 means width 0 or 1.
         ora tmp1
         bne dimensions
-        bcc vertical
+        bcc same_x              ; both x endpoints are already equal
         ldy #0
         lda (sp),y
         ldy #3
@@ -108,6 +108,7 @@ vertical:
         sta ptr2
         lda ptr1+1
         sta ptr2+1
+same_x:
         ldy #3
         lda (sp),y
         jsr clamp_y
@@ -119,11 +120,8 @@ vertical:
         jmp degenerate
 horizontal:
         ; Only the larger x may still require clamping.
-        lda ptr2
-        ldx ptr2+1
+        lda ptr2+1
         jsr clamp_x
-        sta ptr2
-        stx ptr2+1
 degenerate:
         ; Discard the saved y1 slot, then rebuild gfx_line's five-byte frame.
         inc sp
@@ -169,6 +167,8 @@ yc      = regbank+5
         bcs :+
         dec sp+1
 :       gfx_save_registers 6
+        iny                     ; Y = $ff on return from the save loop
+        sty phase
         lda tmp4
         sta ry
         lda tmp3
@@ -189,19 +189,17 @@ yc      = regbank+5
         clc
         lda ptr1
         adc tmp1
-        sta tmp1
+        sta ptr2
         lda ptr1+1
         adc tmp2
-        tax
-        lda tmp1
         jsr clamp_x
+        lda ptr2
         sta ax
-        stx ax+1
+        lda ptr2+1
+        sta ax+1
         lda yc
         jsr clamp_y
         sta ay
-        lda #0
-        sta phase
 ellipse_loop:
         ; Sample angles 1..63,0: the previous point is already clamped.
         ; Scale both radii directly from this frame. The first result
@@ -214,11 +212,8 @@ ellipse_loop:
         sta ptr1+1
         lda phase
         clc
-        adc #16
-        and #63
-        tay
-        lda wave,y
-        jsr gfx_ellipse_scale
+        adc #32                 ; cosine leads sine by 16 chords
+        jsr scale_phase
         ldy #8
         clc
         adc (sp),y
@@ -226,18 +221,13 @@ ellipse_loop:
         txa
         iny
         adc (sp),y
-        tax
-        lda ptr2
         jsr clamp_x
-        sta ptr2
-        stx ptr2+1
         lda ry
         sta ptr1
         lda #0
         sta ptr1+1
-        ldy phase
-        lda wave,y
-        jsr gfx_ellipse_scale
+        lda phase
+        jsr scale_phase
         ; yc +/- ry lies between the original byte coordinates, so the
         ; low-byte result is exact even for a negative scaled offset.
         clc
@@ -273,27 +263,27 @@ ellipse_loop:
         lda ay
         jsr _gfx_line
         inc phase
-        lda phase
-        cmp #64
-        bcc ellipse_loop
+        inc phase               ; steps of two, wrap to $80 after 64 chords
+        bpl ellipse_loop
         gfx_restore_registers 6
         ldy #10
         jmp addysp
+; A:ptr2 is the candidate x. Leave the clipped word in ptr2.
 clamp_x:
-        cpx _gfx_width+1
+        sta ptr2+1
+        cmp _gfx_width+1
         bcc done_x
         bne max_x
+        lda ptr2
         cmp _gfx_width
         bcc done_x
 max_x:
-        sec
-        lda _gfx_width
+        lda _gfx_width          ; both failed comparisons leave C set
         sbc #1
-        tay
+        sta ptr2
         lda _gfx_width+1
         sbc #0
-        tax
-        tya
+        sta ptr2+1
 done_x:
         rts
 clamp_y:
@@ -302,10 +292,15 @@ clamp_y:
         lda _gfx_height
         sbc #1                  ; C=1 from CMP
 :       rts
+scale_phase:
+        sta tmp3                ; twice the phase puts the sign in V for BIT
+        lsr
+        and #31
+        tay
+        lda wave,y
+        jmp gfx_ellipse_magnitude
 .rodata
-; One sine period in chord order (1..63,0). Cosine leads by 16.
+; Half a sine period in chord order (1..32). The second half negates it.
 wave:
         .byte 6,12,19,24,30,36,41,45,49,53,56,59,61,63,64,64
         .byte 64,63,61,59,56,53,49,45,41,36,30,24,19,12,6,0
-        .byte 250,244,237,232,226,220,215,211,207,203,200,197,195,193,192,192
-        .byte 192,193,195,197,200,203,207,211,215,220,226,232,237,244,250,0

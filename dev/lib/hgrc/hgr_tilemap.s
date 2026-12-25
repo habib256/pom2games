@@ -4,7 +4,18 @@
 .export _hgr_tilemap_init
 .import addysp
 .importzp sp, ptr1, ptr2, tmp1, tmp2
-.include "hgr_stack_pointer.inc"
+; Walk the six-byte argument frame backwards. On exit Y points to
+; the next high byte. Carry from the count check stays set.
+.macro previous_pointer dest
+        lda (sp),y
+        sta dest+1
+        dey
+        lda (sp),y
+        sta dest
+        ora dest+1
+        beq reject
+        dey
+.endmacro
 .code
 reject:
         lda #0
@@ -21,18 +32,17 @@ _hgr_tilemap_init:
         txa
         sbc #0                 ; high byte of count - 1 must be zero
         bne reject             ; valid range 1..256 leaves C set
-        hgr_stack_pointer 4, ptr2, reject
-        hgr_stack_pointer 2, ptr1, reject
-        ldy #0
+        ldy #5
+        previous_pointer ptr2
+        previous_pointer ptr1
         lda (sp),y
-        iny
+        dey
         ora (sp),y
         beq reject
         lda tmp1
         beq commit             ; only 256 has a valid zero low byte
         sbc #1                 ; pointer checks kept C, A = maximum valid ID
         ldx #3
-        dey                    ; Y = 0
 page:
         .repeat 4
         cmp (ptr1),y
@@ -44,16 +54,17 @@ page:
         dex
         bne page
 tail:
+        .repeat 2
         cmp (ptr1),y
         bcc reject
         iny
+        .endrepeat
         cpy #192               ; three 256-byte blocks plus 192 = 960
         bne tail
 commit:
-        ; Reload the original map pointer from the argument frame.
-        ldy #2
-        lda (sp),y
+        ; Only the map high byte needs reloading after the scan.
         ldy #0
+        lda ptr1
         sta (ptr2),y
         ldy #3
         lda (sp),y

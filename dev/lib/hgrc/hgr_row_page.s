@@ -1,30 +1,32 @@
 ; VERHILLE Arnaud — GPL-3.0. Explicit-page, immutable HGR addresses.
 ; fastcall (page on C stack, y in A); pointer in A/X, NULL for invalid input.
 ; No video/state changes, no BSS/ZP allocation. Main RAM/ZP, D=0.
-; Destroys A/X/Y and tmp1/tmp2, non-reentrant. popa balances the C argument.
+; Destroys A/X/Y and tmp1. The native entry uses registers only.
 .export _hgr_row_on_page, hgr_rowptr_on_page
 .import hgr_fixed_rowlo, hgr_fixed_rowhi
-.import popa
-.importzp tmp1, tmp2
+.importzp sp, tmp1
 .code
 _hgr_row_on_page:
         sta tmp1
-        jsr popa
+        ldy #0
+        lda (sp),y
+        inc sp
+        bne :+
+        inc sp+1
+:
         ldy tmp1
 ; Native ABI: A=page, Y=row, pointer A/X (NULL if invalid).
 hgr_rowptr_on_page:
-        cmp #1
-        beq page1
         cmp #2
+        beq page2
+        cmp #1
         bne invalid
-        lda #$40
+        lda #$20
         bne select
-page1:  lda #$20
-select: sta tmp2
-        cpy #192
+page2:  lda #$40
+select: cpy #192
         bcs invalid
-        lda hgr_fixed_rowhi,y
-        ora tmp2
+        ora hgr_fixed_rowhi,y
         tax
         lda hgr_fixed_rowlo,y
         rts

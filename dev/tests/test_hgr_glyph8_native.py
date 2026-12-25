@@ -58,9 +58,18 @@ def build_native(work, kernel):
     work.mkdir()
     (work / 'stub.s').write_text(STUB)
     (work / 'config.cfg').write_text(CONFIG)
-    (work / 'kernel.s').write_bytes(Path(kernel).read_bytes())
+    kernel = Path(kernel)
+    (work / 'kernel.s').write_bytes(kernel.read_bytes())
+    # Older archive members contain the string loop. Its macro and imports
+    # must agree with the historical glyph helper.
+    loop = kernel.with_name('hgr_text_run.inc')
+    if loop.is_file():
+        (work / loop.name).write_bytes(loop.read_bytes())
+    helper = kernel.with_name('hgr_text_addr.s')
+    if not helper.is_file():
+        helper = KERNEL.with_name(helper.name)
     objects = []
-    for member in (work / 'stub.s', work / 'kernel.s', DEV / 'lib/hgrc/hgr_text_addr.s'):
+    for member in (work / 'stub.s', work / 'kernel.s', helper):
         obj = work / (member.stem + '.o')
         run(['ca65', '-t', 'none', '-I', DEV / 'lib/hgrc', '-o', obj, member])
         objects.append(obj)
@@ -137,9 +146,14 @@ def main():
         work = Path(directory)
         before, after = KERNEL, args.source or KERNEL
         if args.reference:
-            before = work / 'reference.s'
+            before = work / 'reference' / KERNEL.name
+            before.parent.mkdir()
             before.write_bytes(subprocess.check_output(
                 ['git', 'show', args.reference + ':dev/lib/hgrc/hgr_text8_asm.s'], cwd=ROOT))
+            if 'hgr_text_run.inc' in before.read_text():
+                for name in ('hgr_text_run.inc', 'hgr_text_addr.s'):
+                    before.with_name(name).write_bytes(subprocess.check_output(
+                        ['git', 'show', f'{args.reference}:dev/lib/hgrc/{name}'], cwd=ROOT))
         old = build_native(work / 'before', before)
         new = build_native(work / 'after', after)
         rom = work / 'irq.rom'

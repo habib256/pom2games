@@ -52,9 +52,11 @@ Their high bytes match and the low bytes differ by 40 and 80. The cold
 call takes 3,783 cycles, a warm call 19. The builder reuses the clear
 carry between rows, resetting it after an eight-line wrap. With
 `HGRC_ROWLO_FIXED=1` the low bytes come from the immutable table and
-the cold call takes 2,087 cycles. Neither version uses the C
-stack. `hgr_row(191)` takes 53 cycles and the function returns
-NULL for every input above 191 without initializing tables. Display takes
+the cold call takes 1,357 cycles. The builder writes all six
+copies of each high byte together. The fixed high-byte table is a
+separate archive member, so this option only requires 192 table bytes.
+Neither version uses the C stack. `hgr_row(191)` takes 53 cycles and
+returns NULL for every input above 191 without initializing tables. Display takes
 29/30 cycles, treats every nonzero page flag as page 2 and retains the
 soft-switch sink write. `hgr_set_draw_page` still shifts initialized HGR
 and LORES tables synchronously. `test_hgr_rows.py` checks cold bases,
@@ -63,11 +65,12 @@ on II+ and IIe.
 
 `hgr_set_draw_page.s` normalizes the page argument and updates both table
 families without a C software stack. A page change flips the 32 distinct
-HGR high bytes with XOR $60, writing each result to six positions. The
-two eight-line groups in a block and all three screen thirds share it.
-Selecting the same page takes 76 cycles. A page-2/page-1
-round trip takes 3,141 cycles or 3,925 with LORES
-rows already built. Both row-table variants are tested on II+ and IIe.
+HGR high bytes with XOR $60, writing each result to six positions. It
+walks the first 32 scanlines of a third and sets bit 1 for the other 32.
+A cold page-2 selection builds the requested page directly in 3,835 cycles.
+Selecting the same page takes 66 cycles. A page-2/page-1 round trip takes
+2,887 cycles or 3,315 with LORES rows already built. Both row-table
+variants are tested on II+ and IIe.
 `hgr_lores_state.s` owns the independent 50-byte LORES state: default-page
 LORES clients omit HGR rows and page management, saving 388 RAM bytes and
 391–420 loaded bytes in the point/read/clear benchmark clients. Explicit
@@ -218,16 +221,13 @@ per isolated client and 11–31 cycles on measured warm calls, without
 changing stack peaks. The doubled-font unsigned cold call rises from
 26,664 to 26,697 cycles (+0.12%); its existing cycle reference is retained.
 
-`hgr_putx` also uses a native local frame. It reserves the converter's
-pointer argument, coordinates and five-byte buffer together; the converter
-consumes two bytes, text consumes three, then the entry releases five.
-The high value byte stays in X and the low byte in cc65 scratch. The shared
-hex converter leaves its destination in ptr1 for the text call. Isolated
-clients save **38 loaded bytes**, C-stack peak **13 → 10**, with unchanged
-RAM, zero page and hardware-stack peaks. FFFF takes **8,682 instead of
-8,826 cycles**, zero **2,647 instead of 2,781**, rejected origins **582
-instead of 716**. The entry test checks all 65,536 hexadecimal strings,
-1,024 stack alignments and 96 rendering scenes on II+/IIe.
+`hgr_putx` reserves a five-byte local buffer and moves the coordinates
+to the top of the C stack. The private `gfx_hex_to_ptr1` entry consumes
+the word in `tmp1/tmp2` and leaves the buffer pointer in `ptr1` for text.
+The C-stack peak falls from 10 to 8 bytes. Against `6c9f11c`, FFFF takes
+7,585 cycles instead of 7,625 and a rejected origin takes 458 instead of
+522. The entry test checks all 65,536 strings, 1,024 stack alignments
+and 96 rendering scenes on II+ and IIe.
 
 `hgr_putu_field` prepares its decimal buffer and both rendering calls in
 assembly. The consumed value slots hold the clamped width and digit count,
@@ -247,15 +247,14 @@ pages and palette. The erase path preserves the conversion pointer used
 for the following text call; no global formatting buffer is introduced.
 
 `hgr_text8.s` prepares the 8×8 string entry directly from the cc65
-arguments. The exact fitting count is `(281-x)>>3` for validated x≤273;
-only one high difference bit needs to join the low-byte shifts. The string
-pointer survives all lazy builders in the existing text state. Isolated
-clients save 74 loaded bytes and their C-stack peak falls from 5 to 3.
-Empty/rejected calls also reduce the hardware peak from 7 to 6; RAM and
-zero page stay unchanged. `"APPLE II"` now takes 7,390 / 8,176 / 8,067 cycles
-at phases 0/3/6. An empty string takes 287 instead of 461, and a final
-screen-edge glyph takes 1,054 instead of 1,246. All row/column/phase tables
-are still initialized before coordinate rejection.
+arguments. For x≤273, the fitting count is `(281-x)>>3`. A carry supplies
+the ninth bit of the difference. Invalid high bytes and zero counts return
+before any table lookup. The string pointer survives lazy initialization
+of the row, column and phase tables, including on rejected calls.
+`hgr_text8_run.s` handles iteration independently of the glyph blitter.
+Compared with `6c9f11c`, the string clients save 12 loaded bytes. The
+phase-3 and phase-6 examples take 7,760 and 7,648 cycles. An empty string
+takes 241 cycles.
 
 `test_hgr_text8_entry.py` uses an assembly sink to inspect the actual
 kernel arguments for all 65,536 x values and 256 y values, plus 30 cold
@@ -331,6 +330,9 @@ One sentinel marks the end of the source byte. A second marks the end
 of the seven-pixel destination group, including a shorter first group.
 The last partial group is padded with transparent pixels. Each nonempty
 group needs a single store, and the palette bit survives all three modes.
+The kernel adds the first column to the row address once. Even the
+largest row offset plus the last visible column fits in a byte, so each
+group advances just the low byte. SET already has Y at offset zero.
 Direct calls to `hgr_blit_run` still use `hgr_b_mask = 1 << (x % 7)`.
 That adapter and its zero-page byte are in a separate archive member.
 A C client using only `hgr_blit` omits both.
@@ -415,7 +417,7 @@ excluding routines that were previously linked for nothing.
   when the last line ends exactly on a byte boundary.
 - `hgr_sprite_xor` also clips wide source lines, up to
   a stride of 255 bytes, without overflowing the 8-bit column computation.
-- The four ASM kernels of `hgr_sprmask.s` also clip strides
+- The four ASM entries sharing `hgr_sprmask.s` also clip strides
   up to 255 bytes when called directly. `test_sprmask_bounds.py` checks
   both pages, the seven phases and the limits of the save buffer;
   the C engine keeps its 40-byte stride limit.
@@ -446,8 +448,8 @@ excluding routines that were previously linked for nothing.
 macOS. Its 21 steps compare both video pages with a Python model:
 256/280-pixel rectangles, limits, pixels, SET/CLEAR/XOR sprites and seven
 phases, white/coloured text, numbers, cells, colourising. Four additional scenes check `gfx` cell text on
-page 2, the cursor and the numeric conversions. Seventy-three minimal
-programs (18 of them DHGR) also check that the archive excludes unused kernels and zero-page
+page 2, the cursor and the numeric conversions. Eighty-one minimal
+programs also check that the archive excludes unused kernels and zero-page
 blocks. This test is part of `make test` and of CI.
 
 ×2 sprite enlargement is available on cc65 with
@@ -468,14 +470,20 @@ only when a DHGR function is called. `HGRC_DHGR_SRCS` can also be linked
 directly. The line-address computation is shared
 with HGR in `hgr_layout.h`.
 
+The cc65 entry for `dhgr_plot_color` lives in `dhgr_plot_color.s`.
+Projects listing individual sources must include it alongside
+`dhgr_plot_color_asm.s` when calling this function. The archive and
+`HGRC_DHGR_FILL_SRCS` already include both files. Native lines and
+pen-based points can use the pixel kernel without the cc65 adapter.
+
 The native colour and monochrome rectangle entries both clip the
 coordinates and release their arguments before calling the shared span
 kernel. Rejected rectangles leave the span parameters untouched.
 
 `dhgr_bit_rect` subtracts one from the full 16-bit width. A borrow rejects
 zero width, and the remaining offset gives the inclusive right endpoint.
-The 17-bit sum saturates at 559. A small rectangle takes 914 cycles and
-the last pixel with width 65535 takes 609. Isolated clients save 12 loaded
+The 17-bit sum saturates at 559. A small rectangle takes 887 cycles and
+the last pixel with width 65535 takes 607. Isolated clients save 21 loaded
 bytes over `8c8603c`. `test_dhgr_bit_rect_entry.py` checks 328,704 calls per
 CPU, including every x with one-pixel and maximal widths, every width at
 both screen edges, all y/height pairs, rejected parameter state, scratch
@@ -484,7 +492,7 @@ and caller guards, and 1,024 stack placements.
 `dhgr_fill_bits` converts zero or nonzero to four identical 0 or 127
 pattern bytes. It reads the height, advances the software stack by one
 byte and passes the five remaining bytes to `dhgr_bit_rect`, including
-for rejected geometry. A small set or clear takes 962 or 963 cycles
+for rejected geometry. A small set or clear takes 935 or 936 cycles
 respectively. `test_dhgr_fill_bits_entry.py` compares 133,120 calls on
 both CPUs. It checks every argument bit, all 256 truth values, raw
 forwarding, all four pattern bytes even on invalid geometry, scratch
@@ -494,27 +502,32 @@ clobbers, caller guards and 1,024 stack placements.
 inclusive bit coordinates and passes the clipped height in X. A colour
 client no longer pulls in `dhgr_bit_rect`. An invalid x leaves the pattern
 alone. A valid x prepares the pattern even for an empty or off-screen
-rectangle. The small and last-pixel cases take 910 and 673 cycles,
-down from 1,033 and 813 in `8c8603c`. Both clients save 128 loaded
+rectangle. The small and last-pixel cases take 890 and 671 cycles,
+down from 1,033 and 813 in `8c8603c`. Both clients save 137 loaded
 bytes and their C-stack peaks fall from five bytes to four.
 `test_dhgr_fill_color_entry.py` checks 67,840 calls per CPU, including
 all 65,536 x/width pairs, every y/height/colour byte, pattern and span
 ordering, clipped endpoints, rejected state and 1,024 stack placements.
 The same model also passes against the previous two-stage implementation.
 
-Horizontal and vertical DHGR lines have separate native archive entries.
-They sort the endpoints, clip the far edge and form a six-byte rectangle
-frame before tail-calling the monochrome fill. The horizontal entry
-expands its arguments by one byte and the vertical by two. The vertical
-entry keeps the smaller y in the existing y0 slot. Compared with
-`8c8603c`, horizontal clients save 12 bytes and vertical clients save 21.
-Forward and reversed short horizontal lines take 1,075 and 1,097 cycles.
-Vertical lines take 2,734 and 2,746 cycles.
-`test_dhgr_axes_entry.py` compares 527,104 calls on both CPUs: both full
-16-bit horizontal endpoint domains against three anchors, all vertical
-x values and y pairs, byte selectors, clipped/modular extents, scratch/caller
-guards and 2,048 stack placements. It also passes against the C reference.
-Minimal clients verify that using one axis does not link the other.
+Horizontal and vertical DHGR lines each have a native archive entry.
+Both set all four monochrome pattern bytes before clipping. Horizontals
+pass inclusive endpoints directly to the span kernel. Verticals resolve
+the column, mask and bank once with `dhgr_span_split`. Carry retains the
+bank while each row masks IRQs for the read, merge and store. The auxiliary
+read executes from zero page, and the original IRQ mask is restored on
+each row. Vertical-only clients omit the rectangle and span kernels.
+Compared with `6c9f11c`, standalone horizontal and vertical programs save
+184 and 420 bytes respectively. Forward and reversed short horizontals
+both take 848 cycles. The vertical kernel caches the page in zero page
+after loading the first scanline into X. The two vertical cases take
+1,793 and 1,798 cycles.
+
+`test_dhgr_axes_entry.py` checks 527,104 calls per CPU, including the full
+16-bit horizontal endpoint domains against three anchors, every vertical
+x and y pair, byte selectors, clipping, rejection, scratch and caller
+guards and 2,048 stack placements. `test_gfx_dhgr_lines.py` also checks
+the order, bank, value and IRQ mask of monochrome vertical writes.
 
 DHGR state and its four page functions occupy independent archive members.
 State itself is split into page, address/bank, pattern, span edges, legacy
@@ -706,7 +719,7 @@ Consumers that compile the sources directly can choose:
 | `HGRC_DHGR_STATE_SRCS` | Video state, initialisation, auxiliary trampoline and pages |
 | `HGRC_DHGR_PIXEL_SRCS` | Monochrome points and pixel reads |
 | `HGRC_DHGR_CLEAR_SRCS` | Clearing only, without rectangles or pixel reads |
-| `HGRC_DHGR_FILL_SRCS` | Clearing and colour/monochrome rectangles |
+| `HGRC_DHGR_FILL_SRCS` | Clearing, colour points, and colour/monochrome rectangles |
 | `HGRC_DHGR_CORE_SRCS` | The three previous families |
 | `HGRC_DHGR_TRANSFER_SRCS` | Blocks and sprites, with shared addressing |
 | `HGRC_DHGR_SMALL_TEXT_SRCS` | Small font and fast strings |
@@ -731,7 +744,7 @@ referenced members and their dependencies. ChromaBreak follows this rule with
 `platform.lib`, including for the Apple II, ProDOS and mouse modules. Its test
 checks the link map to exclude generic pixels, rectangles and transfers,
 8×8 text and unused text wrappers. The library tests also check
-73 minimal consumers of the archive.
+81 minimal consumers of the archive.
 
 ### Memory contract and transitions
 
@@ -1009,7 +1022,7 @@ and vertical segments use byte accesses with endpoint masking.
 - The host ×2 conversion declarations are in `hgr_host.h`.
 - [Measurements and budgets](../../bench/README.md): CPU cycles, code, ROM, RAM and ZP.
 - `make test-hgr`: 21 primitive checks, four `gfx` text scenes,
-  24 sprite-engine scenes and 73 minimal archive clients.
+  24 sprite-engine scenes and 81 minimal archive clients.
 - `python3 dev/tests/test_dhgr_spr.py` (in `make test-dhgr`): the
   compositor on //e and //c, seven canvas/option builds (one with
   `DHGR_SPR_OVERLAY_INSIDE`; `double`: `DHGR_SPR_DOUBLE`, both pages
@@ -1250,27 +1263,35 @@ immediately, while `tmp2` holds the last byte until main setup. The
 auxiliary read trampoline preserves these temporaries. The kernel also
 uses all four cc65 scratch pointers and masks IRQs for one row at a time.
 The bank lengths are kept in `ptr4`. Shifting a length puts its low bit
-in carry for the final unpaired byte. The 560-dot span takes 2,029
-cycles and a full bit rectangle takes 225,072.
+in carry for the final unpaired byte. When there are no whole bytes,
+`BIT` on the first edge mask sets V. Otherwise the bank counts are
+0..40, so the final subtraction clears V. Without any whole auxiliary
+bytes, the kernel checks V. An empty interior finishes immediately.
+Otherwise the contiguous interior is a single main byte, so the kernel
+writes that byte directly. The 560-dot span takes 1,797 cycles and a
+full bit rectangle takes 225,044.
 `test_dhgr_spans.py` checks colors, both banks, tall rectangles, clipping,
 holes, display state and IRQ masks.
 `test_dhgr_span_native.py` checks exact ordered stores, both CPUs, real VIA
 IRQs, banks, patterns, stack and code guards. `--negative` validates its
-five fault detectors. With `--reference`, each kernel uses the coordinate
-macros from its own revision. Both CPUs produce the same sequence of
+six fault detectors, including the empty-interior branch. With
+`--reference`, each kernel uses the coordinate macros from its own
+revision. Both CPUs produce the same sequence of
 382,336 video stores across 2,520 calls in each run.
 
-| Per CPU | `9cc9e50` | `8c8603c` | Current |
-| --- | ---: | ---: | ---: |
-| Cycles without IRQs | 14,922,553 | 14,422,643 | 14,374,973 |
-| Cycles including periodic VIA IRQs | 19,060,728 | 18,379,183 | 18,398,118 |
-| IRQs serviced | 59,108 | 56,513 | 57,464 |
+| Per CPU | `9cc9e50` | `8c8603c` | `42e4baf` | Current |
+| --- | ---: | ---: | ---: | ---: |
+| Cycles without IRQs | 14,922,553 | 14,422,643 | 14,374,973 | 14,234,384 |
+| Cycles including periodic VIA IRQs | 19,060,728 | 18,379,183 | 18,398,118 | 18,408,184 |
+| IRQs serviced | 59,108 | 56,513 | 57,464 | 59,616 |
 
-Without IRQs all calls improve over `9cc9e50`. Relative to `8c8603c`,
-1,460 calls run faster, 90 are unchanged and 970 take one extra cycle.
-The periodic IRQ run services 951 more interrupts than `8c8603c` and
-takes 0.10% longer overall. This probe times the kernel separately from
-the public cc65 entries.
+The probe times the kernel separately from the public cc65 entries.
+Against `42e4baf`, 1,572 of the 2,520 calls without IRQs run faster,
+946 have the same cost and two take up to 17 extra cycles. With periodic
+interrupts 1,465 calls run faster, 648 have the same cost and 407 take
+more cycles. Updating the row counter after PLP shortens the masked
+section. The IRQ run services 2,152 more interrupts and takes 0.055%
+longer overall. Without IRQs the total drops by 0.98%.
 
 The host reference `hgr_inflate_x2` (`hgr_x2.c`) and the target version
 (`hgr_x2_target.s` + `hgr_inflate_x2_asm.s`) compute the enlarged strides
@@ -1384,10 +1405,11 @@ the other page for the next render. No video state is added when single bufferin
 `hgr_spr_invalidate(1/2)` forces the next render of that page; 0 targets both,
 other values are ignored. Invalidation does not allow modifying a background
 under drawn sprites: hide them and restore the pages before that change.
-Histories remain separate per page. The render controller, the
-moves and the presentation are in ASM; stride×height is prepared at
-definition time. Restorations recompute neither phases nor drawing
-pointers; visible widths of two/four bytes use unrolled loops.
+Histories remain separate per page. The assembly controller computes
+stride×height at definition time. After the damage callback it keeps the
+slot in `tmp2`, which the masked kernels preserve. The combined draw reuses
+the save-under pointer. Restore skips phase setup and drawing pointers.
+Widths of two and four bytes use unrolled loops.
 
 `test_sprengine_dirty.py` compares the pixels of both pages and the cost of
 still frames, upper/lower layer changes, hiding
@@ -1412,8 +1434,8 @@ The compact controller keeps its field pointer in `ptr3` through the page
 getter, conversion and drawing. The 16×16 controller restores it after
 each cell. After `popax`, `tmp1` briefly holds the low byte until the NULL
 check. NULL leaves `ptr3` unchanged. The existing scratch and IRQ contract
-applies. A cached digit change takes 1,328 cycles in the compact
-format and 2,707 in the large format. Cache hits take
+applies. A cached digit change takes 1,322 cycles in the compact
+format and 2,655 in the large format. Cache hits take
 264 and 285 respectively. Prepare both pages
 before animating.
 
@@ -1453,20 +1475,25 @@ The digits of the differential field use a dedicated assembler kernel:
 it replaces the background and writes the white glyph in the same pass over the lines.
 It also clears the two spacing pixels of the inner cells, keeps
 the neighbouring pixels and resets the palette of the bytes it touches.
-The 16×16 format uses the existing font and doubled-row tables. Its
-second byte column always lies wholly inside the 16/18-pixel cell and
-can be written directly to both scanlines. The other columns retain
-their edge masks. Blank rows skip glyph expansion but still erase the
-box. The compact format avoids the mutable row tables and the general
-font in a HUD-only application.
+The 16×16 format uses the doubled-row tables. Its second byte column
+lies wholly inside the 16/18-pixel cell and can be written directly to
+both scanlines. The other columns retain their edge masks. Blank rows
+skip glyph expansion and still erase the box.
+
+By default the 16×16 HUD builds an 88-byte bank from the font master
+for space and 0–9. Standalone cached digit clients save 703 loaded bytes
+against `6c9f11c`. When text already links the complete font, add
+`HGRC_AFLAGS += -D HGRC_HUD16_SHARED_FONT=1` as in `demos/hgr` to share
+it and save another 94 bytes in a mixed client. Rebuild the archive after
+changing this setting. Both layouts use the same pixel tests.
+The compact 8×8 HUD retains its preshifted bank and immutable row offsets.
+It folds the ASCII bias into the phase table and uses carry to reserve
+index zero for the blank cell.
 
 Glyph arguments (`hgr_glyph_params`, five zero-page bytes), string traversal
-(`hgr_text_params`, five bytes), and
-font lookup (`hgr_text_addr`, two bytes plus 26 code bytes) are separate
-archive members. A HUD8-only client therefore saves 44 code bytes,
-seven zero-page bytes and two BSS bytes in total. A HUD16-only client
-saves five zero-page bytes. Clients combining HUD and text share these
-members without duplicating the parameter blocks.
+(`hgr_text_params`, five bytes), and font lookup (`hgr_text_addr`, two bytes)
+are separate archive members. Neither numeric HUD needs the string traversal
+or font lookup parameters.
 
 The HUD kernels now keep more working state in existing cc65 scratch.
 The 8×8 masks and page base use `tmp2..tmp4`, saving another six code bytes
@@ -1482,54 +1509,45 @@ against the right and bottom edges, in all seven phases. The same oracle
 runs on a2run and POM2 IIe. The examples prepare both HUD
 histories before their loop, to move this cost to load time.
 
-The masked sprite kernels keep their phase-block product in existing
-cc65 scratch, reusing the full-height byte after copying it into X. Their
-clipped row address cannot carry into its high byte. Generic column loops
-run backwards, with Y as offset and counter, while the narrow unrolled
-paths retain their specialisation. Together this saves eight code bytes
-and two zero-page bytes, with unchanged RAM and stack peaks. Generic
-7-byte × 8-row draw/save/restore/save-and-draw calls take
-2,885/1,791/1,802/3,232 cycles (4.9..8.2 % less). The native tests cover
-all four entries, large strides and heights, products crossing 255, every
-phase, both pages and save-under guards on NMOS and 65C02.
+The four masked sprite operations are independent archive members with
+one shared setup. The first row address is ready after setup. Subsequent
+rows share the pointer advance and address calculation. Generic loops
+walk backwards and the two- and four-byte paths preserve store order.
+Save and restore skip phase arithmetic and preserve the one-call block
+hint. Draw and combined save-and-draw consume it. For nonzero phases
+without a hint the block calculation loops over the smaller of the full
+height and stride, then computes one offset for both data and mask.
+A height-255 phase-6 example clipped to one row takes 510 cycles, down
+from 3,931 in `6c9f11c`.
 
-Three further passes share the save-under row tail, skip the unused
-height/stride product in phase zero and keep its low byte and the cached
-block in registers. They save another 25 loaded bytes per masked-sprite
-client without changing RAM, zero page or stack peaks. At that stage, generic
-draw and save-and-draw took 2,836 and 3,183 cycles. A height-255 phase-zero
-sprite clipped to one row took 399 instead of 5,251 cycles. Draw still consumes
-the one-call block hint, while save and restore preserve it. The full setup
-oracle checks 1,827,868 calls on each CPU, including every nonzero stride
-and height, all seven phases and all 256 hint values. Small timing tradeoffs
-and the full-suite results are recorded in the benchmark history.
+| 7-byte × 8-row operation | Cycles | Loaded bytes saved vs `6c9f11c` |
+| --- | ---: | ---: |
+| Draw | 2,556 | 207 |
+| Save | 1,551 | 211 |
+| Restore | 1,613 | 157 |
+| Save and draw | 2,962 | 115 |
 
-Both masked and preshifted setup now clip by comparing the source dimensions
-with the screen space remaining (`40-column`, `192-y`). This saves another
-14 code bytes per kernel and handles all byte-sized dimensions without
-overflow branches. Masked setup also reads its persistent stride directly,
-saving two more code bytes. Full source dimensions remain available for
-phase offsets. RAM, zero page and stack peaks are unchanged. The masked
-kernel reads its descriptor through the existing zero-page pointer and
-keeps the scanline in X across the row helpers. Generic masked draw, save,
-restore and combined save-and-draw take 2,732 / 1,639 / 1,643 / 3,079
-cycles. The clipped preshifted XOR takes 637 cycles. The setup oracle
-checks all nonzero dimensions and all seven phases in its full run.
+The full setup oracle checks 1,827,868 calls, including every nonzero
+stride and height, all seven phases and all 256 hint values. The native
+row tests cover both pages, ordered writes and save-under guards on NMOS
+and 65C02.
 
 ## Optional explicit addressing
 
 `hgr_row_on_page(page,y)` returns an address for page 1/2 and line
 0..191, or NULL if an input is invalid. It changes neither the drawing page,
 nor the displayed page, nor the historical tables. The immutable offsets take
-384 bytes of RODATA, in a separate archive member; no mutable line array
+384 bytes of RODATA in two independent archive members. No mutable line array
 is linked by this access alone. It is not an automatic substitute
 for the existing kernels that read `hgr_rowhi`.
 
 In assembler, `hgr_fixed_rowlo/hi` expose the offsets (HI without video base).
 OR HI with $20/$40 to form the addresses. The data alone
 imports no C runtime. `hgr_rowptr_on_page` also offers an
-entry point A=page, Y=line, result in A/X, NULL for an invalid input; this kernel
-shares cc65's tmp2 and the C wrapper's member, so it requires the cc65 runtime.
+entry point with A=page and Y=line. It returns a pointer in A/X or NULL
+for an invalid input. The native entry uses registers only. It shares an
+archive member with the C wrapper, which uses `tmp1` and the cc65 stack
+pointer.
 The native walk and the C wrapper are measured separately: the cost of repeated
 C calls does not make a scanline optimisation.
 
@@ -1560,7 +1578,10 @@ first scanline of each tile-row pair. ROR combines the row parity with
 this offset and clears carry. High offsets are computed from the row
 and the selected page. This avoids pulling in both 192-byte scanline
 tables when no other operation needs them.
-The source pointer uses the high bits of `ID*8` and Y holds its low byte.
+Three shifts produce both halves of `ID*8`. The top two ID bits rotate
+into the low end of the result, with the third in carry. The kernel uses
+these three bits to adjust the source page, and masks them out of the
+offset in Y. Restoring a 40×24 map takes 143,356 cycles, down from 149,178.
 Y starts at most at 248, so all eight reads fit without wrapping the index.
 The underlying tile data can still cross a page. X indexes both the map
 and the destination column. The base address comes from the current
@@ -1578,10 +1599,10 @@ each call; executed idempotent/duplicate writes remain detectable.
 
 The initializer accepts a count when the high byte of `count-1` is zero.
 It checks four consecutive IDs per iteration for the first three 256-byte
-blocks, then scans the 192-byte tail. A count of 256 skips the scan because
+blocks, then two at a time for the 192-byte tail. A count of 256 skips the scan because
 every byte is valid. The original pointers stay in the argument slots until
 validation succeeds, then the six-byte context is committed. A complete
-one-tile scan takes **10,944 cycles** and the 256-ID shortcut takes **314**.
+one-tile scan takes **10,458 cycles** and the 256-ID shortcut takes **310**.
 `test_tilemap_init.py` checks 69,120 calls on II+/IIe: all counts, an invalid
 ID at every map position, the 64 following bytes excluded from validation,
 all ID bytes and count boundaries, all map alignments, NULL combinations,
@@ -1675,12 +1696,16 @@ doubled text. `test_hgr.py` checks advancement and clipping on both pages.
 calls per CPU/IRQ mode, ordered reads/stores, raw row wrap, framebuffer-font
 aliases, complete main/aux guards and seven fault controls (`--negative`).
 
-Native x2 inflation reuses its five-byte caller frame and existing cc65
-scratch. The 16-bit doubled stride replaces the consumed source-pointer
-arguments. For widths up to 64 every nonzero byte height fits the
-16,383-byte input limit. X retains the input column while Y indexes both
-destination rows. Each output window advances by one page when the
-doubled offset wraps, including at the end of a 128-byte source row.
+Native x2 inflation keeps the five-byte caller frame intact. If either
+dimension is at most 64, any nonzero byte value for the other dimension
+fits the 16,383-byte input limit. The kernel selects two alternating
+colour masks and the palette bit once per call. A 16-entry table doubles
+each nibble. The two lookups overlap at source bit 3, which contributes
+one pixel to each output byte. The palette bit is applied only to nonzero
+results. Y alternates between the input column and twice that column.
+Carry retains the ninth bit of the doubled offset. Each output window
+advances by one page at input column 128, including at the end of a
+128-byte source row.
 `test_hgr_x2_bytes.py` compares every byte/color pair and all
 pointer alignments with a pixel oracle; `--reference` selects the C version.
 `test_hgr_x2_entry.py` verifies every dimension pair, both full pointer domains,
@@ -1691,8 +1716,6 @@ then forwards the first five argument bytes directly to the converter.
 The blit block keeps the mode and doubled dimensions across that call.
 The wrapper prepends the buffer and dimensions to the three remaining
 coordinate bytes. This keeps the C-stack peak at eight bytes for valid
-and rejected draws. The converter rotates the eighth expanded pixel bit
-into the second HGR byte before applying the palette.
-Its C reference remains available. `test_hgr_blit_x2_entry.py` checks all
+and rejected draws. The C reference remains available. `test_hgr_blit_x2_entry.py` checks all
 size pairs, full x/source words, colors/modes and 2,048 stack placements,
 including a backend that destroys every scratch register.

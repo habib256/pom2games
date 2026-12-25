@@ -96,12 +96,11 @@ map_ready:
  bne bad                    ; null and >256 both fail
  ; 40*row = (5*row)<<3. The first shift cannot carry (row <= 23).
  ; Compute the map origin once, retaining it for the drawing pass.
+ sta ptr1+1                  ; count check left A at zero
  lda row
  asl
  asl
  adc row
- ldy #0
- sty ptr1+1
  asl
  asl
  rol ptr1+1
@@ -134,13 +133,12 @@ check_id:
  bcc check_id
  dex
  beq draw_row
- clc
  lda ptr1
- adc #40
+ adc #39                       ; CPY width left C=1
  sta ptr1
  bcc check_row
  inc ptr1+1
- jmp check_row
+ bcs check_row
 draw_row:
  lda row
  lsr
@@ -165,22 +163,19 @@ draw_tile:
  ; X indexes both the map and the destination, Y indexes the tile.
 map_fetch:
  lda $FFFF,x
+ ; Shift ID bits 76543210 into 43210_76 with bit 5 in carry.
+ ; The same three shifts supply both halves of ID*8.
+ asl
+ rol
+ rol
  tay
- lsr
- lsr
- lsr
- lsr
- lsr
- ; Offset = ID*8. Add its high bits to the base page and use the
- ; low bits as Y. The largest initial Y is 248, so Y+7 never wraps.
- clc
+ and #3
+ rol                           ; A = ID >> 5 and C = 0
 source_high:
  adc #$FF
  sta ptr2+1
  tya
- asl
- asl
- asl
+ and #$F8                     ; Y = low byte of ID*8, at most 248
  tay
 .repeat 8,P
  .if P>0
@@ -195,13 +190,12 @@ draw_store0:
 .endrepeat
 map_advanced:
  inx                           ; X is the clipped column count (width 1..40)
- cpx width                     ; next tile/row arithmetic resets C before reuse
+ cpx width                     ; C=1 at the end of the row
  bne draw_tile
  dec rows
  beq draw_done
- clc
  lda map_fetch+1
- adc #40
+ adc #39                       ; CPX width left C=1
  sta map_fetch+1
  bcc :+
  inc map_fetch+2

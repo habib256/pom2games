@@ -40,10 +40,9 @@
 .include "hgr_sprite_geometry.inc"
 .include "hgr_clip_axes.inc"
 .include "hgr_sprite_row.inc"
-        .export   _hgr_ms_run
-        .export   _hgr_ms_save_run
-        .export   _hgr_ms_restore_run
-        .export   _hgr_msu_run
+        .export hgr_ms_setup := ms_setup, hgr_ms_setup_under := ms_setup_under
+        .export hgr_ms_next_row := ms_next_row, hgr_ms_next_under := ms_next_under
+        .exportzp hgr_ms_width := ms_w
         .export   _hgr_ms_block
         .exportzp _hgr_ms_x, _hgr_ms_y, _hgr_ms_spr, _hgr_ms_under
         .import   hgr_fixed_rowlo, hgr_fixed_rowhi, _hgr_base, _hgr_col7, _hgr_phase7
@@ -52,8 +51,9 @@
 
         .segment "BSS"
 _hgr_ms_block: .res 1        ; one-call engine block (1..255), zero = generic
-; tmp4 mode survives both table builders, then becomes the phase block.
-ms_under_only = tmp4
+; Both x-table builders preserve ptr1. For a draw its high byte is zero,
+; ready for the product. The row lookup replaces it after setup.
+ms_under_only = ptr1+1
 ; The page is latched only after tmp3's product-high lifetime ends.
 ms_page = tmp3
 
@@ -69,7 +69,7 @@ ms_w:      .res 1            ; bytes drawn per row (right-clipped)
 ms_h:      .res 1            ; rows remaining (bottom-clipped)
 ms_stride: .res 1            ; source bytes per row (uniform across phases)
 ms_blk = tmp4               ; phase block size, low byte (setup only)
-ms_blk_hi = tmp3            ; high byte: full height moves to X before clearing
+ms_blk_hi = tmp3            ; high byte after multiplying the dimensions
 
 ; zero-page pointer roles (cc65 leaves ptr1..ptr4/tmp1..tmp4 free for leaf asm):
 ;   ptr1 = framebuffer row base + col (rebuilt per row from the row tables)
@@ -77,9 +77,9 @@ ms_blk_hi = tmp3            ; high byte: full height moves to X before clearing
 ;   ptr3 = mask row pointer  (phase-adjusted, advanced by stride per row)
 ;   ptr4 = under row pointer (advanced by stride per row)
 ; tmp1 = phase during setup. X carries the scanline through all row loops.
-; tmp3 holds the full height, product high byte, then ms_page.
-; tmp4 holds the under-only mode, then the phase block. Table builders
-; preserve tmp3/tmp4. Folded builders borrow tmp1 before phase is assigned.
+; tmp3 holds the full height, larger factor, block high byte, then ms_page.
+; tmp4 holds the block low byte. The folded builder borrows tmp1 before
+; the phase is assigned.
 ; Setup reads the stride directly from ms_stride; tmp2 remains untouched.
 
         .segment "CODE"
@@ -111,7 +111,7 @@ ms_setup_common:
         hgr_clip_extent 192, _hgr_ms_y, tmp3, ms_h
         lda ms_under_only
         bne @poff               ; save/restore never consume data or mask
-        ldy #0
+        tay                     ; A=0 for drawing
         lda (_hgr_ms_spr),y       ; data low
         sta ptr2
         iny
@@ -128,43 +128,60 @@ ms_setup_common:
         ; through X=0 at @consume. Save/restore branches past that clear.
         ldx tmp1
         beq @consume
-        ; phase block = h * stride via loop-add (h iterations, no multiply)
-        ldx tmp3                  ; capture full h before reusing its scratch
-        lda #0
-        sta ms_blk_hi
+        ; A:ptr1+1 (low:high) holds one phase block. An engine hint
+        ; already supplies a byte count. Otherwise add the longer side
+        ; min(h,stride) times, using the full dimensions before clipping.
         lda _hgr_ms_block
         bne @product_ready
+        ldy tmp3
+        lda ms_stride
+        cmp tmp3
+        bcs @sorted
+        tay
+        lda tmp3
+@sorted:
+        sta tmp3
+        dey
+        beq @product_ready
 @hloop:
         clc
-        ; A keeps the low product across additions; INC/DEX preserve it.
-        adc ms_stride             ; + stride
-        bcc @h2
-        inc ms_blk_hi
-@h2:
-        dex
+        adc tmp3
+        bcc :+
+        inc ptr1+1
+:       dey
         bne @hloop
 @product_ready:
+        dex
+        beq @adjust
+        ; Form (phase * block) modulo 65536 once for both pointers.
         sta ms_blk
-        ; data += phase*blk ; mask += phase*blk (phase iterations of a 16-bit add)
-@phases:
-        ldx tmp1                  ; phase
+        ldy ptr1+1
+        sty ms_blk_hi
 @ploop:
         clc
-        lda ptr2
         adc ms_blk
-        sta ptr2
-        lda ptr2+1
+        tay
+        lda ptr1+1
         adc ms_blk_hi
-        sta ptr2+1
-        clc
-        lda ptr3
-        adc ms_blk
-        sta ptr3
-        lda ptr3+1
-        adc ms_blk_hi
-        sta ptr3+1
+        sta ptr1+1
+        tya
         dex
         bne @ploop
+@adjust:
+        tay
+        clc
+        adc ptr2
+        sta ptr2
+        lda ptr2+1
+        adc ptr1+1
+        sta ptr2+1
+        tya
+        clc
+        adc ptr3
+        sta ptr3
+        lda ptr3+1
+        adc ptr1+1
+        sta ptr3+1
 @consume:
         stx _hgr_ms_block       ; phase zero or the completed loop leaves X=0
 @poff:
@@ -180,7 +197,7 @@ ms_setup_common:
         sta ptr4
         lda _hgr_ms_under+1
         sta ptr4+1
-        rts
+        ; Fall through to the first row. Later rows enter from ms_next_under.
 
 ; --- ms_rowbase : ptr1 = rowbase(X) + ms_col ------------------------------
 ; Fixed offsets plus the draw base latched by setup; no mutable row reads.
@@ -192,114 +209,21 @@ ms_rowbase:
         lda hgr_fixed_rowhi,x
         ora ms_page
         ; Clipped column <=39 and row low <=$D0: low addition cannot carry.
-        sta ptr1+1
+        sta ptr1+1                ; high byte includes a nonzero page, so Z=0
         rts
 
 ; --- ms_next_row : advance data/mask/under by stride, X += 1, rows -= 1 ------
-; Returns with Z clear while rows remain (callers loop on BNE). ~45 cycles.
+; Return with Z clear and ptr1 ready when rows remain, or Z set at the end.
 ; ms_rowbase leaves C=0: row low <=$D0 plus clipped column <=39.
 ; The byte loops (including unrolled widths) preserve it until this entry.
 ms_next_row:
-        hgr_add_stride ptr2, ms_stride
-        clc
-        hgr_add_stride ptr3, ms_stride
+        hgr_add_stride ptr2, ms_stride, 1
+        hgr_add_stride ptr3, ms_stride, 1
         ; Save/restore enters this same tail, without data/mask advancement.
-        clc                     ; data/mask advances may have carried
 ; Direct save/restore callers also arrive with C=0 from ms_rowbase.
 ms_next_under:
         hgr_add_stride ptr4, ms_stride
         inx
-        dec ms_h                ; Z = done (flags survive the RTS)
+        dec ms_h
+        bne ms_rowbase          ; prepare the next row before returning with Z=0
         rts
-
-; Byte operations preserve carry from ms_rowbase for the next-row helpers.
-.macro blend_pixel_byte
-        and (ptr3),y
-        ora (ptr2),y
-        sta (ptr1),y
-.endmacro
-
-.macro draw_byte
-        lda (ptr1),y
-        blend_pixel_byte
-.endmacro
-
-.macro save_byte
-        lda (ptr1),y
-        sta (ptr4),y
-.endmacro
-
-.macro restore_byte
-        lda (ptr4),y
-        sta (ptr1),y
-.endmacro
-
-.macro save_draw_byte
-        save_byte
-        blend_pixel_byte
-.endmacro
-
-; Generic rows walk backward from the clipped width. The two common fixed
-; widths walk forward with unrolled copies. Both advance by the source stride.
-.macro sprite_rows operation, advance, width
-        .local row, column
-row:
-        jsr ms_rowbase
-        .ifblank width
-        ldy ms_w
-        dey
-column:
-        operation
-        dey
-        bpl column
-        .else
-        ldy #0
-        .repeat width, col
-          .if col > 0
-            iny
-          .endif
-          operation
-        .endrepeat
-        .endif
-        jsr advance
-        bne row
-        rts
-.endmacro
-
-; Masked draw (26 cycles/byte in the generic loop).
-_hgr_ms_run:
-        jsr ms_setup
-        sprite_rows draw_byte, ms_next_row
-
-; Save the visible bytes. Clipped tail bytes in the under buffer stay intact.
-_hgr_ms_save_run:
-        jsr ms_setup_under
-        sprite_rows save_byte, ms_next_under
-
-; Restore the same rectangle (16 cycles/byte in the generic loop).
-_hgr_ms_restore_run:
-        jsr ms_setup_under
-        lda ms_w
-        cmp #2
-        beq restore2
-        cmp #4
-        beq restore4
-        sprite_rows restore_byte, ms_next_under
-restore2:
-        sprite_rows restore_byte, ms_next_under, 2
-restore4:
-        sprite_rows restore_byte, ms_next_under, 4
-
-; Save and draw in one pass (32 cycles/byte in the generic loop).
-_hgr_msu_run:
-        jsr ms_setup
-        lda ms_w
-        cmp #2
-        beq draw2
-        cmp #4
-        beq draw4
-        sprite_rows save_draw_byte, ms_next_row
-draw2:
-        sprite_rows save_draw_byte, ms_next_row, 2
-draw4:
-        sprite_rows save_draw_byte, ms_next_row, 4

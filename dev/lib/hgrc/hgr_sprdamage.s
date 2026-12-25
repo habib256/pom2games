@@ -7,7 +7,7 @@
 .import spr_pgbase, spr_changed, spr_visible, spr_bits
 .import _hgr_col7, _hgr_build_columns
 .importzp ptr1, ptr2, ptr3, ptr4, tmp2, tmp3, tmp4
-; spr_changed only borrows tmp1; spr_visible does not write scratch.
+; spr_changed and spr_visible use registers only.
 id = tmp2
 candidate = tmp3
 id_offset = tmp4

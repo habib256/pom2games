@@ -1,8 +1,122 @@
 # Current cc65 measurements
 
+## HGR expansion, tiles, outlines, DHGR spans and 80-column text
+
+This comparison starts at the end of the [cursor and sprite
+pass](#cursor-text-sprite-rendering-page-selection-and-dhgr-lines).
+The 834 existing programs and ten new `t80_puts` programs were measured
+on both library versions with cc65 2.18 `-Oirs` and matching emulator
+cores and ROMs. The new cases cover normal, inverse and raw strings,
+right clipping and empty strings, with the pointer off and on.
+
+| Metric | Lower | Same | Higher |
+| --- | ---: | ---: | ---: |
+| Cycles | 195 | 649 | 0 |
+| Loaded bytes | 237 | 607 | 0 |
+| Hardware stack peak | 26 | 818 | 0 |
+| RAM, zero page and C stack peak (each) | 0 | 844 | 0 |
+
+190 programs improve in both time and size. Five others run faster at the
+same size and 47 shrink at the same speed. All 16 frame budgets pass.
+The baseline adds the ten string cases and tightens 673 existing limits
+across 232 programs. No existing limit was raised.
+
+| Program | Old cycles | New cycles | Cycles saved | Loaded bytes saved |
+| --- | ---: | ---: | ---: | ---: |
+| `hgr_inflate_wide_white` | 80,235 | 56,537 | 29.5% | 25 |
+| `hgr_inflate_sprite_white` | 8,740 | 6,482 | 25.8% | 25 |
+| `hgr_inflate_wide_blue` | 64,880 | 56,481 | 12.9% | 25 |
+| `hgr_tile_restore_full` | 149,178 | 143,356 | 3.9% | 6 |
+| `hgr_tile_init_one` | 10,944 | 10,458 | 4.4% | 0 |
+| `t80_fill_row` | 4,617 | 3,722 | 19.4% | 9 |
+| `t80_fill_row_ptr` | 5,783 | 4,809 | 16.8% | 9 |
+| `t80_puts_row` | 6,787 | 5,822 | 14.2% | 9 |
+| `gfx_circle_large` | 115,378 | 112,774 | 2.3% | 8 |
+| `gfx_outline_box` | 17,987 | 17,850 | 0.8% | 36 |
+| `gfx_dhgr_color_ellipse_full` | 156,530 | 154,788 | 1.1% | 105 |
+| `gfx_dhgr_mono_line_shallow` | 53,135 | 52,017 | 2.1% | 7 |
+| `gfx_dhgr_color_vline` | 16,935 | 16,398 | 3.2% | 9 |
+
+Each program links independently. Several programs can share one routine,
+so the byte savings cannot be added. In the 26 expansion cases, the
+nibble and colour tables cost 12 extra constant bytes and replace 37
+code bytes. The HGR demo drops from 7,594 to 7,558 loaded bytes, the
+DHGR demo from 7,487 to 7,448 and the minimal DHGR ProDOS program
+from 4,891 to 4,882. Robot Space Station (`fd0c8b2` game sources)
+drops from 22,450 to 22,440 bytes. Disk sizes are fixed.
+
+The [native DHGR span probe](../lib/hgrc/README.md#dhgr-span-timing)
+also checks individual calls under other link addresses and IRQ schedules.
+Without IRQs, two of its 2,520 inputs take up to 17 extra cycles. The
+complete run drops from 14,374,973 to 14,234,384 cycles per processor.
+With periodic IRQs the probe services 2,152 more interrupts and takes
+0.055% more cycles overall.
+
+Run `python3 dev/bench/run.py --dhgr --check` from the repository root.
+Add `--out report.json` to save the timings, memory measurements and
+absolute budgets. The sections below document earlier comparisons.
+
+## Cursor text, sprite rendering, page selection and DHGR lines
+
+All 834 programs were rebuilt and measured against `6c9f11c` with cc65
+2.18 `-Oirs`, the same emulators and the same ROMs. All 16 frame budgets
+pass. The baseline tightens 978 limits across 212 cases and raises none.
+
+| Metric | Lower | Same | Higher |
+| --- | ---: | ---: | ---: |
+| Cycles | 191 | 643 | 0 |
+| Loaded bytes | 212 | 622 | 0 |
+| RAM | 84 | 750 | 0 |
+| Zero page | 63 | 771 | 0 |
+| C stack peak | 61 | 773 | 0 |
+| Hardware stack peak | 46 | 788 | 0 |
+
+All 191 faster programs also load fewer bytes. Another 21 keep the same
+cycle count and load fewer bytes. Each row represents a separately linked
+program. Byte savings overlap when several calls share library code.
+
+| Program | Old cycles | New cycles | Cycles saved | Loaded bytes saved |
+| --- | ---: | ---: | ---: | ---: |
+| `gfx_cursor_long` | 195,010 | 163,058 | 16.4% | 203 |
+| `gfx_glyph_origin` | 1,028 | 822 | 20.0% | 4 |
+| `gfx_number_i_minus32768` | 9,038 | 7,653 | 15.3% | 298 |
+| `hgr_rows_cold_fixed` | 2,087 | 1,357 | 35.0% | 189 |
+| `hgr_page_select_cold` | 5,336 | 3,835 | 28.1% | 6 |
+| `hgr_page_lores_flip` | 3,925 | 3,315 | 15.5% | 6 |
+| `hgr_hud_cached_digit` | 2,707 | 2,655 | 1.9% | 703 |
+| `hgr_masked_phase6_sprite` | 3,565 | 3,057 | 14.2% | 207 |
+| `hgr_masked_phase6_tall` | 3,931 | 510 | 87.0% | 207 |
+| `hgr_scene_phase0_moving` | 20,301 | 19,010 | 6.4% | 778 |
+| `hgr_game_compact_phase6` | 12,821 | 12,157 | 5.2% | 81 |
+| `dhgr_hline_forward` | 1,075 | 868 | 19.3% | 174 |
+| `dhgr_vline_forward` | 2,734 | 1,829 | 33.1% | 412 |
+| `gfx_dhgr_mono_vline` | 16,880 | 11,252 | 33.3% | 412 |
+| `gfx_dhgr_mono_outline` | 42,684 | 30,501 | 28.5% | 66 |
+| `gfx_dhgr_mono_ellipse_wide` | 200,417 | 175,987 | 12.2% | 51 |
+
+The largest relative sprite gain is for a 255-row source clipped to one
+row. The standard phase-6 sprite shows the more typical cost. The fixed
+row builder adds three code bytes over the previous fixed variant and
+drops 192 bytes of constant data. The monochrome outline links a 10-byte
+mask table and saves more than that in code.
+
+The default 16×16 HUD builds space and digits from the font master. When
+a program already needs the full font, `HGRC_HUD16_SHARED_FONT=1` saves
+94 bytes relative to linking both banks. See the [HUD notes](../lib/hgrc/README.md#opaque-hud-kernel)
+and the [HGR demo](../../demos/hgr/Makefile).
+
+In isolated application builds, the HGR demo drops from 7,679 to 7,594
+loaded bytes, Light3DBall from 10,582 to 10,544, and Perspective from
+6,611 to 6,604. The two minimal HGR binaries each save 19 bytes.
+Snake changes code while keeping the same 9,694-byte size.
+Disk container sizes stay fixed.
+
+Reproduce the measurements from the repository root with
+`python3 dev/bench/run.py --dhgr --check`.
+
 ## HGR and DHGR results for 834 programs
 
-The same cc65 2.18 `-Oirs` fixtures ran with matching emulators and ROMs.
+This earlier series ends at `e9edc01`. The cc65 2.18 `-Oirs` fixtures ran with matching emulators and ROMs.
 The first comparison starts at `9cc9e50`. The second starts at the end
 of the [first 834-program pass](#first-pass-across-834-programs).
 

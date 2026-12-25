@@ -11,21 +11,18 @@ keep1 = tmp3
 base = tmp4
 .code
 _hgr_hud8_cell_run:
-        cmp #$20
-        bne digit
-        lda #$2f
-digit:
-        sec
-        sbc #$2f
-        ldx _hgr_g_bit
-        clc
+        ; Space maps to index 0, '0'..'9' to indices 1..10.
+        ; CMP supplies the extra one for digits. Bias the table by -'0'.
+        cmp #'0'
+        bcs digit
+        lda #'0'
+digit:  ldx _hgr_g_bit
         adc phase_start,x
-        tax
-        lda hgr_hud8_digitlo,x
+        tay
+        lda hgr_hud8_digitlo,y
         sta _hgr_g_glyph
-        lda hgr_hud8_digithi,x
+        lda hgr_hud8_digithi,y
         sta _hgr_g_glyph+1
-        ldx _hgr_g_bit
         lda lowbits,x
         sta keep0
         lda lowbits+1,x
@@ -64,4 +61,7 @@ selected_base:
         bne @rows
         rts
 lowbits: .byte 0,1,3,7,15,31,63,127
-phase_start: .byte 0,11,22,33,44,55,66
+phase_start:
+.repeat 7, phase
+        .byte <(11*phase-'0')
+.endrepeat

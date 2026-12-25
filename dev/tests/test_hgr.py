@@ -191,7 +191,7 @@ def check_archive(work):
          'hgr_hud8_asm.o', ('hgr_text_params.o', 'hgr_text_addr.o', 'hgr_font.o',
                            'hgr_text8_asm.o', 'hgr_text16_asm.o', 'hgr_hud_asm.o')),
         ('hud16', 'hgr_hud_field_t f; hgr_hud_init(&f,0,0,5); hgr_hud_putu(&f,12345);',
-         'hgr_text_addr.o', ('hgr_text_params.o', 'hgr_text8_asm.o', 'hgr_text16_asm.o',
+         'hgr_hud_asm.o', ('hgr_font.o', 'hgr_text_addr.o', 'hgr_text_params.o', 'hgr_text8_asm.o', 'hgr_text16_asm.o',
                             'hgr_hud8_asm.o', 'hgr_hud8_digits.o')),
         ('hud8_text', 'hgr_hud8_field_t f; hgr_hud8_init(&f,0,0,5); hgr_hud8_putu(&f,12345); hgr_puts8(0,16,"A");',
          'hgr_text_addr.o', ('hgr_text16_asm.o', 'hgr_hud_asm.o')),
@@ -266,12 +266,18 @@ def check_archive(work):
          ('gfx_cell_glyph_hgr.o', 'gfx_text_backend_hgr.o', 'gfx_text.o', 'hgr_font.o', 'hgr_text8_asm.o')),
         ('cell_dimensions', 'return gfx_text_cols+gfx_text_rows;', 'gfx_text_backend_hgr.o',
          ('gfx_cell_glyph_hgr.o', 'gfx_cell_color_hgr.o', 'gfx_text.o', 'hgr_font.o', 'hgr_text8_asm.o')),
+        ('cell_glyph', 'gfx_cell_glyph(65,34,23);', 'hgr_text8_asm.o',
+         ('hgr_text8.o', 'hgr_text8_run.o', 'hgr_text_params.o',
+          'hgr_columns.o', 'hgr_phases.o', 'hgr_masks.o')),
         ('cell_plain', 'gfx_gotoxy(0u,0u); gfx_text("A");', 'gfx_text.o',
          ('gfx_num_dec.o', 'gfx_num_signed.o', 'gfx_num_hex.o')),
         ('cell_hex', 'gfx_putx(65535u);', 'gfx_num_hex.o',
          ('gfx_num_dec.o', 'gfx_num_signed.o')),
+        ('cell_signed', 'gfx_puti(-32767-1);', 'hgr_utoa_asm.o',
+         ('gfx_num_dec.o', 'gfx_num_signed.o', 'gfx_num_hex.o', 'gfx_putu.o')),
         ('celltext', 'gfx_gotoxy(0u,0u); gfx_text("A"); gfx_putu(42u);', 'gfx_text.o',
-         ('gfx_num_signed.o', 'gfx_num_hex.o', 'hgr_text16_asm.o', 'hgr_sprite_params.o', 'hgr_pixrect_asm.o')),
+         ('gfx_num_dec.o', 'gfx_num_signed.o', 'gfx_num_hex.o', 'hgr_text16_asm.o',
+          'hgr_sprite_params.o', 'hgr_pixrect_asm.o')),
         ('dhgr_draw_page', 'dhgr_draw_page(2);', 'dhgr_draw_page.o',
          ('dhgr_get_draw_page.o', 'dhgr_get_display_page.o', 'dhgr_flip.o', 'dhgr_asm.o')),
         ('dhgr_get_draw_page', 'return dhgr_get_draw_page();', 'dhgr_get_draw_page.o',
@@ -285,6 +291,10 @@ def check_archive(work):
           'dhgr_legacy_params.o', 'dhgr_sprite_mask_state.o')),
         ('dhgr_pixel', 'dhgr_plot(1u,1u,1u);', 'dhgr_pixel_asm.o',
          ('dhgr_fill.o', 'dhgr_address_asm.o', 'dhgr_block.o', 'dhgr_small_asm.o', 'dhgr_getpixel_asm.o')),
+        ('dhgr_color_dot', 'dhgr_color_dot(10u);', 'dhgr_plot_color_asm.o',
+         ('dhgr_plot_color.o', 'dhgr_span_asm.o', 'dhgr_pixel_asm.o')),
+        ('dhgr_plot_color', 'dhgr_plot_color(9u,10u,5u);', 'dhgr_plot_color.o',
+         ('dhgr_span_asm.o', 'dhgr_pixel_asm.o')),
         ('dhgr_read', 'return dhgr_getpixel(1u,1u);', 'dhgr_getpixel_asm.o',
          ('dhgr_fill.o', 'dhgr_block.o', 'dhgr_span_asm.o', 'dhgr_pixel_asm.o')),
         ('dhgr_fill', 'dhgr_fill_rect(1u,1u,2u,2u,9u);', 'dhgr_fill.o',
@@ -297,9 +307,12 @@ def check_archive(work):
          ('dhgr_pixel_asm.o', 'dhgr_fill.o', 'dhgr_fill_bits.o', 'dhgr_bit_rect.o',
           'dhgr_span_asm.o', 'dhgr_small_asm.o', 'dhgr_rows.o', 'dhgr_cells.o')),
         ('dhgr_hline', 'dhgr_hline(559,0,191,1);', 'dhgr_hline.o',
-         ('dhgr_vline.o', 'dhgr_fill.o', 'dhgr_clear.o', 'dhgr_clear_asm.o', 'dhgr_pattern_asm.o')),
+         ('dhgr_vline.o', 'dhgr_fill.o', 'dhgr_fill_bits.o', 'dhgr_bit_rect.o',
+          'dhgr_clear.o', 'dhgr_clear_asm.o', 'dhgr_pattern_asm.o')),
         ('dhgr_vline', 'dhgr_vline(559,191,0,1);', 'dhgr_vline.o',
-         ('dhgr_hline.o', 'dhgr_fill.o', 'dhgr_clear.o', 'dhgr_clear_asm.o', 'dhgr_pattern_asm.o')),
+         ('dhgr_hline.o', 'dhgr_fill.o', 'dhgr_fill_bits.o', 'dhgr_bit_rect.o',
+          'dhgr_span_asm.o', 'dhgr_span_state.o',
+          'dhgr_clear.o', 'dhgr_clear_asm.o', 'dhgr_pattern_asm.o')),
         ('dhgr_bits', 'dhgr_fill_bits(1u,1u,2u,2u,1u);', 'dhgr_span_asm.o',
          ('dhgr_pixel_asm.o', 'dhgr_fill.o', 'dhgr_clear.o', 'dhgr_clear_asm.o',
           'dhgr_pattern_asm.o', 'dhgr_plot_color_asm.o')),
@@ -321,9 +334,14 @@ def check_archive(work):
         ('dhgr_sprite_setup', 'dhgr_sprite(1u,0u,1u,1u,2u,bits,bits);',
          'dhgr_block_setup.o', ('dhgr_block_asm.o',)),
     ]
+    masked = {'hgr_ms_run': 'hgr_sprmask_draw.o', 'hgr_ms_save_run': 'hgr_sprmask_save.o',
+              'hgr_ms_restore_run': 'hgr_sprmask_restore.o', 'hgr_msu_run': 'hgr_sprmask_save_draw.o'}
+    for entry, member in masked.items():
+        cases.append((entry, entry+'();', member,
+                      tuple(other for other in masked.values() if other != member)))
     for name, call, required, excluded in cases:
         source = work / ('link_' + name + '.c')
-        source.write_text('#include "hgr.h"\n#include "hgr_internal.h"\n#include "hgr_x2.h"\n#include "gfx.h"\n#include "dhgr.h"\n'
+        source.write_text('#include "hgr.h"\n#include "hgr_internal.h"\n#include "hgr_x2.h"\n#include "gfx.h"\n#include "dhgr.h"\n#include "dhgr_internal.h"\n'
                           'static const unsigned char bits[] = {127};\n'
                           'int main(void) {' + call + 'return 0;}\n')
         obj, binary, mapfile = source.with_suffix('.o'), source.with_suffix('.bin'), source.with_suffix('.map')

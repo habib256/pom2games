@@ -8,6 +8,8 @@ DISK := $(DIST)/HGR.dsk
 HGRC_EXTRA_SRCS := $(APPLE2C_SRCS) $(APPLE2C_FRAME_SRCS)
 # Keep the three-ball demo inside the 48 KB layout by avoiding inlined
 # runtime helpers in both the demo and its private library archive.
+# The labels already need the full font. Reuse its digits for the HUD.
+HGRC_AFLAGS += -D HGRC_HUD16_SHARED_FONT=1
 HGR_SLOT_FLAGS := -D HGR_SPR_MAX=3
 HGRC_CFLAGS := -t none -Ors $(HGR_SLOT_FLAGS) $(HGRC_INCS) $(APPLE2C_INCS)
 
