@@ -56,6 +56,9 @@ def build_disk(out, map_path=None, build=None, master=None, track_skew=1):
     def binary(name, path, address, packed=False):
         original = path.read_bytes()
         data = original
+        if name == 'WILDINP' and rations:
+            assert data[:30] == b'\xff'*30, 'missing WILDINP ration header'
+            data = rations + data[30:]
         if packed:
             data = pack(data)
         payload = struct.pack('<HH', address, len(data)) + data
@@ -69,7 +72,15 @@ def build_disk(out, map_path=None, build=None, master=None, track_skew=1):
         disk.add_file(name, TYPE_B, payload)
 
     from graphical_topo import render
+    from mkmap import MAP_BYTES, FOREST_BYTES
     mapdata = Path(map_path or build / 'map.bin').read_bytes()
+    rations = b''
+    if mapdata[37]:
+        # A synthetic geography probe can omit the 15 ration lifetimes.
+        fine = mapdata[MAP_BYTES+FOREST_BYTES:]
+        assert len(fine) in (252*168, 252*168+30), 'invalid native map size'
+        heights, woods = fine[:224*168], fine[224*168:252*168]
+        rations = fine[252*168:]
     topo_image = render(mapdata)
     compressed = NATIVE_PACKED_MODULES if mapdata[37] else PACKED_MODULES
 
@@ -100,20 +111,16 @@ def build_disk(out, map_path=None, build=None, master=None, track_skew=1):
             ('WILDHUT', build / 'sprites/cabin.bin', 0x5800)]:
         assert not path.read_bytes().startswith(MAGIC), f'{name}: raw compression marker collision'
         binary(name, path, address, packed=name in compressed)
-    if map_path:
-        from mkmap import MAP_BYTES, FOREST_BYTES
-        mapdata = Path(map_path).read_bytes()
-        if mapdata[37]:
-            fine = mapdata[MAP_BYTES+FOREST_BYTES:]
-            assert len(fine) == 224*168 + 28*168, 'incomplete native geography'
-            heights, woods = fine[:224*168], fine[224*168:]
-            lookup = (build / 'wildgeo.bin').read_bytes()[0x700:]
-            for bank in range(24):
-                row = bank*7
-                data = heights[row*224:(row+7)*224] + woods[row*28:(row+7)*28]
-                payload = data + bytes(0x700-len(data)) + lookup
-                disk.add_file('WILDG'+chr(ord('A')+bank), TYPE_B,
-                              struct.pack('<HH', 0x5800, len(payload)) + payload)
+    if mapdata[37]:
+        row_bytes = 224 + 28
+        lookup = (build / 'wildgeo.bin').read_bytes()[7*row_bytes:]
+        for bank in range(24):
+            row = bank*7
+            data = heights[row*224:(row+7)*224] + woods[row*28:(row+7)*28]
+            assert len(data) == 7*row_bytes
+            payload = data + lookup
+            disk.add_file('WILDG'+chr(ord('A')+bank), TYPE_B,
+                          struct.pack('<HH', 0x5800, len(payload)) + payload)
     disk.add_file('WILDTOP', TYPE_B, struct.pack('<HH', 0x2000, len(topo_image)) + topo_image)
     if not mapdata[37]:
         # The overlay starts with JMP followed by the fixed record header.

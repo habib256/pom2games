@@ -54,6 +54,9 @@ module_input_command:
         cmp     #' '
         bne     input_bad_command
         stx     input_start
+        lda     inbuf
+        cmp     #'L'
+        jeq     input_azimuth
         jsr     input_allowed
         bcs     input_bad_command
         ldx     input_start
@@ -444,6 +447,54 @@ input_stock_prompt: .byte "ACCESSIBLE: $ OZ.|HOW MANY OZ? ESC CANCELS.",0
 .segment "CODE"
 
 .segment "INPUT"
+; LOOK AZ accepts the same degree value either here or at the prompt.
+; Match both whole words. A qualifier before the first digit must not be
+; discarded, even when the number itself would be a valid course.
+input_azimuth:
+        ldx     #0
+@look:  lda     inbuf,x
+        cmp     look_word,x
+        jne     input_bad_command
+        inx
+        cpx     #5
+        bcc     @look
+        jsr     input_spaces
+        cmp     #'A'
+        jne     input_bad_command
+        inx
+        lda     inbuf,x
+        cmp     #'Z'
+        jne     input_bad_command
+        inx
+        jsr     input_spaces
+        cpx     input_start     ; the digit scanner already required a space
+        bne     @retry
+        jsr     input_parse
+        bcs     @retry
+        lda     input_unit
+        bne     @retry
+        sta     qual
+        sta     parser_badverb
+        sta     nounbuf
+        lda     #V_LOOK
+        sta     verb
+        lda     #155            ; AZ
+        sta     noun
+        lda     #1
+        sta     input_argument
+        sta     found
+        ; The compass and redraw can replace INPUT. Return to the resident
+        ; caller of general_command, as for inline REST.
+        pla
+        pla
+        jmp     module_look_az
+@retry: lda     #<look_az_retry
+        ldx     #>look_az_retry
+        jsr     message
+        sec
+        rts
+look_word: .byte "LOOK "
+
 module_look_az:
         lda     it_place+N_COMPASS
         cmp     #3
@@ -451,14 +502,14 @@ module_look_az:
         lda     #<look_az_compass
         ldx     #>look_az_compass
         jmp     message
-:
+:       lda     input_argument
+        bne     @validate
         lda     #<look_az_prompt
         ldx     #>look_az_prompt
         jsr     message
+@validate:
         lda     #3
         sta     input_mode
-        lda     #0
-        sta     input_argument
         jsr     module_number
         jcs     show_view
         lda     msgnum+1

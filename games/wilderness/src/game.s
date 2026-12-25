@@ -119,6 +119,11 @@ overlay_text: .res 160
 .segment "GCODE"
 
 scr_status:
+        ; Both modules occupy $5800. Compute the distance before loading
+        ; STATUS, and pass the percentage on the stack to the first row.
+        jsr     adventure_load
+        jsr     module_progress
+        pha
         lda     #16
         jsr     overlay_load
         jmp     module_status
@@ -275,8 +280,18 @@ cachey:  .byte  0
 bank_accum: .res 5
 bank_heading: .word 0
 ; Only generated maps use the fractional entry vector. On Sierra the
-; first byte records the wet clothing check after reaching the shore.
-native_damp = bank_heading
+; swimmer can reach land while wet_mode still reads 2 for the last stroke.
+; Record the actual position relative to the shore separately from the
+; wet clothing check (1 pending, $80 applied during this command).
+native_afloat = bank_heading
+native_damp = bank_heading+1
+; The pending-step exponent is always zero on a native map. The remaining
+; bytes can retain the local river geometry through multiple LOOKs.
+native_channel = bank_accum+1
+native_entry = bank_accum+2
+native_aim = bank_accum+3
+native_probe = bank_accum+4
+.export native_afloat, native_damp
 inbuf:   .res   MAXLINE+1
 nounbuf: .res   13
 
@@ -524,6 +539,10 @@ load_reason_overflow: .res 1
 ; Qualified, longer and unknown commands retain the complete original parser.
 do_command:
         lda     #0
+        ldx     native_damp     ; generated heading high byte is always 0..2
+        bpl     :+
+        sta     native_damp
+:
         sta     input_argument
         sta     travel_action
         sta     parser_word_seen
@@ -936,16 +955,14 @@ dispatch:
         lda     screen_hi,x
         sta     gp1+1
         jmp     (gp1)
-@verb:  ldx     #0
-@find:  lda     verbs,x
+@verb:  ldy     verb
+        cpy     #verb_count
+        bcs     @later
+        ldx     verb_handler,y
         beq     @none
-        cmp     verb
-        beq     @go
-        inx
-        bne     @find
-@go:    lda     verb_lo,x
+        lda     verb_lo-1,x
         sta     gp1
-        lda     verb_hi,x
+        lda     verb_hi-1,x
         sta     gp1+1
         jmp     (gp1)
 @none:  lda     verb
@@ -1067,7 +1084,7 @@ help_travel:
         .byte "REACH THE RANGER OUTPOST.",13
         .byte "INVENTORY, STATUS, TOPO.",13,13
         .byte "LOOK N/E/S/W",13
-        .byte "USE COMPASS THEN LOOK AZ",13
+        .byte "USE COMPASS THEN LOOK AZ 90",13
         .byte "LOOK L/R/B: LEFT/RIGHT/BACK",13
         .byte "ARROWS TURN (EMPTY LINE)",13,13
         .byte "WALK 10 MIN / WALK 1 H",13
@@ -1306,6 +1323,32 @@ do_walk:
         ldx     #>m_dark
         jmp     message
 :
+        lda     MAP+37
+        beq     @ask
+        ; Check the actual position, even after landing (the environment
+        ; then describes the dry bank one step beyond the stored position).
+        ldx     #3
+@here:  lda     px,x
+        sta     nx,x
+        dex
+        bpl     @here
+        jsr     native_next
+        bmi     @bank_test
+        lda     verb
+        cmp     #V_SWIM
+        bne     @ask
+        jmp     geo_dry
+@bank_test:
+        ; Probe one step before the duration, weather draw or SIM load.
+        jsr     travel_load
+        jsr     raster_start
+        jsr     module_swim_next
+        jsr     native_next
+        jsr     geo_probe
+        jsr     module_bank_gate
+        bcc     @ask
+        rts
+@ask:
         lda     #<m_hours
         ldx     #>m_hours
         jsr     get_duration
@@ -1314,16 +1357,13 @@ do_walk:
         ora     msgnum+1
         bne     @start
 @quit:  rts
-@start: jsr     prepare_minutes           ; minutes = hours * 60
-        lda     verb
-        cmp     #V_SWIM
-        bne     @walk_prepare
-        jsr     swim_prepare
-        jmp     @prepared
-@walk_prepare:
+@start: lda     #<m_preparing
+        ldx     #>m_preparing
+        jsr     message
+        jsr     prepare_minutes
         jsr     walk_prepare
-@prepared:
         lda     #0
+        sta     shown
         sta     used
         sta     used+1
         sta     input_interrupted
@@ -1389,9 +1429,8 @@ do_walk:
         lda     #15             ; T08/S07 $5AEE: first swimming health interval
         sta     health_period
 :       jsr     swim_step
-        bcc     :+
+        bcc     @time
         jmp     @pace
-:       jmp     @time
 @time:  lda     minutes+1
         bne     @go
         lda     stepmin
@@ -1487,7 +1526,8 @@ do_walk:
         lda     #9
 @reason:
         sta     travel_reason
-@stop:  lda     used
+@stop:  jsr     rebuild_spans   ; also on ESC, encounters and the last step
+        lda     used
         sta     msgnum
         lda     used+1
         sta     msgnum+1
@@ -1512,6 +1552,13 @@ do_walk:
 update_moving_map:
         ; Within one command the magnetic heading is fixed, and generated
         ; sites never move. Fractional steps keep exactly the same top rows.
+        lda     moving_map_x
+        bne     @installed
+        lda     #10
+        jsr     overlay_load
+        jsr     install_map
+        jmp     @draw_map
+@installed:
         lda     MAP+37
         bne     @draw_map       ; native discoveries can move the shelter
         lda     px+1
@@ -1521,12 +1568,12 @@ update_moving_map:
         cmp     moving_map_y
         beq     walk_map_done
 @draw_map:
-        lda     #10
-        jsr     overlay_load
         jsr     module_topo_moving
 walk_map_done:
         rts
 .export walk_map_done
+.segment "LOWTEXT"
+m_preparing: .byte "PREPARING... ESC TO STOP.",0
 .segment "BSS"
 moving_map_x: .res 1
 moving_map_y: .res 1
@@ -1669,8 +1716,7 @@ module_eat: lda     noun
         lda     #<m_food_object
         ldx     #>m_food_object
         jmp     message
-:       lda     noun
-        cmp     #N_WATER
+:       cmp     #N_WATER
         bne     @food
         lda     #<m_usedrink
         ldx     #>m_usedrink
@@ -1685,7 +1731,7 @@ module_eat: lda     noun
 @ok:    tax
         jsr     have
         bcs     @ask
-        jmp     no_item
+@none:  jmp     no_item
 @ask:   lda     #<m_ounces
         ldx     #>m_ounces
         jsr     get_quantity
@@ -1695,6 +1741,9 @@ module_eat: lda     noun
         jsr     take_oz         ; msgnum = ounces actually taken
         lda     msgnum
         beq     @none
+        ; get_quantity loaded INPUT and take_oz only needs SIM.
+        jsr     module_food_check
+        bcs     @spend
         ldx     noun            ; kcal = ounces * kcal/oz
         lda     it_kcal,x
         sta     g0
@@ -1702,12 +1751,11 @@ module_eat: lda     noun
         fst     t1
         fop     FADD, s_eaten
         fst     s_eaten
-        jsr     simulation_load
         jsr     module_meal_prepare
         lda     #<m_ate
         ldx     #>m_ate
         jsr     message
-        lda     msgnum
+@spend: lda     msgnum
         asl                     ; T12/S00: two minutes per ounce eaten
         sta     minutes
         lda     #0
@@ -1716,7 +1764,6 @@ module_eat: lda     noun
         ldx     #2              ; meal metabolic rate = 1.4 * base
         jsr     spend_stationary
         jmp     report
-@none:  jmp     no_item
 
 ; DRINK WATER from the canteen costs no time (original T0F/S00).
 ; Negative hydration credit survives until the next health update.
@@ -2637,26 +2684,21 @@ oz_times:
         fop     FMULT, t3
         rts
 
-; mul60 -- minutes = msgnum (hours, byte) * 60
-.segment "GCODE"
+; Duration parsing bounds hours to a byte. A small resident loop avoids
+; paging in ADVENTURE just to multiply the number of hours by sixty.
+.segment "LOWINIT"
 mul60:
-        jsr     adventure_load
-        jmp     module_mul60
-.segment "ADVENTURE"
-module_mul60: lda     msgnum
-        sta     g0
         lda     #0
-        sta     minutes
-        sta     minutes+1
-        ldx     #60
+        tax
+        ldy     #60
 @add:   clc
-        lda     minutes
-        adc     g0
-        sta     minutes
+        adc     msgnum
         bcc     :+
-        inc     minutes+1
-:       dex
+        inx
+:       dey
         bne     @add
+        sta     minutes
+        stx     minutes+1
         rts
 
 .segment "GCODE"
@@ -2678,59 +2720,6 @@ level_here:
         and     #$7F
         rts
 .segment "GCODE"
-
-; at_goal -- won when within one cell of the outpost
-at_goal:
-        ; During travel SITES is resident after every actual map draw.
-        ; A reused map means the same integer cell, already checked. Native
-        ; travel always draws because its goal also checks both fractions.
-        lda     travel_action
-        beq     @load
-        lda     overlay_current
-        cmp     #10
-        beq     @check
-        rts
-@load:
-        lda     #10
-        jsr     overlay_load
-@check: jmp     module_at_goal
-.segment "SITES"
-module_at_goal:
-        lda     dead
-        bne     @no             ; a fatal final step cannot win the journey
-        lda     MAP+37
-        beq     @legacy
-        lda     px
-        ora     py
-        bne     @no
-        lda     px+1
-        cmp     M_GOALX
-        bne     @no
-        lda     py+1
-        cmp     M_GOALY
-        bne     @no
-        beq     @win
-@legacy:
-        lda     px+1
-        sec
-        sbc     M_GOALX
-        jsr     @near
-        bcc     @no
-        lda     py+1
-        sec
-        sbc     M_GOALY
-        jsr     @near
-        bcc     @no
-@win:   lda     #1
-        sta     won
-@no:    rts
-@near:  clc                     ; C set when A in -1..1
-        adc     #1
-        cmp     #3
-        rol     a               ; carry: A+1 >= 3
-        eor     #1
-        lsr     a
-        rts
 
 .segment "GCODE"
 
@@ -2837,14 +2826,11 @@ immersion:
         lda     verb            ; WALK stops on the river bank in Sierra
         cmp     #V_SWIM
         beq     @swimming
-        lda     #0
+@dry:   lda     #0
         rts
 @generated:
-        asl     a               ; water bit -> carry
-        lda     #0
-        rol     a
-        asl     a
-        rts
+        cmp     #$80
+        bcc     @dry
 @swimming:
         lda     #2
         rts
@@ -2853,16 +2839,16 @@ native_finish_resources:
         lda     act
         cmp     #ACT_TRAVEL_TAIL
         beq     native_finish_travel
-        cmp     #4              ; native animal reactions do not discover resources
-        bne     :+
-@skip:  lda     #0
-        sta     scene_minutes   ; subsequent VIEW must not rescan the reaction
-        rts
-:       cmp     #5
+        ; A successful SCARE already removed the animal. Run the normal
+        ; stationary scan without rolling for its departure a second time.
+        cmp     #5              ; unsuccessful noise may leave the animal here
         bne     :+
         jsr     outdoor_load
         jsr     module_scare_retention
-        bne     @skip           ; the same animal remains, no new scan
+        beq     native_stationary_resources
+@skip:  lda     #0
+        sta     scene_minutes   ; subsequent VIEW must not rescan the reaction
+        rts
 :       cmp     #1
         beq     native_finish_travel
 native_stationary_resources:
@@ -2964,11 +2950,6 @@ travel_load:
 swim_step:
         jsr     travel_modules
         jmp     module_swim_step
-swim_prepare:
-        lda     MAP+37
-        bne     walk_prepare    ; on Sierra the current sets the travel speed
-        jsr     travel_modules
-        jmp     module_swim_prepare
 walk_prepare:
         jsr     travel_modules
         jmp     module_walk_prepare
@@ -3209,19 +3190,6 @@ dist_goal:
         jsr     adventure_load
         jmp     module_dist_goal
 
-; STATUS runs at $5800 too: return through resident code after restoring it.
-goal_pct:
-        jsr     adventure_load
-        jsr     module_progress
-        pha
-        lda     #16
-        jsr     overlay_load
-        pla
-        rts
-
-; goal_pct -- A = GOAL% (0..100):
-;   u = hours elapsed, v = 0.6 (D0 - d) / u, e = exp(-2.5 u / D0),
-;   G = e + v (1 - e) (G = 1 when u = 0)
 ; ----------------------------------------------------------------------------
 ; messages
 ; ----------------------------------------------------------------------------
@@ -3482,21 +3450,43 @@ screen_lo:
 screen_hi:
         .byte   >scr_topo, >scr_view, >scr_status, >scr_inventory, >scr_help, >scr_notyet, >scr_map
 .segment "GDATA"
-verbs:  .byte   17, 18, 37, V_WEAR, V_DROP, V_GET, V_CARRY, V_PACK, V_DRINK, V_EAT, V_LOOK, V_PAN
-        .byte   V_WAIT, V_REST, V_CAMP, V_EXER, V_WALK, V_RUN, V_MOVE, V_CRAWL, V_SWIM, V_ENTER, V_EXIT, V_USE, 26, V_CLIMB, V_HANG, V_LOWER, 30, 32
-        .byte   V_SAVE, V_RESTORE, V_BOIL, V_MAKE, V_TREAT, 0
-verb_lo:
-        .byte <do_outdoor, <do_outdoor, <do_outdoor
-        .byte   <do_wear, <do_drop, <do_get, <do_get, <do_get, <do_drink, <do_eat, <do_look, <do_look
-        .byte   <do_rest, <do_rest, <do_rest, <do_rest, <do_walk, <do_walk, <do_walk, <do_walk, <do_walk
-        .byte   <do_site, <do_site, <do_medical, <do_medical, <do_tree, <do_tree, <do_medical, <do_medical, <do_medical
-        .byte   <do_save, <do_save, <do_camp_task, <do_medical, <do_medical
-verb_hi:
-        .byte >do_outdoor, >do_outdoor, >do_outdoor
-        .byte   >do_wear, >do_drop, >do_get, >do_get, >do_get, >do_drink, >do_eat, >do_look, >do_look
-        .byte   >do_rest, >do_rest, >do_rest, >do_rest, >do_walk, >do_walk, >do_walk, >do_walk, >do_walk
-        .byte   >do_site, >do_site, >do_medical, >do_medical, >do_tree, >do_tree, >do_medical, >do_medical, >do_medical
-        .byte   >do_save, >do_save, >do_camp_task, >do_medical, >do_medical
+; The dictionary uses small, dense verb numbers. Several verbs share one
+; handler. Store that handler number once per verb instead of searching
+; parallel verb and address lists, including duplicate address pairs.
+.enum
+        H_none
+        H_get
+        H_medical
+        H_wear
+        H_drop
+        H_camp
+        H_drink
+        H_eat
+        H_look
+        H_outdoor
+        H_rest
+        H_walk
+        H_tree
+        H_site
+        H_save
+.endenum
+verb_handler:
+        .byte H_none, H_get, H_medical, H_medical, H_none  ; 0..4
+        .byte H_wear, H_get, H_get, H_drop, H_camp
+        .byte H_drink, H_none, H_eat, H_none, H_none       ; 10..14
+        .byte H_medical, H_look, H_outdoor, H_outdoor, H_rest
+        .byte H_rest, H_rest, H_walk, H_walk, H_walk       ; 20..24
+        .byte H_tree, H_medical, H_walk, H_none, H_medical
+        .byte H_medical, H_none, H_medical, H_none, H_tree ; 30..34
+        .byte H_none, H_look, H_outdoor, H_none, H_site
+        .byte H_site, H_save, H_save, H_walk, H_rest       ; 40..44
+verb_count = *-verb_handler
+.assert verb_count = V_EXER+1, error, "update verb table"
+.define handlers do_get,do_medical,do_wear,do_drop,do_camp_task,do_drink,do_eat,do_look,do_outdoor,do_rest,do_walk,do_tree,do_site,do_save
+verb_lo: .lobytes handlers
+verb_hi: .hibytes handlers
+.undefine handlers
+.assert verb_hi-verb_lo = H_save, error, "update handler table"
 card_lo: .byte  <0, <140, <280, <420
 card_hi: .byte  >0, >140, >280, >420
 cdef_lo: .byte  <s_defw, <s_deff, <s_defr
@@ -3520,13 +3510,11 @@ ctol_hi: .byte  >f_tol_water, >f_tol_food, >f_tol_rest
 
 .segment "ENVIRON"
 native_walk_water:
-        sta     g0
-        lda     #1
-        sta     travel_reason
-        lda     MAP+37
+        ldx     #1
+        stx     travel_reason
+        ldx     MAP+37
         beq     @no
-        sta     travel_shore
-        lda     g0
+        stx     travel_shore
         and     #$7F
         sec
         rts

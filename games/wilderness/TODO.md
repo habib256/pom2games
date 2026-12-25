@@ -44,6 +44,11 @@ The lots below give the proposed order of work.
   on every level, including by the edge of the sheet.
 - [x] Reopen POM2's actual DSK and WOZ writes in a second process.
   Exercise protected media and WLS 1 transfers across both formats.
+- [x] Compare every displayed stop and the cabin save with an earlier
+  build. Keep the travel map in memory and restore every scan-line routine
+  on arrival, interruption or cancellation.
+- [x] Allow a one-line compass bearing and retain the original prompt.
+  Verify that a refused bearing preserves the heading and random stream.
 - [ ] Observe a first playthrough by someone unfamiliar with the route.
   Evaluate navigation, travel time, energy costs and incentives to camp.
 - [ ] Confirm redistribution terms for all inputs, including the DOS tracks.
@@ -57,20 +62,24 @@ The lots below give the proposed order of work.
 The `make test-original` driver runs the original on ROM and the port with
 the same commands. It keeps the observations and fails on every
 difference, without ignoring an unfinished command. The five short scenarios,
-the native walk to x70/y86 and the encounter sequence to x97/y88 cover
-223 checkpoints. Arrival at the rangers remains to be compared.
+the native walk to x70/y86 and the encounter sequence to x109/y102 cover
+272 checkpoints. Arrival at the rangers remains to be compared.
 See [ADVENTURE_TESTS.md](docs/ADVENTURE_TESTS.md).
 
 - [x] Check a storm interruption, overnight hydration, a failed bear
   response, water collection, a crossing, wet clothes and an uphill step
   split across a health check. Compare the next magnetic bearings.
-- [ ] Continue swimming toward the next dry bank. Check midstream refusals,
-  raster steps, energy costs and remembered stocks on the rest of the route.
-- [ ] Keep the geography and sites of the original map without losing
-  the odd cells; establish a replayable crash → rangers route.
-- [ ] Compare this route up to the victory, with meals, hydration,
-  nights, cabin, encounters and a swim crossing with a return to the bank,
-  without any movement forced in memory.
+- [x] Reach the dry bank after the second swim. Check refusals, further
+  crossings, the exhausted walk, forest entry and the next water break.
+- [x] Check food expiry, poisoning and its effects on the following
+  overnight stop and cougar response on the local comparison disk.
+- [ ] Check the nutrition balance and illness recovery after command 157.
+  The next raisin meal is the first differing health and hunger update.
+- [x] Keep odd terrain samples and establish a reproducible 279-command
+  crash-to-rangers route on the reference alone (`make test-sierra-route`).
+- [ ] Compare the rest of the expedition including animals, provisions,
+  overnight stops, river banks, native sites and the final score.
+  Keep both players on keyboard commands without moving them in memory.
 - [ ] Add variants for death, injuries/treatment and resuming a save.
 
 The Python model suite (`make test`) is still needed, but its passing

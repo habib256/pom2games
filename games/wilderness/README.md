@@ -36,8 +36,9 @@ avec les règles de prévention/traitement de l'original. La perte de sel,
 le froid et l'exposition solaire peuvent les déclencher ; l'altitude et
 l'oxygène agissent sur la santé. `STATUS`, puis `M`, affiche le détail médical.
 Les attaques déclenchent coupures, fractures, choc ou morsure empoisonnée ; boire de l’eau
-collectée peut déclencher la giardiase. Les chutes et les autres contaminations
-restent à raccorder. Les consommables médicaux décomptent leurs utilisations positives,
+collectée peut déclencher la giardiase. Sur la seule carte locale de
+comparaison, un repas périmé peut provoquer une intoxication. Les chutes
+et d'autres contaminations restent à raccorder. Les consommables médicaux décomptent leurs utilisations positives,
 affichées dans INVENTORY, avec le comportement natif des stocks épuisés.
 Sur la carte générée, on peut traiter l'eau, monter la tente et poser une
 attelle. Le feu libre, les abris fabriqués, des soins complémentaires et la
@@ -70,12 +71,14 @@ make playdisk        # prépare cette copie pour un autre émulateur
 make run             # lance l'image de travail dans POM2
 make preview         # crée build/WILDERNESS-IIplus.zip
 make check-preview   # vérifie l'archive et joue sur des copies DSK et WOZ
+make test-pom2-cli   # facultatif, deux processus POM2 externes par format
 make release-check   # enchaîne les contrôles hors ligne de la préversion
-make test            # tests rapides dans l'émulateur a2shot (environ une minute)
+make test            # tests rapides dans l'émulateur a2shot
 make test-long       # scénarios longs dont l'arrivée et les sauvegardes
 make test-maps       # sauvegardes et changements de carte aux dix niveaux
 make test-routes     # dix arrivées et une défaite tardive au clavier
 make test-endurance  # deux voyages avec redémarrage après chaque action
+make profile-journey # parcours au clavier avec les deux saisies du cap
 make fuzz            # comparaisons de rendu plus longues
 make SEED=7 LEVEL=8   # autre carte, difficulté 1 à 10
 ```
@@ -114,12 +117,12 @@ routines de forêt et décompresse les autres fichiers résidents depuis le
 tampon de la future page HGR à `$2000`. La
 disquette place les listes de secteurs avant les données et utilise un ordre
 de secteurs adapté aux lectures DOS. Sur la carte par défaut, les blocs résidents
-et leur remplissage occupent 24 816 octets et deviennent 16 345 octets
+et leur remplissage occupent 24 812 octets et deviennent 15 493 octets
 répartis dans deux fichiers. L'entrelacement
 de neuf secteurs reçoit un décalage d'un secteur physique entre pistes.
-La première invite arrive en 44,18 s en DSK et 43,61 s en WOZ dans le
+La première invite arrive en 44,39 s en DSK et 43,81 s en WOZ dans le
 cœur POM2 à la vitesse Apple II, premier rendu compris. Le moteur démarre
-respectivement à 19,74 s et 19,58 s. Pour refaire ces mesures, lancer
+respectivement à 19,27 s et 19,15 s. Pour refaire ces mesures, lancer
 `python3 tools/profile_loading.py build/WILDERNESS.dsk build/WILDERNESS.woz`.
 `python3 tests/test_boot.py` vérifie chaque octet après décompression et
 couvre aussi une carte qui exige un fichier de plus.
@@ -133,17 +136,17 @@ de modules, indépendamment du nombre de secteurs lus ou écrits.
 
 | Commande | Secondes | Chargements |
 |---|---:|---:|
-| VIEW | 5,70 | 0 |
-| LOOK R | 8,17 | 2 |
-| STATUS | 9,77 | 3 |
-| REST 1 H | 28,57 | 6 |
-| SLEEP 8 H | 35,88 | 8 |
-| WALK 1 H | 60,16 | 16 |
-| RUN 1 H | 75,21 | 20 |
-| SAVE sur disquette vierge | 23,91 | 3 |
-| RESTORE sans sauvegarde | 18,32 | 3 |
-| MAP | 3,76 | 1 |
-| TOPO | 10,37 | 1 |
+| VIEW | 5,72 | 0 |
+| LOOK R | 7,96 | 2 |
+| STATUS | 6,65 | 2 |
+| REST 1 H | 25,59 | 5 |
+| SLEEP 8 H | 32,47 | 7 |
+| WALK 1 H | 38,93 | 9 |
+| RUN 1 H | 41,45 | 9 |
+| SAVE sur disquette vierge | 23,50 | 3 |
+| RESTORE sans sauvegarde | 18,12 | 3 |
+| MAP | 4,10 | 1 |
+| TOPO | 10,72 | 1 |
 
 `python3 tools/profile_actions.py` relève les cycles, les chargements,
 l'état et l'empreinte de l'image pour les six premières lignes.
@@ -152,8 +155,19 @@ Pour les cinq dernières, lancer
 Pour les écrans, la mesure s'arrête à la première attente du clavier.
 TOPO charge aussi une image de 8 Ko. Sa lecture est comprise dans le
 temps et le compteur de modules ne compte que le code.
-La météo, les rencontres et le nombre de pas
-modifient la durée. Pour les mesures des anciennes étapes, voir
+
+`make profile-journey` chronomètre le trajet du crash aux rangers, avec
+un arrêt à la cabane, une sauvegarde et un second démarrage à froid.
+Le test compare le paysage, le texte et la sauvegarde entre les deux
+façons de saisir les caps. Le détail par commande est conservé dans
+`build/journey-profile.json`. Pour comparer une version antérieure,
+utiliser `python3 tests/profile_journey.py --baseline CHEMIN`, où
+`CHEMIN` contient son ZIP et son propre fichier `wild.lbl`.
+La météo, les rencontres et le nombre de pas modifient la durée.
+`PREPARING` signale la préparation du trajet et permet d'annuler le
+départ avec Échap. Une fois en route, `TRAVELLING` affiche le temps
+écoulé. Échap s'applique à la fin du pas en cours.
+Pour les mesures des anciennes étapes, voir
 [les détails techniques](docs/IMPLEMENTATION.md#mémoire-et-modules-disque).
 
 ## Commandes
@@ -207,16 +221,18 @@ et les quantités en onces. Les autres mots reconnus du vocabulaire original ré
 | QUIT | Demander confirmation avant retour à DOS sans sauvegarde automatique. Seul Y confirme |
 
 La flèche gauche efface le dernier caractère, également pendant la saisie
-d'une quantité. Une réponse vide ou zéro annule une action numérique ;
-`NATURE` conserve son réglage valide à zéro. Les valeurs négatives, décimales,
+d'une quantité. Une réponse vide annule l'action. Zéro annule une durée
+ou une quantité, mais reste valide pour `NATURE` et `LOOK AZ`.
+Les valeurs négatives, décimales,
 les unités inconnues et les dépassements sont refusés avant toute action.
 Les limites sont 255 heures, 15 300 minutes ou 255 onces. Échap revient à la
 vue depuis STATUS, TOPO ou n'importe quelle page d'INVENTORY.
 
-Pour régler un cap chiffré, taper `USE COMPASS`, puis `LOOK AZ` et entrer
-un angle de 0 à 359 degrés depuis le nord magnétique, sans unité.
-`AIMING FOR` confirme la consigne. Consultez `HEAD` dans `MAP` pour lire
-le cap obtenu. Sur les cartes
+Pour régler un cap chiffré, taper `USE COMPASS`, puis par exemple
+`LOOK AZ 90` pour l'est magnétique. L'angle va de 0 à 359 degrés depuis le
+nord magnétique et se saisit sans unité. `LOOK AZ` seul demande l'angle
+sur la ligne suivante. `AIMING FOR` confirme la consigne. Consultez
+`HEAD` dans `MAP` pour lire le cap obtenu. Sur les cartes
 générées, la vitesse nominale de course est le triple de celle de la
 marche. Le débit énergétique de base est multiplié par quatre en courant.
 Le coût de la montée et celui des frissons s'ajoutent séparément. Ce
@@ -487,10 +503,11 @@ La comparaison avec Sierra nécessite des images locales distinctes.
 prépare les données de travail. Ensuite
 `make test-original` exécute les mêmes commandes dans le jeu original et
 le port, sur des copies privées des disques locaux. Les cinq scénarios courts,
-la marche jusqu’à x70/y86 et les rencontres jusqu’à x97/y88 couvrent
-223 contrôles, y compris le vent, le ressenti, la charge et le hasard partagé.
-La comparaison d'une
-aventure complète crash → rangers reste à faire. Les scénarios,
+la marche jusqu’à x70/y86 et les rencontres jusqu’à x109/y102 couvrent
+272 contrôles, y compris le vent, le ressenti, la charge et le hasard partagé.
+`make test-sierra-route` rejoint les rangers en 279 commandes sur la
+référence seule. La comparaison d'une aventure complète crash → rangers
+reste à faire. Les scénarios,
 preuves et limites sont décrits dans [ADVENTURE_TESTS.md](docs/ADVENTURE_TESTS.md).
 
 | Document | Usage |

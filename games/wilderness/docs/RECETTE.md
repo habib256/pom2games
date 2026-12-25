@@ -37,6 +37,14 @@ donné. Conserver son premier essai, même si elle choisit ensuite de
 recommencer. En cas de défaite, lui demander ce qu'elle ferait différemment
 après avoir lu le bilan.
 
+Sur une seconde copie, vérifier ensuite les deux raccourcis avec la
+personne qui teste. Après `USE COMPASS`, essayer `LOOK AZ 90` puis
+`LOOK AZ` suivi de `90`. Les deux annoncent la même consigne. L'erreur de
+la boussole peut varier entre deux visées. Lancer `WALK 1 H` et presser
+Échap dès `PREPARING`. Vérifier que l'heure et la position restent
+inchangées. Refaire le trajet en attendant `TRAVELLING` avant Échap.
+Noter le délai jusqu'au retour de l'invite et la durée inscrite au bilan.
+
 ## Vérification technique de la persistance
 
 Sur une copie dédiée à chaque format et à chaque machine, utiliser le
@@ -69,8 +77,41 @@ Le test `tests/test_preview.py` de `make check-preview` reproduit ces
 contrôles dans le cœur POM2 du dépôt. Il change aussi le réglage
 `NATURE` pour contrôler une reprise sans redémarrage. Le lecteur virtuel
 est éjecté et la copie écrite est ouverte dans un autre processus.
-Il faut encore vérifier la conservation du disque dans l'application
-utilisée par le joueur, notamment après fermeture de la fenêtre.
+
+### Distinguer une session Web d'une sauvegarde DOS
+
+Sur Mac, un essai dans deux processus de l'application POM2 avec le
+profil Apple II+ a retrouvé les 116 oz sur DSK et sur WOZ. L'image modifiée
+est nécessaire au second lancement. Le test doit être répété sur chaque
+hôte visé et avec une vraie disquette sur Apple II+.
+
+Pour contrôler aussi l'exécutable en ligne de commande, lancer
+`make test-pom2-cli` avec le dépôt POM2 dans le même répertoire parent
+que `pom2games`, ou préciser `POM2_ROOT=/chemin/vers/pom2`. Cette cible
+facultative attend `build/pom2_headless`, `roms/apple2.rom` et
+`roms/disk2.rom` dans cette arborescence locale. Elle démarre deux
+processus par format sur une copie temporaire, contrôle le résultat BASIC,
+les deux générations, les 116 oz et les 560 secteurs logiques. Elle vérifie
+aussi que seule la place réservée aux sauvegardes a changé. Elle ne
+modifie pas les disquettes de jeu conservées dans `parties/`.
+
+Une autre séquence permet de distinguer les deux reprises dans POM2 Web.
+Elle a été essayée en local sous Chrome, avec une DSK et le profil
+Apple //e Enhanced PAL. La ROM II+ n'était pas disponible sur cet hôte.
+
+1. Importer une copie vierge. Saisir `SAVE`, puis `DRINK WATER 4 OZ`
+   et `SAVE`. Attendre la confirmation à chaque écriture.
+2. Saisir `DRINK WATER 8 OZ` sans sauvegarder. Il reste 116 oz accessibles.
+3. Activer `File > Automatic resume > Resume this machine on reload`.
+   Attendre un enregistrement de session, puis recharger la page.
+   L'écran doit encore afficher la dernière boisson de 8 oz.
+4. Saisir `RESTORE` puis `DRINK WATER 1 OZ`. La réponse attendue est
+   `ACCESSIBLE BEFORE: 124 OZ.` La disquette de la session a gardé le
+   second `SAVE`. La première sauvegarde aurait donné 128 oz.
+
+Ce contrôle porte sur un rechargement dans le même profil. Garder une
+copie exportée du disque ou de la session avant d'effacer les données du
+site, de fermer une fenêtre privée ou de changer de navigateur.
 
 ## Reproduire les contrôles du dépôt
 

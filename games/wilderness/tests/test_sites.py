@@ -258,7 +258,11 @@ def topo_delta(disk):
 def bearings():
     # Check every tick of the assembled overlay up to the call to print_u16.
     # The integration checks above exercise the surrounding MAP screen.
-    steps = [f'load:{HERE}/build/wildsit.bin@5800']
+    # Use the same relocated map instructions as the real SITES loader.
+    # This isolated bearing loop does not boot DOS or the renderer.
+    start = L['__MAPCODE_LOAD__'] - 0x5800
+    data = (HERE / 'build/wildsit.bin').read_bytes()
+    steps = a2test.pokes(L['__MAPCODE_RUN__'], data[start:start+L['__MAPCODE_SIZE__']])
     for angle in range(560):
         steps += L.poke('ang', angle.to_bytes(2, 'little'))
         steps += [f'go:{L["topo_degrees"]:04X}', L.until('print_u16', 3),

@@ -213,6 +213,43 @@ def azimuth(disk):
         print('  LOOK AZ distinguishes a retry, cancellation, target and actual magnetic course')
 
 
+def inline_azimuth(disk):
+    def navigation(s):
+        return snapshot(s), s.step(L.peek('heading', 2)).data, s.step(L.peek('weather_seed', 4)).data
+
+    def play(inline):
+        with a2test.Session(disk) as s:
+            s.step(IDLE)
+            if inline:
+                before = navigation(s)
+                command(s, 'LOOK AZ 90')
+                assert 'USE COMPASS FIRST' in screen(s) and navigation(s) == before
+            command(s, 'USE COMPASS')
+            if inline:
+                before = navigation(s)
+                for bad in ('-1', '360', '65536', '90 MIN', '12 OZ', '45H', 'N 90',
+                            '90 1', 'N90', '90.5', '12X'):
+                    command(s, 'LOOK AZ ' + bad)
+                    assert 'AIMING FOR' not in screen(s) and navigation(s) == before, bad
+            result = []
+            for value in ('0', '359', '73'):
+                if inline:
+                    command(s, f' LOOK  AZ   {value} ' if value == '73' else f'LOOK AZ {value}')
+                else:
+                    s.step('key:LOOK AZ\\r')
+                    s.step(NUMBER)
+                    s.step(f'key:{value}\\r')
+                    s.step(IDLE)
+                text = screen(s)
+                assert f'AIMING FOR {value} DEG MAGNETIC.' in text, text
+                assert 'DEGREES FROM MAGNETIC NORTH' not in text, text
+                result.append((navigation(s), s.step('peek:2000:8192').data))
+            return result
+
+    assert play(True) == play(False), 'inline and prompted compass routes differ'
+    print('  LOOK AZ 0..359: same course, random stream and view with or without the prompt')
+
+
 def editing(disk):
     for typed,expected in [('1\\<9',9),('12\\<\\<9',9),('123\\<\\<\\<9',9),('65536\\<',6553)]:
         with a2test.Session(disk) as s:
@@ -267,6 +304,7 @@ def main():
         durations(disk)
         nature_inline(disk)
         azimuth(disk)
+        inline_azimuth(disk)
         editing(disk)
     interrupted(m)
     interrupted(m,True)

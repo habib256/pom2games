@@ -23,7 +23,8 @@ def sleep(prompted):
             after = int.from_bytes(s.step(L.peek('overlay_reads', 2)).data, 'little')
             # An empty camp needs no round trips through the wildlife
             # overlay. The initial cap and two health checks save six reads.
-            assert after - before == 8, (before, after)
+            # Conversion from hours to minutes is resident too.
+            assert after - before == 7, (before, after)
         assert fp(s.step(L.peek('s_elap', 5)).data) == 8
         assert fp(s.step(L.peek('s_hour', 5)).data) == 15
         assert 'YOU RESTED 8 HOURS.' in '\n'.join(text_screen(s.step('peek:0400:1024').data))
@@ -65,7 +66,7 @@ def wait_results():
 
 def main():
     assert sleep(False) == sleep(True), 'inline sleep changed simulation or view'
-    print('  SLEEP 8 H: eight disk reads; exact eight hours; survival, inventory and view match prompted REST')
+    print('  SLEEP 8 H: seven disk reads; exact eight hours; survival, inventory and view match prompted REST')
     with a2test.Session(DISK) as s:
         s.step(L.until('idle', 20000))
         s.step(L.poke('nature_frequency', 0))

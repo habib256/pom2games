@@ -40,7 +40,7 @@ def main():
     # No animal here. REST skips the TREE round trip on both the initial
     # interval cap and the health check. Count the following menu too.
     check('module reads stay bounded across LOOK, STATUS, transfers and REST',
-          reads == [4, 5, 5, 8, 12, 18, 20])
+          reads == [4, 5, 5, 7, 11, 16, 18])
     check('clock remains correct through module swaps',
           abs(fp(r.mem(L['s_hour'], 5)) - 10) < 1e-6
           and abs(fp(r.mem(L['s_elap'], 5)) - 3) < 1e-6)

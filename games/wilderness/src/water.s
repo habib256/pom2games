@@ -17,6 +17,94 @@ water_native_here:
         pla
         rts
 .segment "WATER"
+; Optional Sierra disk only. Test a straight departure without committing
+; the step. Shore following and river following are separate decisions in
+; the reference. This port accepts direct travel only.
+module_bank_gate:
+        lda     native_afloat
+        beq     @edge
+        lda     verb
+        cmp     #V_SWIM
+        bne     @water
+        lda     fauna_env+2
+        cmp     #30
+        bne     @ok
+        lda     native_probe
+        bpl     @ok
+        jmp     @blocked
+@edge:  lda     fauna_env+2
+        cmp     #30
+        bne     @ok
+        lda     native_channel
+        beq     @ok
+        lda     native_probe
+        bpl     @bank
+        lda     verb
+        cmp     #V_SWIM
+        bne     @water
+        ; A river with two arms needs a downhill current. At the end
+        ; of a channel, or across a broad expanse, keep the full raster.
+        lda     native_channel
+        ldx     #0
+@count: lsr
+        bcc     :+
+        inx
+:       cmp     #0
+        bne     @count
+        cpx     #2
+        bcc     @ok
+        cpx     #5
+        bcs     @ok
+        lda     native_probe
+        and     #127
+        cmp     fauna_height
+        bcs     @blocked
+@ok:    clc
+        rts
+
+        ; A dry direction lies on our bank if the arc back to the
+        ; approach is dry in either direction around the eight neighbours.
+@bank:  lda     native_entry
+        beq     @ok
+        and     native_channel
+        bne     @ok
+        lda     native_aim
+        beq     @ok
+@cw:    cmp     native_entry
+        beq     @land
+        asl
+        adc     #0
+        bit     native_channel
+        beq     @cw
+        lda     native_aim
+@ccw:   cmp     native_entry
+        beq     @land
+        lsr
+        bcc     :+
+        ora     #128
+:       bit     native_channel
+        beq     @ccw
+        lda     verb
+        cmp     #V_SWIM
+        beq     @ok
+@water: lda     #<m_water
+        ldx     #>m_water
+        bne     @refuse
+@land:  lda     verb
+        cmp     #V_SWIM
+        bne     @ok
+        lda     #<m_no_water
+        ldx     #>m_no_water
+        bne     @refuse
+@blocked:
+        lda     #<@turn
+        ldx     #>@turn
+@refuse:
+        jsr     message
+        sec
+        rts
+@turn:  .byte "RIVER BLOCKED. TURN TOWARD A BANK.",0
+
 module_collect:
         lda     #0
         sta     outdoor_minutes

@@ -17,8 +17,9 @@ HELP affiche les commandes sur trois pages. TOPO montre l'ensemble de la
 région, nord en haut. Les points blancs près de C, H et R situent l'épave,
 la cabane et le poste des rangers. L'eau est violette. Sur MAP, P indique
 votre position et = indique l'eau. Explorez avec les flèches. C recentre.
-Échap ramène à la vue. Pour un cap précis, tapez USE COMPASS, puis LOOK AZ.
-Saisissez un angle entre 0 et 359 degrés depuis le nord magnétique.
+Échap ramène à la vue. Pour viser l'est magnétique, tapez USE COMPASS,
+puis LOOK AZ 90. Remplacez 90 par un angle de 0 à 359 degrés depuis le
+nord magnétique. Avec LOOK AZ seul, le jeu vous demande l'angle.
 AIMING FOR confirme l'angle demandé. Lisez le cap obtenu sur MAP, à la
 ligne HEAD. La boussole est approximative.
 Dans cette région, retirez 17 degrés au cap lu sur la carte pour obtenir
@@ -37,11 +38,12 @@ REST 1 H       Se reposer. ENTER SHELTER sur la case de la cabane protège
 USE TENT       Monter la tente que vous transportez, sur la terre ferme.
                Il faut d'abord régler toute rencontre en cours. Comptez
                dix minutes. EXIT TENT replie la tente avant de repartir.
-Échap arrête un déplacement après le pas en cours. Pendant le repos,
-le sommeil ou l'attente, le jeu affiche les minutes écoulées. Échap
-permet de s'arrêter à la fin de l'intervalle de simulation en cours.
-À vitesse Apple II, une heure de marche peut prendre une minute réelle.
-Attendez la prochaine invite. La durée dépend du terrain et des rencontres.
+PREPARING indique que le jeu prépare le trajet. Échap à ce moment
+annule le départ. Ensuite, TRAVELLING indique les minutes passées en
+chemin. Échap vous arrête à la fin du pas en cours. Pendant le repos,
+le sommeil ou l'attente, Échap agit à la fin de l'intervalle en cours.
+À vitesse Apple II, le calcul peut prendre plusieurs dizaines de secondes.
+Attendez la prochaine invite. Le délai dépend du terrain et des rencontres.
 En cas de rencontre, lisez la dernière ligne. IGNORE peut devoir être
 répété. Les décisions ont des conséquences sur le temps et la santé.
 

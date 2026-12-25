@@ -86,10 +86,10 @@ les images finales et les pas de rayons sur cinq cartes de relief différent.
 `WILDADV` et `WILDOUT` occupent séparément la fenêtre `$5800-$5FFF`, comme
 les autres modules. Les distances et le bilan sont dans ADV ; la collecte,
 les réactions et leurs messages sont dans OUT. Le calcul de progression de
-STATUS revient par une routine résidente qui restaure WILDSTA avant de
-rendre la main. Les rapports après une action restent résidents ; le drapeau de faiblesse
-est actualisé par la simulation. STATUS nécessite deux lectures supplémentaires
-pour appeler ADV puis restaurer STA, sans alourdir le repos ou chaque pas.
+STATUS passe par ADV avant le chargement de WILDSTA. La routine résidente
+empile le pourcentage et la première ligne de WILDSTA le récupère.
+Un appel depuis la vue demande deux chargements au total. Les rapports
+après une action restent résidents et la simulation actualise la faiblesse.
 
 Les compteurs de pas et de demi-cases parcourues augmentent après acceptation
 du déplacement (une demi-case par pas de marche ou de nage), le compteur
@@ -403,6 +403,27 @@ La place disponible doit être mesurée dans `build/wild.map` après chaque
 changement ; les anciens chiffres de marge ne sont pas des budgets actuels.
 Les zones résidentes sont presque pleines.
 
+### Carte pendant le déplacement
+
+Une commande qui traverse plusieurs cases alternait les chargements de
+`WILDTRV` et de `WILDSIT` dans les mêmes 2 Ko. La vue du terrain est
+inactive pendant la simulation. La carte peut donc utiliser temporairement
+le code de remplissage HGR déroulé à `$1180`. L'éditeur de liens distingue
+l'adresse de chargement dans `WILDSIT` et l'adresse d'exécution dans
+`MAPWIN`. Au premier pas accepté, `install_map` copie ce code une seule
+fois. Les pas suivants continuent de tester l'arrivée, même quand
+l'affichage n'a pas changé entre deux demi-cases.
+
+La sortie de MAP ou du déplacement régénère les 144 séquences de huit
+octets avant le rendu du paysage. Le démarrage réutilise cette routine
+pour éviter de stocker le code déroulé dans les fichiers comprimés.
+`test_map_swap.py` vérifie les séquences, l'annulation avant le premier
+pas et le calcul des durées. `test_boot.py` couvre aussi les blocs qui
+se compriment mal. Le compacteur réserve la place des en-têtes et coupe
+les données avant de franchir la limite de 8 Ko du tampon de chargement.
+
+### Adresses
+
 | Zone | Contenu |
 |---|---|
 | `$0A00-$0FFF` | `WILDTXT` : messages, constantes et table de bornes des rayons |
@@ -426,10 +447,10 @@ Les zones résidentes sont presque pleines.
 | 7 | `WILDCOU` | Couguar Sierra |
 | 8 | `WILDRAT` | Crotale Sierra |
 | 9 | `WILDHUT` | Cabane |
-| 10 | `WILDSIT` | Entrée/sortie, vue intérieure et TOPO |
+| 10 | `WILDSIT` | Entrée/sortie, vue intérieure et routines transférées à `$1180` pour MAP |
 | 11 | `WILDPRJ` | Géométrie des sites et borne du relief |
 | 12 | `WILDTRV` | Préparation, tracé, durée et rives de nage ; effort et poids dans WILDSIM |
-| 13 | `WILDINP` | Arguments directs, saisie numérique, NATURE et confirmation de QUIT |
+| 13 | `WILDINP` | Arguments directs, saisie numérique, NATURE, confirmation de QUIT et contrôle des rations |
 | 14 | `WILDITM` | Transferts, refus de charge et de conteneur, comptes rendus d'objets |
 | 15 | `WILDHUD` | Résumé de survie et police monochrome |
 | 16 | `WILDSTA` | STATUS : conditions, besoins, stocks et environnement |
@@ -451,15 +472,20 @@ ne doivent pas appeler un autre module en écrasant leur propre code.
 Les identifiants ci-dessus appartiennent à la réimplémentation ; ceux du
 moteur original sont décrits séparément dans [ENGINE.md](logic/ENGINE.md).
 
-Après les transitions du 13 octobre 2026 : mesurer à nouveau
-`build/wild.map` avant toute extension. WILDGAME conserve 1 octet libre,
-WILDLO 6 (cache de projection compris), WILDERNESS 21, WILDTXT 2 et WILDSIM 1.
-Le résident reste presque plein. L’initialisation vidéo et du cache de
-projection est dans WILDADV ; LOOK est dans WILDLO. Les calculs de progression
-et GOAL% sont dans WILDADV, et STATUS le charge puis se restaure.
-STATUS occupe 2 048 octets, le résumé 1 739, SITES 1 944,
-INVENTORY/HELP 2 040, WILDTRE 916, WILDMED et hazards 2 045, WILDMVI 878.
-Les chiffres viennent de `build/wild.map` ; toute extension exige une nouvelle mesure. Le résolveur des
+Sur la carte générée par défaut, le 25 décembre 2026, WILDGAME conserve
+un octet libre, WILDLO six (cache de projection compris), WILDERNESS deux,
+WILDTXT zéro et WILDSIM huit. Mesurer à nouveau `build/wild.map` avant
+toute extension. L'initialisation vidéo et le cache de projection sont
+préparés dans WILDADV. LOOK reste dans WILDLO. La commande STATUS demande
+d'abord la progression à WILDADV, puis transmet le pourcentage sur la pile
+au module d'affichage. Cette séquence évite une troisième lecture.
+STATUS occupe 2 046 octets, le résumé 1 739, SITES 2 041 avec sa carte,
+INVENTORY/HELP 2 048, WILDTRE 1 873, WILDMED avec les dangers 2 041
+et WILDMVI 1 209. Les banques de terrain locales ont chacune sept lignes
+de 252 octets. La routine commune commence à `$5EE4` et les 2 044 octets
+utiles tiennent avec l'en-tête DOS dans huit secteurs.
+
+Le résolveur des
 qualificatifs et `dispatch` sont dans WILDVOC : `parse` doit garder ce module
 chargé jusqu'à `dispatch`. NATURE passe par un relais résident avant de charger
 WILDINP ; son retour va directement à la boucle principale. La borne du
@@ -821,15 +847,22 @@ Les courbes TOPO de l'original utilisent un autre format.
 | 21 | Niveau maximal + 1 ; zéro signifie absent (ancienne carte) |
 | 22 | Difficulté 1–10 ; zéro signifie ancienne carte, niveau 4 |
 | 23 | Indice climatique Sierra, 31 ; zéro reprend cette valeur |
-| 24–63 | Réservés |
+| 24–25 | Déclinaison magnétique et longitude signées |
+| 26–27 | Présence de la forêt et altitude limite des arbres en centaines de pieds |
+| 28–33 | Températures et vent de départ facultatifs, puis quantités découvertes |
+| 34–35 | Fractions de la position de l'abri trouvé sur la carte locale |
+| 36–37 | Ressources en attente, puis indicateur de la carte locale de comparaison |
+| 38–63 | Ressources et état des vêtements pendant le jeu |
 
 ## Tests et outils
 
 Depuis `wilderness/`, `make test` exécute les fichiers `test_*.py` listés
 explicitement dans le Makefile avec a2shot. `make fuzz FUZZ_SEED=7` étend les
 comparaisons aléatoires de terrain. `make test-original` compare les commandes
-aux deux exécutables et échoue encore sur leurs différences ; sa portée
-est précisée dans [ADVENTURE_TESTS.md](ADVENTURE_TESTS.md). Les tests utilisent aussi la carte
+aux deux exécutables et échoue dès qu'une différence est relevée dans
+le bilan. `make test-sierra-route` joue le voyage complet sur la seule
+référence. La portée de ces tests est précisée dans
+[ADVENTURE_TESTS.md](ADVENTURE_TESTS.md). Les tests utilisent aussi la carte
 originale convertie lorsque `build/orig_map.bin` existe localement.
 
 | Outil | Rôle |
@@ -1153,7 +1186,8 @@ le refus à 3 minutes et un budget exact. Le trajet vers la cabane utilise
 six demi-pas en 54 minutes ; le retour après repos contrôle le nombre de
 pas malgré le changement de santé et de cadence. La marche de quatre heures
 vérifie 26 demi-pas, 236 minutes consommées, les trois mises à jour de
-santé, les 14 chargements de MAP et les écritures différentielles.
+santé, 14 mises à jour de la carte avec un seul chargement de `WILDSIT`
+et les écritures différentielles.
 
 ## Transitions vidéo
 

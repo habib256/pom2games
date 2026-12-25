@@ -133,9 +133,53 @@ rest_credit:
         rts
 
 .segment "ENVIRON"
-module_meal_prepare:
+.segment "RATIONS"
+; Optional Sierra disk only. The builder fills the first 15 words of
+; WILDINP from the local first journey. Generated maps never consult them.
+RATION_FIRST = 23
+ration_life: .res 2*(38-RATION_FIRST), $FF
+.assert ration_life = $5800, lderror, "ration data must start WILDINP"
+.segment "GDATA"
+native_food_age: .word 0
+.segment "INPUT"
+; Called after removing the stock. Carry set means spend the meal time
+; without crediting its energy, water or time since eating.
+module_food_check:
         lda     #1
         sta     resource_retention_due
+        lda     MAP+37
+        beq     @safe
+        lda     noun
+        asl
+        tax
+        lda     native_food_age
+        cmp     ration_life-2*RATION_FIRST,x
+        lda     native_food_age+1
+        sbc     ration_life+1-2*RATION_FIRST,x
+        bcc     @safe
+        jsr     weather_random
+        fop     FCOMP, f_half
+        cmp     #1
+        bne     @safe
+        lda     injury_prevented+10
+        bne     @safe
+        lda     #1
+        sta     injury_active+10
+        lda     #0
+        sta     injury_treated+10
+        jsr     meal_timestamp
+        fst     injury_since+5*10
+        lda     #<m_spoiled
+        ldx     #>m_spoiled
+        jsr     message
+        sec
+        rts
+@safe:  clc
+        rts
+m_spoiled: .byte "SPOILED FOOD. YOU FEEL SICK.",0
+
+.segment "ENVIRON"
+module_meal_prepare:
         ; t1 = kcal eaten, already included in s_eaten; msgnum = oz.
         fld     t1
         fop     FMULT, sv_0_8
@@ -154,15 +198,18 @@ module_meal_prepare:
         fop     FMULT, f_oz_hour
         fop     FSUB, s_defw
         fst     s_defw
+        jsr     meal_timestamp
+        fst     s_last+5
+        fld     f_zero          ; m095 raises this to .5 only when counters refresh
+        fst     s_eat
+        rts
+meal_timestamp:
         ldy     msgnum
         lda     #0
         jsr     GIVAYF
         inc     FAC            ; two minutes per ounce
         fop     FMULT, sv_0_017
         fop     FADD, s_elap
-        fst     s_last+5
-        fld     f_zero          ; m095 raises this to .5 only when counters refresh
-        fst     s_eat
         rts
 
 ; T0B/S0D converts each condition to an integer percent before multiplying.
@@ -277,6 +324,26 @@ module_fauna_cap:
 ; Backdate the last rest as well so the next clock update keeps the credit.
 .segment "WATER"
 module_fatigue:
+        ; Every ration ages together. Round each health interval once,
+        ; so two half-hour checks age a ration by two hours. The pending
+        ; time can exceed 255 minutes, but the result fits in one byte.
+        lda     health_minutes+1
+        ldy     health_minutes
+        jsr     GIVAYF
+        fop     FMULT, f_inv60
+        fop     FADD, f_half
+        jsr     AYINT
+        clc
+        lda     native_food_age
+        adc     $A1
+        sta     native_food_age
+        bcc     @effort
+        inc     native_food_age+1
+        bne     @effort
+        lda     #$FF            ; expired food must never become fresh again
+        sta     native_food_age
+        sta     native_food_age+1
+@effort:
         lda     body_weight+1
         ldy     body_weight
         jsr     GIVAYF
@@ -295,7 +362,20 @@ module_fatigue:
         fld     t3
         fop     FADD, s_defr
         fst     s_defr
-@done:  rts
+@done:  ; Sierra stops travel on the health check at 16 hours since
+        ; rest. This clock includes effort and differs from the deficit.
+        lda     act
+        cmp     #1
+        bne     @exit
+        lda     fauna_alert
+        bne     @exit
+        lda     s_rest          ; nonnegative Applesoft float, exponent of 16
+        cmp     #$85
+        bcc     @exit
+        lda     #FATIGUE_STOP
+        sta     fauna_alert
+@exit:  rts
+FATIGUE_STOP = 13
 sv_effort:  .byte $7C,$23,$D7,$0A,$3E   ; .04
 sv_fatigue: .byte $81,$26,$66,$66,$66   ; 1.3
 

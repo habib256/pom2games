@@ -107,6 +107,20 @@ module_resource_results:
         lda     MAP+37
         beq     @rolls
         lda     fauna_alert
+        cmp     #HABITAT_STOP
+        bne     :+
+        ldy     #@clear-@stops
+        lda     fauna_env+2
+        cmp     #10
+        beq     @message
+        ldy     #@forest-@stops
+        bne     @message
+:
+        cmp     #FATIGUE_STOP
+        bne     :+
+        ldy     #@tired-@stops
+        bne     @message
+:
         cmp     #WEATHER_STOP
         bne     @discovery
         ldy     #@rain-@stops
@@ -211,10 +225,16 @@ module_resource_results:
 @stops: .byte "A DISCOVERY INTERRUPTS YOUR ACTION.",0
 @rain:  .byte "RAIN STARTS. CHECK STATUS.",0
 @snow:  .byte "SNOW STARTS. CHECK STATUS.",0
+@tired: .byte "EXHAUSTED. REST BEFORE TRAVELLING.",0
+@clear: .byte "LEAVING THE FOREST.",0
+@forest: .byte "ENTERING THE FOREST.",0
 @end:
         .assert @rain-@stops <= m_fauna_end-m_fauna_stop, error
         .assert @snow-@rain <= m_fauna_end-m_fauna_stop, error
-        .assert @end-@snow <= m_fauna_end-m_fauna_stop, error
+        .assert @tired-@snow <= m_fauna_end-m_fauna_stop, error
+        .assert @clear-@tired <= m_fauna_end-m_fauna_stop, error
+        .assert @forest-@clear <= m_fauna_end-m_fauna_stop, error
+        .assert @end-@forest <= m_fauna_end-m_fauna_stop, error
 adv_resource_bits: .byte 1,2,4,8,16,32,64,128
 adv_resource_index: .byte 0
 adv_resource_quality: .byte 0
@@ -597,6 +617,7 @@ module_view_init:
         lda     M_HEAD+1
         sta     heading+1
         jsr     project_init
+        jsr     rebuild_spans
         lda     TXTSET
         lda     HIRES
         lda     LOWSCR

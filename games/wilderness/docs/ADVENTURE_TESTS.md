@@ -2,8 +2,8 @@
 
 La parité d'une aventure complète n'est **pas validée**. La suite compare les mêmes
 commandes dans les deux jeux Apple II. Elle couvre cinq scénarios courts,
-une marche jusqu’à x70/y86 et un voyage jusqu’à x97/y88. Le trajet complet
-du crash aux rangers reste à comparer.
+une marche jusqu’à x70/y86 et un voyage jusqu’à la forêt en x109/y102.
+Un second test va jusqu'aux rangers sur la référence seule.
 
 ## Exécution
 
@@ -20,6 +20,7 @@ make test
 make prepare-original
 make test-original
 python3 tests/test_adventure.py --scenario overnight
+make test-sierra-route
 ```
 
 [`tools/reference.py`](../tools/reference.py) vérifie les prérequis sans
@@ -90,11 +91,10 @@ mange 8 oz de fromage depuis le sac puis se repose une heure.
 | `travel` | 10 | 0 différence |
 | `discovery` | 10 | 0 différence |
 | `march` | 61 | 0 différence jusqu’à x70/y86 |
-| `encounter` | 109 | 0 différence jusqu’à x97/y88, ours, crotale, soins, pluie, traversée et seconde nage |
+| `encounter` | 158 | Jusqu’à x109/y102, sortie de l'eau, fatigue, forêt, intoxication, repos et couguar |
 
-Les sept scénarios totalisent 216 commandes et sept contrôles de départ.
-Ils ont été rejoués avec les mêmes empreintes des trois images des deux
-moteurs. Ils utilisent la géographie Sierra native, sans cabane ajoutée
+Les sept scénarios totalisent 265 commandes et sept contrôles de départ.
+Ils utilisent la géographie Sierra native, sans cabane ajoutée
 ni déplacement imposé dans la mémoire du jeu. L’exécution avec
 `--scenario all` écrit un `report.json` par scénario dans
 `build/adventure/`. L’option `--out` permet de choisir un autre dossier.
@@ -113,6 +113,39 @@ l'eau. La marche suivante coûte 35 minutes. Le second pas de 23 minutes
 se divise en 20 puis 3 minutes, avec un seul déplacement et un seul décompte
 de distance. La seconde nage dure 17 minutes. La comparaison inclut les
 deux commandes de boussole suivantes pour déceler un décalage du hasard.
+
+Après la deuxième nage, le refus de marcher arrive avant la question
+sur la durée. La sortie de l'eau conserve les vêtements humides. Le jeu
+distingue le départ d'une rive et la poursuite d'une traversée. Au contrôle
+121, la marche s'arrête pour fatigue. Près de la rivière, la présence de
+bois à côté de l'eau ne suffit pas à autoriser une rencontre forestière.
+Les ordres 136, 137, 141 et 145 contrôlent des refus de marcher ou de
+nager. À l'ordre 152, le changement de milieu interrompt la marche après
+20 minutes. Le joueur boit ensuite 12 oz à la gourde.
+
+Au 154ᵉ ordre, les 8 oz de `BOLOGNA` coûtent 16 minutes et déclenchent
+l'intoxication. Le total de calories ingérées reste à 1 528. Le contrôle
+inclut l'état actif et la date de début de l'intoxication. Après douze
+heures de repos, le couguar apparaît au même endroit à la minute 2 776.
+Le bruit le chasse en quinze minutes. Un départ réussi conserve le
+tirage des ressources sans répéter la décision de départ. L'ordre 157
+contrôle la boisson suivante et l'état du générateur aléatoire.
+Le disque généré conserve ses règles de repas habituelles.
+
+## Parcours complet dans le jeu de référence
+
+`make test-sierra-route` joue les 108 premières commandes de
+`sierra_encounter.json`, puis les 171 commandes et réponses de
+[`sierra_rangers.json`](../tests/fixtures/sierra_rangers.json). Ce second
+fichier donne les coordonnées et le temps cumulé attendus après chaque
+ordre. Le pilote lit ces trois valeurs et arrête l'essai au premier écart.
+Il n'écrit aucune de ces valeurs dans le jeu.
+
+L'arrivée en x200/y134 demande 4 925 minutes de jeu. Le test exige le
+message des rangers et un score de 734 sur l'écran final. Il produit
+`build/sierra-route/report.json` et `outpost.png`. Cette victoire établit
+un itinéraire reproductible sur les deux faces locales. Elle ne compte
+pas parmi les contrôles communs aux deux moteurs.
 
 ## Géographie et portée des preuves
 
@@ -133,11 +166,21 @@ collecte d’eau, rencontre, nuit et sortie sur la rive opposée.
 
 ## Validation encore à terminer
 
-Le voyage se termine encore dans l'eau. Dans l'original, à cet endroit,
-`WALK` est refusé avant la demande de durée. Le pilote du port demande
-encore une durée. La suite doit couvrir cette distinction, la sortie de
-l'eau, une cabane découverte naturellement, d'autres nuits et enfin
-une victoire observée dans les deux jeux. Les scénarios vérifient les
+Deux états internes en dehors des champs comparés annoncent le prochain
+écart. À l'ordre 156, la clôture du bilan énergétique fait passer le poids
+de Sierra de 165 à 164 livres (`$4BF6`). À l'ordre 157, après avoir bu,
+le drapeau de soin de l'intoxication s'active (`$47E5 + 10`). Le port
+conserve 165 livres et l'état sans soin. La condition 11 reste encore
+à 51 % dans les deux jeux jusqu'au prochain contrôle de santé.
+
+À l'ordre 158 (`EAT RAISINS`, 8 oz), deux valeurs comparées divergent.
+Le déficit alimentaire vaut 26,23054 dans Sierra et 26,24970 dans le port.
+La différence est celle du crédit de 648 kcal pondéré à 80 % et divisé
+par le poids. La condition 11 remonte à 56 % contre 52 % et la santé vaut
+respectivement 4,14493 et 3,84886. Il reste à établir les seuils du bilan
+de poids et de la boisson, puis à vérifier les conséquences jusqu'à
+la victoire. La découverte d'une cabane et le choix
+de suivre une rive nécessitent des essais séparés. Les scénarios vérifient les
 champs décrits plus haut. Ils ne comparent pas tous les textes, les sons
 ou la position exacte de chaque animal.
 Les variantes de mort, blessures/soins et reprise de sauvegarde restent

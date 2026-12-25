@@ -102,7 +102,7 @@ start:
         jsr     native_video
         jmp     game_start
 
-.segment "LOWCODE"
+.segment "GCODE"
 quit:   lda     #0
         sta     WNDTOP
         jsr     HOME            ; text_finish leaves CV just below row 23
@@ -688,11 +688,17 @@ fill:   sta     tmp
         iny
         jmp     @header
 @body:  ldx     sp_end
-        lda     span_lo,x
+        txa                     ; span_rows starts at $1100 + 8 * HUD_ROWS
+        asl
+        asl
+        asl
         sta     fp
         lda     span_hi,x
         sta     fp+1
-        lda     span_lo,y
+        tya
+        asl
+        asl
+        asl
         sta     fj
         lda     span_hi,y
         sta     fj+1
@@ -700,12 +706,11 @@ fill:   sta     tmp
         lda     #$60            ; RTS
         sta     (fp),y
         ldy     tmp
-        jsr     @go
+        jsr     span_go
         ldy     #0
         lda     #$B9            ; LDA abs,Y
         sta     (fp),y
 @done:  rts
-@go:    jmp     (fj)
 
 ; ----------------------------------------------------------------------------
 ; direction -- dx, dy = the 8.8 unit step of azimuth ang (0..559)
@@ -783,7 +788,7 @@ neg:    sec
         rts
 
 ; wrap_ang -- bring the signed 16-bit ang into 0..559
-.segment "LOWCODE"
+.segment "LOWINIT"
 wrap_ang:
         lda     ang+1
         bpl     @hi
@@ -918,19 +923,55 @@ grid_hi:
 ; ceil(3*q/16) = floor(3*q/16) + (q mod 16 != 0).
 .segment "LOWCACHE"
 row_n0: .res 256
-.segment "LOWCODE"
-
-; span_rows: one 8-byte block per HGR row: lda row,y / ora fs / sta row,y
+.segment "SPANS"
+; The map and the landscape are mutually exclusive. Keep only a zero run
+; on disk; regenerate the instructions at boot and on leaving the text map.
 span_rows:
-        .repeat VIEW_ROWS-HUD_ROWS+1, I
-        .if I+HUD_ROWS < VIEW_ROWS
-        lda     $2000 + ((I+HUD_ROWS) .mod 8) * $400 + (((I+HUD_ROWS) / 8) .mod 8) * $80 + ((I+HUD_ROWS) / 64) * $28, y
-        ora     fs
-        sta     $2000 + ((I+HUD_ROWS) .mod 8) * $400 + (((I+HUD_ROWS) / 8) .mod 8) * $80 + ((I+HUD_ROWS) / 64) * $28, y
-        .else
+        .res    (VIEW_ROWS-HUD_ROWS)*8, 0
         rts
-        .endif
-        .endrep
+.assert <span_rows = HUD_ROWS*8, lderror, "span row low byte must be row*8"
+.segment "LOWINIT"
+rebuild_spans:
+        ldx     #HUD_ROWS
+@row:   txa
+        asl
+        asl
+        asl
+        sta     fj
+        lda     span_hi,x
+        sta     fj+1
+        ldy     #0
+        lda     #$B9            ; LDA abs,Y
+        sta     (fj),y
+        iny
+        lda     hgr_lo,x
+        sta     (fj),y
+        iny
+        lda     hgr_hi,x
+        sta     (fj),y
+        iny
+        lda     #$05            ; ORA fs
+        sta     (fj),y
+        iny
+        lda     #fs
+        sta     (fj),y
+        iny
+        lda     #$99            ; STA abs,Y
+        sta     (fj),y
+        iny
+        lda     hgr_lo,x
+        sta     (fj),y
+        iny
+        lda     hgr_hi,x
+        sta     (fj),y
+        inx
+        cpx     #VIEW_ROWS
+        bne     @row
+        rts
+
+.segment "LOWCODE"
+span_go:
+        jmp     (fj)
 ; clear_rows: clear byte columns [tmp,tmp2); keep the visible HUD and holes.
 clear_rows:
         ; Rows 160..175 cache logical 0..15 underneath the compass.
@@ -953,10 +994,6 @@ clear_rows:
         rts
 ; fill's header loop handles rows below HUD_ROWS before either lookup.
 ; Omit the sixteen duplicate pointers from each table without extra indexing.
-span_lo = *-HUD_ROWS
-        .repeat VIEW_ROWS-HUD_ROWS+1, R
-        .byte   <(span_rows + R * 8)
-        .endrep
 span_hi = *-HUD_ROWS
         .repeat VIEW_ROWS-HUD_ROWS+1, R
         .byte   >(span_rows + R * 8)
