@@ -2,8 +2,8 @@
 ; LORES read: x on the C stack, y in A. Return the colour in A, X = 0.
 .include "hgr_lores_point.inc"
 .export _hgr_lores_getblock
-.import _hgr_lores_build, _hgr_lo_rowlo, _hgr_lo_rowhi, incsp1
-.importzp sp, ptr1, ptr2, tmp2
+.import _hgr_lo_ready, hgr_lores_build_cold, _hgr_lo_rowlo, _hgr_lo_rowhi, incsp1
+.importzp sp, ptr1, tmp2
 .code
 _hgr_lores_getblock:
         cmp #48

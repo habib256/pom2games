@@ -4,14 +4,15 @@
 .macro lores_point_address saved_y, reject
         cmp #40
         bcs reject
-        sta ptr2                ; x
-        jsr _hgr_lores_build    ; clobbers only A/X/Y/tmp1
-        lda saved_y
+        tay                     ; preserve the column across cold setup
+        ldx _hgr_lo_ready
+        bne :+
+        jsr hgr_lores_build_cold    ; clobbers only A/X and flags
+:       lda saved_y
         lsr a
         tax                     ; text row; C = odd block-row
         lda _hgr_lo_rowlo,x
         sta ptr1
         lda _hgr_lo_rowhi,x
         sta ptr1+1
-        ldy ptr2
 .endmacro

@@ -421,20 +421,23 @@ excluding routines that were previously linked for nothing.
   the C engine keeps its 40-byte stride limit.
 - `hgr_lores_clear` fills the 960 visible bytes of the drawing page and
   preserves the 64 bytes reserved for peripheral firmware. Its native
-  kernel takes 5,444..5,561 cycles in the C benchmarks, about 89 % less
-  than the former C loop, with 212 fewer loaded bytes in isolated clients.
-  Native lazy row-table construction and point writes save
-  356 loaded bytes versus the original C implementation in isolated point
-  clients; the first/warm point takes 831/204 cycles. Native point reads
-  take 149 cycles versus 318 after the table-only pass and save 59 more
-  loaded bytes in reader clients. Tables, RAM and zero page are unchanged.
+  kernel takes 5,442 cycles on page 1 and 5,443 on page 2 in the C
+  benchmarks, about 89% less than the former C loop.
+- The first LORES point access builds the 24 row addresses in eight
+  iterations, one row per screen third at a time. The builder preserves
+  Y so the caller can keep the column there. A first write takes 616
+  cycles and a first read takes 570. With the table ready, writes take
+  167 or 179 cycles and reads take 123 or 132 for even or odd rows,
+  respectively. Isolated point clients save 13 loaded bytes over `17a7c46`.
 - LORES horizontal/vertical spans and rectangles share a native kernel.
-  Fully covered pairs of block rows are written as whole bytes; the
-  unmatched edge nibbles are masked. A 40×48 rectangle takes 12,382 cycles
-  instead of 280,648 and its isolated client saves 308 loaded bytes.
-  Horizontal/vertical lines take 1,175/2,036 cycles and save 92/120 bytes.
-  Each wrapper remains an independent archive member; unused wrappers and
-  the C cell-address helper are not linked. RAM and zero page are unchanged.
+  Fully covered pairs of block rows use two byte stores per iteration.
+  Only the unmatched edge nibbles need masking. A 40×48 rectangle takes
+  10,714 cycles, down from 12,380 in `17a7c46` and 280,648 in the C loop.
+  Horizontal and vertical lines take 1,161 and 1,840 cycles respectively.
+  Each wrapper remains an independent archive member. The linker omits
+  unused wrappers and the C cell-address helper. RAM and zero page are
+  unchanged. `test_lores_spans.py` checks all 40 widths and all four
+  combinations of top and bottom row parity on both pages.
 - `hgr_lores_init` returns to native 40-column mode after a DHGR or
   80-column display, with `80STORE` off and reads/writes in main
   RAM. Model detection avoids these soft switches on the Apple II+.
@@ -443,7 +446,7 @@ excluding routines that were previously linked for nothing.
 macOS. Its 21 steps compare both video pages with a Python model:
 256/280-pixel rectangles, limits, pixels, SET/CLEAR/XOR sprites and seven
 phases, white/coloured text, numbers, cells, colourising. Four additional scenes check `gfx` cell text on
-page 2, the cursor and the numeric conversions. Seventy-one minimal
+page 2, the cursor and the numeric conversions. Seventy-three minimal
 programs (18 of them DHGR) also check that the archive excludes unused kernels and zero-page
 blocks. This test is part of `make test` and of CI.
 

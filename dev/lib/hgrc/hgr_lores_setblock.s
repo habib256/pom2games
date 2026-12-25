@@ -2,11 +2,10 @@
 ; LORES point: x,y on the C stack, colour in A. Preserve the other nibble.
 .include "hgr_lores_point.inc"
 .export _hgr_lores_setblock
-.import _hgr_lores_build, _hgr_lo_rowlo, _hgr_lo_rowhi, incsp2
-.importzp sp, ptr1, ptr2, tmp1, tmp2, tmp3
+.import _hgr_lo_ready, hgr_lores_build_cold, _hgr_lo_rowlo, _hgr_lo_rowhi, incsp2
+.importzp sp, ptr1, tmp2, tmp3
 .code
 _hgr_lores_setblock:
-        and #15
         sta tmp2
         ldy #0
         lda (sp),y
@@ -16,18 +15,19 @@ _hgr_lores_setblock:
         iny
         lda (sp),y
         lores_point_address tmp3, done
-        lda #$f0
-        bcc even
-        lda tmp2
+        bcs odd
+        lda (ptr1),y
+        eor tmp2                ; replace only the low four bits
+        and #$f0
+        bcc merge               ; still the even block
+odd:    lda tmp2
         asl a
         asl a
         asl a
         asl a
         sta tmp2
-        lda #$0f
-even:   sta tmp1
         lda (ptr1),y
-        and tmp1
-        ora tmp2
+        and #$0f
+merge:  eor tmp2                ; odd path has disjoint nibbles
         sta (ptr1),y
 done:   jmp incsp2

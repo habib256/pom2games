@@ -21,9 +21,9 @@ _hgr_lores_clear:
         ldx #4
         stx _hgr_lo_base
 base_ready:
-        cpx #8
-        beq page2
         ldy #119
+        cpx #8
+        beq page2_loop
 page1_loop:
         sta $0400,y
         sta $0480,y
@@ -36,8 +36,6 @@ page1_loop:
         dey
         bpl page1_loop
         rts
-page2:
-        ldy #119
 page2_loop:
         sta $0800,y
         sta $0880,y

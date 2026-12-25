@@ -5,46 +5,53 @@
 ; Whole pairs of block rows become direct byte stores; only the first/last
 ; unmatched nibble needs a read-modify-write. No new BSS or zero page.
 .export hgr_lores_draw
-.import _hgr_lores_build, _hgr_lo_rowlo, _hgr_lo_rowhi
+.import _hgr_lo_ready, hgr_lores_build_cold, _hgr_lo_rowlo, _hgr_lo_rowhi
 .importzp ptr1, ptr2, ptr3, tmp1, tmp2, tmp3, tmp4
 .code
 hgr_lores_draw:
-        jsr _hgr_lores_build    ; internal ABI: only A/X/Y/tmp1 are clobbered
-        lda tmp2
+        ldx _hgr_lo_ready
+        bne :+
+        jsr hgr_lores_build_cold    ; internal ABI: only A/X and flags are clobbered
+:       lda tmp2
         asl a
         asl a
         asl a
         asl a
         ora tmp2
         sta tmp2                ; duplicated colour nibble
-row:
         lda tmp3
         lsr a
-        tax
-        lda _hgr_lo_rowlo,x
+        tax                     ; X walks the physical text rows
         clc
-        adc ptr2                ; row low <= $D0, x <= 39: cannot carry
+row:    lda _hgr_lo_rowlo,x
+        adc ptr2                ; row low <= $D0, x <= 39
         sta ptr1
         lda _hgr_lo_rowhi,x
         sta ptr1+1
         ldy ptr2+1
-        lda tmp3
-        lsr a
-        bcs upper
-        inc tmp3
-        lda tmp3
+        txa
+        asl a                   ; upper block of this pair
+        cmp tmp3
+        bcc upper               ; starts on the lower block
+        adc #0                  ; C=1, lower block of this pair
         cmp tmp4
-        beq lower
-        inc tmp3                ; both nibbles of this text row are covered
+        beq lower               ; ends on the upper block
+        tya
+        lsr a                   ; width-1 even means one initial store
         lda tmp2
+        bcc single
 full:   sta (ptr1),y
         dey
+single: sta (ptr1),y
+        dey
         bpl full
-next:   lda tmp3
+next:   inx
+        txa
+        asl a
         cmp tmp4
-        bcc row
+        bcc row                 ; comparison clears carry for next ADC
         rts
-upper:  inc tmp3
+upper:
         lda #$0f                ; preserve upper/even block
         bne partial
 lower:  lda #$f0                ; preserve lower/odd block

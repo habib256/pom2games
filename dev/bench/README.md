@@ -8,14 +8,14 @@ of the [first 834-program pass](#first-pass-across-834-programs).
 
 | Metric | Lower vs `9cc9e50` | Same | Higher | Lower vs first pass | Same | Higher |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Cycles | 675 | 157 | 2 | 115 | 719 | 0 |
-| Loaded bytes | 735 | 99 | 0 | 102 | 732 | 0 |
+| Cycles | 690 | 142 | 2 | 130 | 704 | 0 |
+| Loaded bytes | 753 | 81 | 0 | 122 | 712 | 0 |
 | RAM | 238 | 596 | 0 | 0 | 834 | 0 |
 | Zero page | 146 | 688 | 0 | 0 | 834 | 0 |
 | C stack peak | 83 | 751 | 0 | 53 | 781 | 0 |
-| Hardware stack peak | 233 | 601 | 0 | 42 | 792 | 0 |
+| Hardware stack peak | 237 | 597 | 0 | 46 | 788 | 0 |
 
-All 16 frame budgets pass. The reference tightens 426 measurements
+All 16 frame budgets pass. The reference tightens 485 measurements
 without raising any limits. Each example below is a separate linked
 program. Adding the byte savings would count shared routines repeatedly.
 
@@ -33,6 +33,9 @@ program. Adding the byte savings would count shared routines repeatedly.
 | `gfx_cursor_long` | 200,198 | 195,010 | 28 |
 | `gfx_glyph_origin` | 1,077 | 1,028 | 28 |
 | `hgr_rows_cold` | 3,901 | 3,783 | 0 |
+| `lores_read_cold` | 765 | 570 | 13 |
+| `lores_vline` | 2,035 | 1,840 | 7 |
+| `lores_rect_full` | 12,380 | 10,714 | 7 |
 
 The DHGR cases use the matching monochrome or colour vector list.
 The [gfx tests](../lib/gfx/README.md) also execute the generic callback
@@ -40,6 +43,11 @@ path on both backends. HGR tile restoration reads the map twice for
 counts below 256, validating the whole region before writing any pixels.
 The two CPU models each matched 503,429 source reads and 405,904 screen
 writes in order across 1,828 calls.
+
+Compared with `17a7c46`, all 20 programs that exercise LORES load
+2 to 13 fewer bytes. Fifteen run faster and five keep the same cycle
+count. The [LORES tests](../tests/test_lores_spans.py) cover all 40
+rectangle widths and both screen pages on the II+ and IIe.
 
 The two slower programs against `9cc9e50` remain unchanged from the
 first pass. The raw point pair takes two extra cycles. The VBL loop

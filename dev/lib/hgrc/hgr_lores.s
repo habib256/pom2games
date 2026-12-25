@@ -2,47 +2,38 @@
 ; LORES shares the text-page layout: two vertical colour cells per byte.
 ; Build its 24 row addresses lazily; hgr_set_draw_page shifts their high
 ; bytes when changing pages. Independent state lives in hgr_lores_state.s.
-; Internal build ABI: clobbers A/X/Y/tmp1 only (used by hgr_lores_draw).
-.export _hgr_lores_build
+; Internal build ABI: clobbers only A, X and flags. Points keep x in Y.
+.export _hgr_lores_build, hgr_lores_build_cold
 .import _hgr_lo_base, _hgr_lo_ready, _hgr_lo_rowlo, _hgr_lo_rowhi
-.importzp tmp1
 
 .code
 _hgr_lores_build:
         lda _hgr_lo_ready
         bne done
+hgr_lores_build_cold:           ; caller already tested the ready flag
         lda _hgr_lo_base
         bne base_ready
         lda #4
         sta _hgr_lo_base
 base_ready:
-        ldx #0                  ; row index, 0..23
+        ; The three screen thirds share their high bytes. X/2 fits
+        ; below either valid base ($04 or $08). Keep X bit 0 in carry
+        ; through the three stores and rotate it into the low byte.
+        ldx #7
+row:    txa
+        lsr a
+        ora _hgr_lo_base
+        sta _hgr_lo_rowhi,x
+        sta _hgr_lo_rowhi+8,x
+        sta _hgr_lo_rowhi+16,x
         lda #0
-        sta tmp1                ; third offset: $00, $28, $50
-third:
-        ldy _hgr_lo_base         ; current high address, base..base+3
-pair:
-        lda tmp1
+        ror a
         sta _hgr_lo_rowlo,x
-        tya
-        sta _hgr_lo_rowhi,x
-        inx
-        lda tmp1
-        ora #$80
-        sta _hgr_lo_rowlo,x
-        tya
-        sta _hgr_lo_rowhi,x
-        iny
-        inx
-        txa
-        and #7
-        bne pair
-        lda tmp1
-        clc
-        adc #40
-        sta tmp1
-        cmp #120
-        bne third
-        lda #1
-        sta _hgr_lo_ready
+        adc #40                 ; ROR of zero left C clear
+        sta _hgr_lo_rowlo+8,x
+        adc #40                 ; $80 + 40 also left C clear
+        sta _hgr_lo_rowlo+16,x
+        dex
+        bpl row
+        inc _hgr_lo_ready
 done:   rts

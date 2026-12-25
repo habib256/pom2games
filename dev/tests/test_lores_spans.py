@@ -19,6 +19,11 @@ def cases():
             result += [(0,x,y,255,0,0xFA), (1,x,y,0,255,0xB6)]
             for w,h in ((0,0),(0,255),(255,0),(1,1),(2,2),(3,3),(255,255),(40,48),(255,1),(1,255)):
                 result.append((2,x,y,w,h,(x+y+7) & 255))
+    # Exercise both entry points of the paired store loop at every
+    # visible width, with and without a partial row on either edge.
+    for width in range(1,41):
+        for start,end in ((14,34),(15,34),(14,33),(15,33)):
+            result.append((2,40-width,start,width,end-start,(width*7+start+end)&255))
     rng = random.Random(314)
     for _ in range(64):
         result.append((2,rng.randrange(44),rng.randrange(52),rng.randrange(256),
