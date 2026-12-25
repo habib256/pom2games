@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Build Wilderness with packed boot files and DOS-compatible overlays."""
 import argparse
+import binascii
 from pathlib import Path
 import struct
 import sys
+import zlib
 
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE.parents[1] / 'dev/tools'))
@@ -16,6 +18,9 @@ from smalldos import DOS_P2L
 # Measured on the Disk II path: small code overlays cost more to decode than
 # they save. Keep the large simulation and the three useful sprite streams.
 PACKED_MODULES = frozenset(('WILDSIM', 'WILDPLN', 'WILDBER', 'WILDHUT'))
+# The comparison disk needs 24 geography files in addition to the game.
+# Give it a few spare sectors without moving the generated disk's hot path.
+NATIVE_PACKED_MODULES = PACKED_MODULES | {'WILDSCR', 'WILDSTA', 'WILDMED'}
 
 
 class WildernessDisk(Dos33Image):
@@ -57,12 +62,16 @@ def build_disk(out, map_path=None, build=None, master=None, track_skew=1):
         # The binary header limits BLOAD to the packed bytes. Reserve the old
         # extent, owned by this file, so subsequent overlays retain their
         # physical placement and rotational timing. Padding is never loaded.
-        payload += bytes(len(original) - len(data))
+        # Native geography adds 24 banks. Its 140 KB volume cannot also
+        # afford the empty sectors reserved for generated-map timing.
+        if not mapdata[37]:
+            payload += bytes(len(original) - len(data))
         disk.add_file(name, TYPE_B, payload)
 
     from graphical_topo import render
     mapdata = Path(map_path or build / 'map.bin').read_bytes()
     topo_image = render(mapdata)
+    compressed = NATIVE_PACKED_MODULES if mapdata[37] else PACKED_MODULES
 
     binary('WILDBOOT', build / 'boot.bin', 0x5800)
     for index, path in enumerate(packages, 1):
@@ -73,7 +82,7 @@ def build_disk(out, map_path=None, build=None, master=None, track_skew=1):
             ('WILDOUT', build / 'wildout.bin', 0x5800),
             ('WILDWAT', build / 'wildwat.bin', 0x5800),
             ('WILDSIM', build / 'wildsim.bin', 0x2000),
-            ('WILDPLN', build / 'original_graphics/wreck.bin', 0x5800),
+            ('WILDPLN', build / 'sprites/wreck.bin', 0x5800),
             ('WILDVOC', build / 'wildvoc.bin', 0x5800),
             ('WILDSCR', build / 'wildscr.bin', 0x5800),
             ('WILDSTA', build / 'wildsta.bin', 0x5800),
@@ -85,12 +94,12 @@ def build_disk(out, map_path=None, build=None, master=None, track_skew=1):
             ('WILDMVI', build / 'wildmvi.bin', 0x5800),
             ('WILDSIT', build / 'wildsit.bin', 0x5800),
             ('WILDPRJ', build / 'wildprj.bin', 0x5800),
-            ('WILDBER', build / 'original_graphics/bear.bin', 0x5800),
-            ('WILDCOU', build / 'original_graphics/cougar.bin', 0x5800),
-            ('WILDRAT', build / 'original_graphics/rattlesnake.bin', 0x5800),
-            ('WILDHUT', build / 'original_graphics/cabin.bin', 0x5800)]:
+            ('WILDBER', build / 'sprites/bear.bin', 0x5800),
+            ('WILDCOU', build / 'sprites/cougar.bin', 0x5800),
+            ('WILDRAT', build / 'sprites/rattlesnake.bin', 0x5800),
+            ('WILDHUT', build / 'sprites/cabin.bin', 0x5800)]:
         assert not path.read_bytes().startswith(MAGIC), f'{name}: raw compression marker collision'
-        binary(name, path, address, packed=name in PACKED_MODULES)
+        binary(name, path, address, packed=name in compressed)
     if map_path:
         from mkmap import MAP_BYTES, FOREST_BYTES
         mapdata = Path(map_path).read_bytes()
@@ -106,6 +115,20 @@ def build_disk(out, map_path=None, build=None, master=None, track_skew=1):
                 disk.add_file('WILDG'+chr(ord('A')+bank), TYPE_B,
                               struct.pack('<HH', 0x5800, len(payload)) + payload)
     disk.add_file('WILDTOP', TYPE_B, struct.pack('<HH', 0x2000, len(topo_image)) + topo_image)
+    if not mapdata[37]:
+        # The overlay starts with JMP followed by the fixed record header.
+        # Reserve both DOS files up front. Saving never needs to allocate.
+        code = bytearray((build / 'wildsav.bin').read_bytes())
+        address, size, magic, signature = struct.unpack_from('<HH4sI', code, 3)
+        assert code[0] == 0x4C and len(code) <= 2048
+        assert (address, magic, signature) == (0x2000, b'WLS\x01', 0)
+        assert 16 <= size+4 <= 2048
+        struct.pack_into('<I', code, 11, zlib.crc32(mapdata))
+        disk.add_file('WILDSAV', TYPE_B, struct.pack('<HH', 0x5800, len(code)) + code)
+        blank = bytes(code[3:15]) + bytes(size+4-12-2)
+        blank += struct.pack('<H', binascii.crc_hqx(blank, 0xFFFF))
+        for name in ('WSAVE.A', 'WSAVE.B'):
+            disk.add_file(name, TYPE_B, blank)
     disk.save(out)
 
 

@@ -43,7 +43,9 @@ def native_clothing_transfers():
                   'wait:1', idle, L.peek('s_insul', 5), L.peek('health_period'),
                   L.peek('it_place', 1, 2)]
     with tempfile.TemporaryDirectory() as tmp:
-        r = a2test.run(disk_with(tmp, m), steps, emulator=a2test.A2SHOT)
+        # Match the other thermal runs on busy hosts. Each individual change
+        # must still return to idle within the same 20,000 emulated frames.
+        r = a2test.run(disk_with(tmp, m), steps, emulator=a2test.A2SHOT, timeout=1800)
     for i, place in enumerate((0, 2, 3)):
         assert r.mem(L['it_place'] + 2, 1, i) == bytes([place])
         assert r.mem(L['health_period'], 1, i) == bytes([15])
@@ -122,7 +124,7 @@ def main():
         abs(fp(r.mem(L['s_body'],5,k))-v)<3e-7 for k,v in enumerate((97.1632,99.8572,98.6,98.6,98.6))))
     check('cold/hot health factors match untreated quadratic losses',all(
         abs(fp(r.mem(L['s_therm_factor'],5,k))-v)<3e-7
-        for k,v in enumerate((1-.012*(98.6-97.1632)**2,1-.027*(99.8572-98.6)**2,1,1,1))))
+        for k,v in enumerate((.95,.99,1,1,1))))
 
     # Actual commands on a controlled cold, dry map. Disable encounter
     # interruptions so these fixtures measure the full requested exposure.
@@ -132,49 +134,65 @@ def main():
     cold=[]
     with tempfile.TemporaryDirectory() as tmp:
         disk=disk_with(tmp,mapbin)
-        for dressed in (False,True):
+        for hours, dressed in ((3, False), (3, True), (8, False), (8, True)):
             steps=[idle,L.poke('nature_frequency',0)]
             if dressed:
                 steps+=['key:WEAR PARKA\r','wait:1',idle]
             else:
                 for name in ('BALACLAVA','PANTS','BOOTS','WOOL SOCKS','MITTENS','SWEATER','JERSEY'):
                     steps += [f'key:DROP {name}\r','wait:1',idle]
-            steps+=['key:REST','press:\r',L.until('number_idle',6000),'key:8\r','wait:1',idle,
-                    L.peek('s_body',5),L.peek('s_insul',5),L.peek('s_health',5),L.peek('dead'),
-                    'key:STATUS\r',L.until('wait_key',6000),'peek:0400:1024']
+            fatal = hours == 8 and not dressed
+            steps+=['key:REST','press:\r',L.until('number_idle',6000),f'key:{hours}\r','wait:1',
+                    L.until('ending_key',60000) if fatal else idle, L.peek('s_elap',5),
+                    L.peek('s_body',5),L.peek('s_insul',5),L.peek('s_health',5),L.peek('dead')]
+            if not fatal:
+                steps+=['key:STATUS\r',L.until('wait_key',6000)]
+            steps+=['peek:0400:1024']
             r=a2test.run(disk,steps,emulator=a2test.A2SHOT,timeout=1800)
             cold.append([fp(r.mem(L[n],5)) for n in ('s_body','s_insul','s_health')])
+            screen='\n'.join(text_screen(r.mem(0x400,1024)))
+            elapsed = round(60 * fp(r.mem(L['s_elap'],5)))
+            if fatal:
+                check('unprotected cold stops REST at 390 minutes, zero health',
+                      r.mem(L['dead'],1)==b'\1' and cold[-1][2]==0 and elapsed == 390
+                      and 'BODY TEMP 100' in screen and 'LOST IN THE WILDERNESS' in screen)
+                continue
             if not dressed:
-                screen='\n'.join(text_screen(r.mem(0x400,1024)))
                 check('STATUS shows actual temperature and SHIVERING',
                       f'TEMP {cold[-1][0]:.1f}F' in screen and 'SHIVERING' in screen and 'HYPOTHERMIA' in screen)
-            check(f'cold REST 8 ({"parka" if dressed else "no clothes"}): alive',r.mem(L['dead'],1)==b'\0')
+            check(f'cold REST {hours} ({"parka" if dressed else "no clothes"}): alive',
+                  r.mem(L['dead'],1)==b'\0' and elapsed == 60 * hours)
     check('wearing the parka reduces loss and preserves body heat and health',
           cold[1][1]<cold[0][1] and cold[1][0]>cold[0][0] and cold[1][2]>cold[0][2])
     hotmap=bytearray(mapbin)
     with tempfile.TemporaryDirectory() as tmp:
-        for hours in (6,24):
-            # The original slow wave cools this journey by 4 F. At 100 F
-            # the overnight respite can now prevent death; keep the fatal
-            # fixture at sustained extreme heat, below signed-byte wrap.
+        # A mild penalty is below the STATUS warning threshold. Confirm
+        # the warning, survival at 24 h and the eventual thermal death.
+        for hours in (6, 12, 24, 48):
             hotmap[13]=hotmap[14]=100 if hours==6 else 110
             disk=disk_with(tmp,hotmap)
             steps=[idle,L.poke('nature_frequency',0),'key:WEAR PARKA\r','wait:1',idle,'key:REST','press:\r',
                    L.until('number_idle',6000),f'key:{hours}\r','wait:1']
-            if hours==6:
-                steps += [idle,'key:STATUS\r',L.until('wait_key',6000),'peek:0400:1024']
+            if hours<48:
+                steps += [L.until('idle',120000),'key:STATUS\r',L.until('wait_key',6000),'peek:0400:1024']
             else:
-                steps += [L.until('wait_key',30000)]
-            steps += [L.peek('s_body',5),L.peek('s_health',5),L.peek('s_elap',5),L.peek('dead')]
+                steps += [L.until('ending_key',120000),'peek:0400:1024']
+            steps += [L.peek('s_body',5),L.peek('s_health',5),L.peek('s_elap',5),L.peek('dead'),
+                      L.peek('s_therm_factor',5)]
             r=a2test.run(disk,steps,emulator=a2test.A2SHOT,timeout=1800)
-            if hours==6:
-                screen='\n'.join(text_screen(r.mem(0x400,1024)))
-                check('hot REST: higher body temperature, SWEATING and HYPERTHERMIA',
-                      fp(r.mem(L['s_body'],5))>100 and 'SWEATING' in screen and 'HYPERTHERMIA' in screen)
+            screen='\n'.join(text_screen(r.mem(0x400,1024)))
+            elapsed = round(60 * fp(r.mem(L['s_elap'],5)))
+            factor = round(100 * fp(r.mem(L['s_therm_factor'],5)))
+            if hours<48:
+                check(f'hot REST {hours}: temperature, penalty and warning threshold',
+                      r.mem(L['dead'],1)==b'\0' and elapsed == 60 * hours
+                      and fp(r.mem(L['s_body'],5))>100 and 'SWEATING' in screen
+                      and factor == {6:98, 12:67, 24:49}[hours]
+                      and ('HYPERTHERMIA' in screen) == (factor < 95))
             else:
-                check('extreme heat: health reaches death threshold and REST stops early',
+                check('extreme heat: health reaches zero and REST stops at 32 hours',
                       r.mem(L['dead'],1)==b'\x01' and fp(r.mem(L['s_health'],5))<.3
-                      and fp(r.mem(L['s_elap'],5))<24)
+                      and elapsed == 1920 and factor == 0 and 'BODY TEMP 100' in screen)
 
     native_clothing_transfers()
     C.done()

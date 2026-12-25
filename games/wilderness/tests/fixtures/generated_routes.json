@@ -1,0 +1,258 @@
+[
+  {
+    "seed": 1985, "level": 1, "won": true,
+    "commands": [
+      "USE COMPASS", "LOOK AZ", "69", "RUN 2 H", "SWIM 3 H",
+      "LOOK AZ", "68", "RUN 2 H", "SWIM 3 H", "DRINK WATER 8 OZ",
+      "EAT CHEESE 8 OZ", "SWIM 3 H", "RUN 2 H", "RUN 2 H", "DRINK WATER 8 OZ",
+      "USE TENT", "REST 11 H", "REST 1 H", "REST 1 H", "EXIT TENT",
+      "DRINK WATER 8 OZ", "EAT CHEESE 8 OZ", "RUN 2 H", "FILL CANTEEN", "BOIL WATER",
+      "SWIM 3 H", "RUN 2 H"
+    ],
+    "expected": {
+      "JOURNEY TIME": 1598,
+      "TRAVEL STEPS": 126,
+      "WILDLIFE ENCOUNTERS": 0,
+      "FINAL HEALTH": 94,
+      "WATER LEFT": 40,
+      "FOOD LEFT": 176,
+      "ROUTE DONE": 100
+    }
+  },
+  {
+    "seed": 1985, "level": 2, "won": true,
+    "commands": [
+      "USE COMPASS", "LOOK AZ", "69", "RUN 2 H", "SWIM 3 H",
+      "DRINK WATER 8 OZ", "SWIM 3 H", "EAT CHEESE 8 OZ", "SWIM 3 H", "DRINK WATER 8 OZ",
+      "SWIM 3 H", "SWIM 3 H", "WAIT 1 H", "WAIT 1 H", "WAIT 1 H",
+      "WAIT 1 H", "WAIT 1 H", "WAIT 1 H", "WAIT 1 H", "WAIT 1 H",
+      "WAIT 1 H", "DRINK WATER 8 OZ", "EAT CHEESE 8 OZ", "SWIM 3 H", "SWIM 3 H",
+      "DRINK WATER 8 OZ", "SWIM 3 H", "EAT CHEESE 8 OZ", "SWIM 3 H", "LOOK AZ",
+      "66", "RUN 2 H", "FILL CANTEEN", "BOIL WATER", "DRINK WATER 8 OZ",
+      "SWIM 3 H", "WAIT 1 H", "WAIT 1 H", "WAIT 1 H", "WAIT 1 H",
+      "WAIT 1 H", "WAIT 1 H", "WAIT 1 H", "WAIT 1 H", "WAIT 1 H",
+      "DRINK WATER 8 OZ", "EAT CHEESE 8 OZ", "SWIM 3 H", "LOOK AZ", "67",
+      "RUN 2 H", "SWIM 3 H", "USE TENT", "REST 4 H", "EXIT TENT",
+      "DRINK WATER 8 OZ", "LOOK AZ", "68", "RUN 2 H", "FILL CANTEEN",
+      "BOIL WATER", "SWIM 3 H", "LOOK AZ", "69", "RUN 2 H",
+      "DRINK WATER 8 OZ", "LOOK AZ", "73", "RUN 2 H"
+    ],
+    "expected": {
+      "JOURNEY TIME": 3517,
+      "TRAVEL STEPS": 128,
+      "WILDLIFE ENCOUNTERS": 0,
+      "FINAL HEALTH": 48,
+      "WATER LEFT": 56,
+      "FOOD LEFT": 160,
+      "ROUTE DONE": 100
+    }
+  },
+  {
+    "seed": 1985, "level": 3, "won": true,
+    "commands": [
+      "USE COMPASS", "LOOK AZ", "69", "RUN 2 H", "SWIM 3 H",
+      "DRINK WATER 8 OZ", "RUN 2 H", "EAT CHEESE 8 OZ", "LOOK AZ", "68",
+      "RUN 2 H", "DRINK WATER 8 OZ", "RUN 2 H", "SWIM 3 H", "RUN 2 H"
+    ],
+    "expected": {
+      "JOURNEY TIME": 605,
+      "TRAVEL STEPS": 128,
+      "WILDLIFE ENCOUNTERS": 0,
+      "FINAL HEALTH": 76,
+      "WATER LEFT": 48,
+      "FOOD LEFT": 184,
+      "ROUTE DONE": 100
+    }
+  },
+  {
+    "seed": 1985, "level": 4, "won": true,
+    "commands": [
+      "USE COMPASS", "LOOK AZ", "69", "RUN 2 H", "SWIM 3 H",
+      "DRINK WATER 8 OZ", "RUN 2 H", "LOOK AZ", "68", "RUN 2 H",
+      "DRINK WATER 8 OZ", "EAT CHEESE 8 OZ", "LOOK AZ", "69", "RUN 2 H",
+      "SWIM 3 H", "LOOK AZ", "67", "RUN 2 H", "IGNORE",
+      "IGNORE", "IGNORE", "LOOK AZ", "73", "RUN 2 H"
+    ],
+    "expected": {
+      "JOURNEY TIME": 662,
+      "TRAVEL STEPS": 130,
+      "WILDLIFE ENCOUNTERS": 1,
+      "FINAL HEALTH": 76,
+      "WATER LEFT": 48,
+      "FOOD LEFT": 184,
+      "ROUTE DONE": 100
+    }
+  },
+  {
+    "seed": 1985, "level": 5, "won": true,
+    "commands": [
+      "USE COMPASS", "LOOK AZ", "69", "RUN 2 H", "IGNORE",
+      "RUN 2 H", "LOOK AZ", "68", "RUN 2 H", "DRINK WATER 8 OZ",
+      "EAT CHEESE 8 OZ", "LOOK AZ", "70", "RUN 2 H", "LOOK AZ",
+      "67", "RUN 2 H"
+    ],
+    "expected": {
+      "JOURNEY TIME": 497,
+      "TRAVEL STEPS": 130,
+      "WILDLIFE ENCOUNTERS": 1,
+      "FINAL HEALTH": 58,
+      "WATER LEFT": 56,
+      "FOOD LEFT": 184,
+      "ROUTE DONE": 100
+    }
+  },
+  {
+    "seed": 1985, "level": 6, "won": true,
+    "commands": [
+      "USE COMPASS", "LOOK AZ", "73", "RUN 2 H", "SWIM 3 H",
+      "DRINK WATER 8 OZ", "SWIM 3 H", "EAT CHEESE 8 OZ", "SWIM 3 H", "DRINK WATER 8 OZ",
+      "SWIM 3 H", "WAIT 1 H", "WAIT 1 H", "WAIT 1 H", "WAIT 1 H",
+      "WAIT 1 H", "WAIT 1 H", "WAIT 1 H", "WAIT 1 H", "WAIT 1 H",
+      "DRINK WATER 8 OZ", "EAT CHEESE 8 OZ", "SWIM 3 H", "SWIM 3 H", "DRINK WATER 8 OZ",
+      "SWIM 3 H", "EAT CHEESE 8 OZ", "LOOK AZ", "72", "RUN 2 H",
+      "FILL CANTEEN", "BOIL WATER", "SWIM 3 H", "DRINK WATER 8 OZ", "USE TENT",
+      "REST 11 H", "REST 1 H", "REST 1 H", "EXIT TENT", "DRINK WATER 8 OZ",
+      "EAT CHEESE 8 OZ", "RUN 2 H", "SWIM 3 H", "RUN 2 H", "SWIM 3 H",
+      "DRINK WATER 8 OZ", "RUN 2 H", "LOOK AZ", "70", "RUN 2 H",
+      "IGNORE", "LOOK AZ", "73", "RUN 2 H"
+    ],
+    "expected": {
+      "JOURNEY TIME": 3347,
+      "TRAVEL STEPS": 157,
+      "WILDLIFE ENCOUNTERS": 1,
+      "FINAL HEALTH": 81,
+      "WATER LEFT": 40,
+      "FOOD LEFT": 160,
+      "ROUTE DONE": 100
+    }
+  },
+  {
+    "seed": 1985, "level": 7, "won": true,
+    "commands": [
+      "USE COMPASS", "LOOK AZ", "73", "RUN 2 H", "SWIM 3 H",
+      "DRINK WATER 8 OZ", "LOOK AZ", "73", "RUN 2 H", "SWIM 3 H",
+      "DRINK WATER 8 OZ", "EAT CHEESE 8 OZ", "SWIM 3 H", "SWIM 3 H", "WAIT 1 H",
+      "WAIT 1 H", "WAIT 1 H", "WAIT 1 H", "WAIT 1 H", "WAIT 1 H",
+      "WAIT 1 H", "WAIT 1 H", "WAIT 1 H", "DRINK WATER 8 OZ", "EAT CHEESE 8 OZ",
+      "SWIM 3 H", "SWIM 3 H", "DRINK WATER 8 OZ", "SWIM 3 H", "EAT CHEESE 8 OZ",
+      "RUN 2 H", "DRINK WATER 8 OZ", "LOOK AZ", "74", "RUN 2 H",
+      "FILL CANTEEN", "BOIL WATER", "SWIM 3 H", "SWIM 3 H", "WAIT 1 H",
+      "WAIT 1 H", "WAIT 1 H", "WAIT 1 H", "WAIT 1 H", "WAIT 1 H",
+      "WAIT 1 H", "WAIT 1 H", "WAIT 1 H", "DRINK WATER 8 OZ", "EAT CHEESE 8 OZ",
+      "SWIM 3 H", "RUN 2 H", "SWIM 3 H", "DRINK WATER 8 OZ", "USE TENT",
+      "REST 4 H", "EXIT TENT", "RUN 2 H", "DRINK WATER 8 OZ", "LOOK AZ",
+      "77", "RUN 2 H"
+    ],
+    "expected": {
+      "JOURNEY TIME": 3328,
+      "TRAVEL STEPS": 157,
+      "WILDLIFE ENCOUNTERS": 1,
+      "FINAL HEALTH": 46,
+      "WATER LEFT": 40,
+      "FOOD LEFT": 160,
+      "ROUTE DONE": 100
+    }
+  },
+  {
+    "seed": 1985, "level": 8, "won": true,
+    "commands": [
+      "USE COMPASS", "LOOK AZ", "73", "RUN 2 H", "IGNORE",
+      "LOOK AZ", "73", "RUN 2 H", "SWIM 3 H", "DRINK WATER 8 OZ",
+      "EAT CHEESE 8 OZ", "SWIM 3 H", "SWIM 3 H", "DRINK WATER 8 OZ", "SWIM 3 H",
+      "WAIT 1 H", "WAIT 1 H", "WAIT 1 H", "WAIT 1 H", "WAIT 1 H",
+      "WAIT 1 H", "WAIT 1 H", "WAIT 1 H", "WAIT 1 H", "DRINK WATER 8 OZ",
+      "EAT CHEESE 8 OZ", "SWIM 3 H", "SWIM 3 H", "DRINK WATER 8 OZ", "SWIM 3 H",
+      "EAT CHEESE 8 OZ", "RUN 2 H", "FILL CANTEEN", "BOIL WATER", "SWIM 3 H",
+      "DRINK WATER 8 OZ", "USE TENT", "REST 11 H", "REST 1 H", "EXIT TENT",
+      "DRINK WATER 8 OZ", "EAT CHEESE 8 OZ", "LOOK AZ", "73", "RUN 2 H",
+      "SWIM 3 H", "RUN 2 H", "SWIM 3 H", "DRINK WATER 8 OZ", "RUN 2 H",
+      "RUN 2 H"
+    ],
+    "expected": {
+      "JOURNEY TIME": 3282,
+      "TRAVEL STEPS": 159,
+      "WILDLIFE ENCOUNTERS": 1,
+      "FINAL HEALTH": 86,
+      "WATER LEFT": 40,
+      "FOOD LEFT": 160,
+      "ROUTE DONE": 100
+    }
+  },
+  {
+    "seed": 1985, "level": 9, "won": true,
+    "commands": [
+      "USE COMPASS", "LOOK AZ", "78", "RUN 2 H", "RUN 2 H",
+      "SWIM 3 H", "DRINK WATER 8 OZ", "EAT CHEESE 8 OZ", "SWIM 3 H", "SWIM 3 H",
+      "DRINK WATER 8 OZ", "SWIM 3 H", "WAIT 1 H", "WAIT 1 H", "WAIT 1 H",
+      "WAIT 1 H", "WAIT 1 H", "WAIT 1 H", "WAIT 1 H", "WAIT 1 H",
+      "WAIT 1 H", "DRINK WATER 8 OZ", "EAT CHEESE 8 OZ", "SWIM 3 H", "SWIM 3 H",
+      "DRINK WATER 8 OZ", "SWIM 3 H", "EAT CHEESE 8 OZ", "SWIM 3 H", "DRINK WATER 8 OZ",
+      "LOOK AZ", "76", "RUN 2 H", "FILL CANTEEN", "BOIL WATER",
+      "USE TENT", "REST 11 H", "REST 1 H", "REST 1 H", "EXIT TENT",
+      "DRINK WATER 8 OZ", "EAT CHEESE 8 OZ", "SWIM 3 H", "RUN 2 H", "DRINK WATER 8 OZ",
+      "SWIM 3 H", "RUN 2 H", "DRINK WATER 8 OZ", "LOOK AZ", "67",
+      "RUN 2 H"
+    ],
+    "expected": {
+      "JOURNEY TIME": 3447,
+      "TRAVEL STEPS": 167,
+      "WILDLIFE ENCOUNTERS": 1,
+      "FINAL HEALTH": 75,
+      "WATER LEFT": 40,
+      "FOOD LEFT": 160,
+      "ROUTE DONE": 100
+    }
+  },
+  {
+    "seed": 1985, "level": 10, "won": true,
+    "commands": [
+      "USE COMPASS", "LOOK AZ", "62", "RUN 2 H", "SWIM 3 H",
+      "DRINK WATER 8 OZ", "EAT CHEESE 8 OZ", "SWIM 3 H", "SWIM 3 H", "DRINK WATER 8 OZ",
+      "SWIM 3 H", "WAIT 1 H", "WAIT 1 H", "WAIT 1 H", "WAIT 1 H",
+      "WAIT 1 H", "WAIT 1 H", "WAIT 1 H", "WAIT 1 H", "WAIT 1 H",
+      "DRINK WATER 8 OZ", "EAT CHEESE 8 OZ", "SWIM 3 H", "SWIM 3 H", "DRINK WATER 8 OZ",
+      "EAT CHEESE 8 OZ", "SWIM 3 H", "SWIM 3 H", "DRINK WATER 8 OZ", "RUN 2 H",
+      "EAT CHEESE 8 OZ", "USE TENT", "REST 11 H", "REST 1 H", "EXIT TENT",
+      "DRINK WATER 8 OZ", "LOOK AZ", "61", "RUN 2 H", "FILL CANTEEN",
+      "BOIL WATER", "SWIM 3 H", "LOOK AZ", "62", "RUN 2 H",
+      "DRINK WATER 8 OZ", "SWIM 3 H", "LOOK AZ", "61", "RUN 2 H"
+    ],
+    "expected": {
+      "JOURNEY TIME": 3335,
+      "TRAVEL STEPS": 171,
+      "WILDLIFE ENCOUNTERS": 0,
+      "FINAL HEALTH": 83,
+      "WATER LEFT": 56,
+      "FOOD LEFT": 160,
+      "ROUTE DONE": 100
+    }
+  },
+  {
+    "seed": 1985, "level": 7, "won": false,
+    "commands": [
+      "USE COMPASS", "LOOK AZ", "73", "RUN 2 H", "SWIM 3 H",
+      "DRINK WATER 8 OZ", "LOOK AZ", "73", "RUN 2 H", "SWIM 3 H",
+      "DRINK WATER 8 OZ", "EAT CHEESE 8 OZ", "SWIM 3 H", "SWIM 3 H", "WAIT 1 H",
+      "WAIT 1 H", "WAIT 1 H", "WAIT 1 H", "WAIT 1 H", "WAIT 1 H",
+      "WAIT 1 H", "WAIT 1 H", "WAIT 1 H", "DRINK WATER 8 OZ", "EAT CHEESE 8 OZ",
+      "SWIM 3 H", "SWIM 3 H", "DRINK WATER 8 OZ", "SWIM 3 H", "EAT CHEESE 8 OZ",
+      "RUN 2 H", "DRINK WATER 8 OZ", "LOOK AZ", "74", "RUN 2 H",
+      "FILL CANTEEN", "BOIL WATER", "SWIM 3 H", "SWIM 3 H", "WAIT 1 H",
+      "WAIT 1 H", "WAIT 1 H", "WAIT 1 H", "WAIT 1 H", "WAIT 1 H",
+      "WAIT 1 H", "WAIT 1 H", "WAIT 1 H", "DRINK WATER 8 OZ", "EAT CHEESE 8 OZ",
+      "SWIM 3 H", "RUN 2 H", "SWIM 3 H", "DRINK WATER 8 OZ", "USE TENT",
+      "REST 4 H", "EXIT TENT", "RUN 2 H", "DRINK WATER 8 OZ", "LOOK AZ",
+      "77", "WAIT 255 H", "WAIT 255 H", "WAIT 255 H", "WAIT 255 H",
+      "WAIT 255 H", "WAIT 255 H", "WAIT 255 H"
+    ],
+    "expected": {
+      "JOURNEY TIME": 4712,
+      "TRAVEL STEPS": 152,
+      "WILDLIFE ENCOUNTERS": 4,
+      "FINAL HEALTH": 4,
+      "WATER LEFT": 40,
+      "FOOD LEFT": 160,
+      "ROUTE DONE": 95
+    }
+  }
+]

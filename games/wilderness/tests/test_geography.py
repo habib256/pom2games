@@ -1,13 +1,83 @@
 #!/usr/bin/env python3
-"""Compare every production terrain-bank query with native ROM samples."""
+"""Exercise every terrain bank with either native samples or an offline map."""
+import sys
 import tempfile
 from pathlib import Path
-from common import HERE, L, a2test, disk_with
+from common import HERE, L, a2test, disk_with, fp, text_screen
+from dos33 import catalog
+from mkmap import FOREST_BYTES, MAP_BYTES
 from test_adventure import original_map
+from test_overlay_codec import verify_modules
 import topo
 
 
+def synthetic():
+    # Independent values on either side of every 7-row overlay boundary.
+    # Heights over 63 are possible on dry land. In water bit 6 marks lakes.
+    data = bytearray((HERE/'build/map.bin').read_bytes())
+    data[37] = 1
+    heights, types = bytearray(), bytearray()
+    woods = [[(y % 50, 70+y % 50), (131+y % 40, 223)] for y in range(168)]
+    bits = bytearray(28*168)
+    for y in range(168):
+        for x in range(224):
+            kind = (0, 1, 128, 0)[(x+y) % 4]
+            height = (x*17 + y*23) % (64 if kind else 128)
+            heights.append(height)
+            types.append(kind)
+            data.append(height | {0: 0, 1: 192, 128: 128}[kind])
+            if any(a <= x <= b for a, b in woods[y]):
+                bits[y*28+x//8] |= 1 << (x % 8)
+    return data+bits, heights, types, woods
+
+
+def crossing():
+    """Follow a four-unit river crossing and a long uphill step at the bank."""
+    header = bytearray((HERE/'build/map.bin').read_bytes()[:64])
+    header[2:10] = bytes((0, 10, 0, 40, 140, 0, 100, 70))
+    header[16] = header[24] = 0
+    header[22:24] = bytes((4, 100))
+    header[37] = 1
+    terrain = header + bytes([10]) * (MAP_BYTES-64) + bytes(FOREST_BYTES)
+    row = bytearray([10]) * 224
+    row[21:25] = bytes([128+10]) * 4
+    row[26] = 15
+    terrain += row * 168 + bytes(28*168)
+
+    # Keyboard only. SWIM charges the last stroke but leaves the player
+    # at x=24. Then WALK pays 9 + (20 + 20) minutes for just two steps.
+    cases = (
+        # command, elapsed, x, steps, interval, pending, wetness
+        ('WALK 1 H', 9, 21, 1, 15, 9, 0),
+        ('SWIM 2 H', 45, 24, 5, 20, 9, 2),
+        ('WALK 49 MIN', 94, 26, 7, 93, 20, 1),
+        ('REST 1 H', 154, 26, 7, 240, 30, 0),
+    )
+    steps = [L.until('idle', 30000)]
+    for key, *_ in cases:
+        steps += ['key:'+key+'\\r', 'wait:1', L.until('idle', 90000),
+                  L.peek('s_elap', 5), L.peek('px', 4), L.peek('journey_steps', 2),
+                  L.peek('health_period'), L.peek('health_minutes', 2), L.peek('wet_mode')]
+    with tempfile.TemporaryDirectory() as tmp:
+        raw = a2test.run(disk_with(tmp, terrain), steps, timeout=900).data
+    assert len(raw) == 15 * len(cases)
+    for i, (key, elapsed, x, count, interval, pending, wet) in enumerate(cases):
+        state = raw[15*i:15*(i+1)]
+        assert abs(fp(state[:5])*60-elapsed) < .0001, (key, state)
+        assert state[5:9] == (x*128).to_bytes(2, 'little') + bytes((0, 40)), (key, state)
+        assert state[9:] == bytes((count, 0, interval, pending, 0, wet)), (key, state)
+    print('  River, landing, split climb and wet clothing: seven steps and four clock checks OK')
+
+
 def main():
+    offline = '--synthetic' in sys.argv
+    if offline:
+        terrain, heights, types, woods = synthetic()
+    else:
+        terrain = original_map()
+        heights = (HERE/'build/re_geography/heights.bin').read_bytes()
+        types = (HERE/'build/re_geography/types.bin').read_bytes()
+        woods = list(topo.woods((HERE/'build/files/TOPO.B').read_bytes()))
     start = L['idle']
     # The command loop is retired for this isolated exhaustive lookup probe.
     # Each row runs real cell_native, including DOS bank switches, then pauses.
@@ -21,17 +91,28 @@ def main():
     stop = start+len(code)
     code += bytes((0x4C,start&255,start>>8))
     steps = [L.until('idle',20000)]
+    if offline:
+        for key in ('SAVE', 'RESTORE', 'BOIL WATER'):
+            steps += ['key:'+key, 'press:\r', 'wait:1', L.until('idle', 30000), 'peek:0400:1024']
     steps += a2test.pokes(start, code)
     for y in range(168):
         steps += [f'poke:{start+1:04X}:00',f'poke:{start+3:04X}:{y:02X}',
                   f'until:{stop:04X}:6000','peek:2000:224','peek:2100:224','peek:2200:224',
                   f'until:{start:04X}:1000']
     with tempfile.TemporaryDirectory() as tmp:
-        disk = disk_with(tmp,original_map())
+        disk = disk_with(tmp, terrain)
+        entries = catalog(disk.read_bytes())
+        names = {row[0] for row in entries}
+        assert not names.intersection(('WILDSAV', 'WSAVE.A', 'WSAVE.B'))
+        assert all('WILDG'+chr(65+i) in names for i in range(24))
+        if offline:
+            verify_modules(disk, {2: 'wildscr.bin', 16: 'wildsta.bin', 17: 'wildmed.bin'})
+            print('  24 banks, three extra DOS modules decoded,',
+                  31*16 - sum(entry[3] for entry in entries), 'sectors free')
         r = a2test.run(disk,steps,emulator=a2test.A2SHOT,timeout=1800)
-    heights = (HERE/'build/re_geography/heights.bin').read_bytes()
-    types = (HERE/'build/re_geography/types.bin').read_bytes()
-    woods = list(topo.woods((HERE/'build/files/TOPO.B').read_bytes()))
+    if offline:
+        for i in range(3):
+            assert 'NOT IN THIS VERSION' in '\n'.join(text_screen(r.mem(0x400, 1024, i)))
     for y in range(168):
         expected = bytes(h | (128 if t in (1,128) else 0)
                          for h,t in zip(heights[y*224:(y+1)*224],types[y*224:(y+1)*224]))
@@ -41,7 +122,9 @@ def main():
         for x, kind in enumerate(types[y*224:(y+1)*224]):
             if kind in (1,128):
                 assert r.mem(0x2200,224,y)[x] == (64 if kind == 1 else 0), ('river/lake',x,y)
-    print('37632 heights, shores, river/lake types and woodland coordinates match native ROM samples')
+    print('37632 terrain and woodland samples OK:', 'offline fixture' if offline else 'native ROM')
+    if offline:
+        crossing()
 
 
 if __name__=='__main__': main()

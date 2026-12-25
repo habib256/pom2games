@@ -3,7 +3,7 @@
 ; All routines share the simulation image, so no intermediate DOS loads.
 .segment "THERMAL"
 
-weather_temperature:
+weather_limits:
         fld     s_t0
         jsr     AYINT
         lda     $A1
@@ -50,6 +50,9 @@ weather_temperature:
         clc
         adc     g0
         sta     wc_max
+        rts
+weather_temperature:
+        jsr     weather_limits
         jsr     weather_cycle
         ; Pick the same half-open segments as $58B9.
 @choose:
@@ -207,10 +210,14 @@ weather_previous_short: .byte 0
 ; Sierra monthly precipitation: 0.1*(2+29*(1+SIN((360*date+47)*rad))).
 ; The regional correction and multiplier for other regions remain separate.
 weather_daily:
-        lda     #21
+        lda     #20
         jsr     overlay_load
         jmp     module_weather_daily
-.segment "ADVENTURE"
+.segment "TREE"
+wf_47: .byte $86,$3C,0,0,0
+wf_rad: .byte $7B,$0E,$FA,$35,$12 ; native day coefficient
+wf_29: .byte $85,$68,0,0,0
+wf_0_1 = th_0_1
 module_weather_daily:
         fld     s_date
         fop     FMULT, wf_360
@@ -231,7 +238,52 @@ module_weather_daily:
         bne     :+
         fld     wf_0_1
 :       fst     weather_frequency
+        ; On Sierra T0C/S03 runs again during post-midnight rest. T0A/S05
+        ; closes the previous day on the first timed action after waking.
+        lda     newday
+        beq     @done           ; initialization, keep the initial calories
+        lda     MAP+37
+        beq     @clear          ; generated journeys keep cumulative totals
+        jsr     weather_limits
+        jsr     daily_hydration
+        lda     verb
+        cmp     #V_REST
+        beq     @done
+        cmp     #V_CAMP
+        beq     @done
+        lda     #0
+        ldx     #4
+@reset: sta     s_spent,x
+        sta     s_eaten,x
+        dex
+        bpl     @reset
+@clear: sta     newday
+@done:
         rts
+
+; Sierra T0C/S03, T0B/S07, T0F/S00. The day's peak at the current
+; elevation determines both the health divisor and the credit per ounce
+; (including water in food). Keep these two resident values across overlay
+; loads. Generated games retain their starting values on every map.
+daily_hydration:
+        ldy     wc_max
+        lda     #0
+        jsr     GIVAYF
+        fop     FMULT, wf_inv120
+        fst     t1
+        fop     FMULT, t1
+        fop     FMULT, wf_216
+        fop     FSUB, wf_264
+        fst     f_tol_water
+        fld     t1
+        fop     FMULT, f_goal_v ; .6
+        fop     FSUB, wf_0_73
+        fst     f_oz_hour
+        rts
+wf_inv120: .byte $7A,$08,$88,$88,$89
+wf_216: .byte $88,$58,0,0,0
+wf_264: .byte $89,$04,0,0,0
+wf_0_73: .byte $80,$3A,$E1,$47,$AE
 
 .segment "THERMAL"
 weather_air_visibility:
@@ -285,11 +337,24 @@ weather_step:
         fst     weather_clock
         jsr     weather_front
         jsr     weather_conditions
-        ; Wetness is selected now for this health update, never dried slowly.
+        ; On Sierra, T0A/S0C selects wetness before updating the sky.
+        ; spend already ran weather_wet on the incoming sky. Generated
+        ; journeys have always selected exposure using the new conditions.
+        lda     MAP+37
+        bne     weather_wet_done
 weather_wet:
         lda     wet_mode
         cmp     #2
-        beq     @done
+        beq     weather_wet_done
+        lda     MAP+37
+        beq     :+
+        lda     native_damp     ; one wet health check after a crossing
+        beq     :+
+        ldx     health_due
+        beq     :+
+        dec     native_damp
+        beq     @wet
+:
         lda     #0
         ldx     shelter_inside
         bne     @wet
@@ -301,7 +366,8 @@ weather_wet:
         bcc     @wet
         lda     #1
 @wet:   sta     wet_mode
-@done:  rts
+weather_wet_done:
+        rts
 
 weather_front:
 @again: fld     weather_clock
@@ -367,7 +433,9 @@ weather_front:
         bcs     :+
         lda     #1
 :       sta     weather_short
-        jsr     weather_random
+        ; On Sierra AYINT leaves the discarded fraction of the front
+        ; duration in FACEXT. It contributes to the very next draw.
+        jsr     weather_gap_draw
         fop     FMULT, wf_20000
         fst     t1
         fld     weather_frequency
@@ -461,12 +529,38 @@ weather_conditions:
         cmp     #33              ; at the freezing level itself: snow
         bcc     @sky
         dex
-@sky:   stx     weather_sky
+@sky:   jmp     record_sky
+
+; Sierra event 12 is an edge. A wet sky changing between rain and snow
+; never interrupts a second time. Keep generated routes and short actions
+; unchanged. A simultaneous animal or discovery keeps its own response.
+.segment "GCODE"
+WEATHER_STOP = 12
+record_sky:
+        lda     weather_sky
+        stx     weather_sky
+        cmp     #2
+        bcs     @done
+        cpx     #2
+        bcc     @done
+        lda     MAP+37
+        beq     @done
+        lda     act
+        cmp     #2
+        bcs     @done
+        lda     fauna_alert
+        bne     @done
+        lda     #WEATHER_STOP
+        sta     fauna_alert
+@done:
         rts
 
-; Authored Lehmer generator: 13 modular doublings, then S / modulus.
-; All integers are below 2^26, exactly representable by the ROM floats.
+.segment "THERMAL"
+; Lehmer generator: 13 modular doublings, then S / modulus.
 weather_random:
+        lda     #0
+        sta     FACEXT          ; all independent draws start clean
+weather_gap_draw:
         lda     #13
         sta     wf_iterations
 @double:
@@ -494,35 +588,31 @@ weather_random:
         bne     @sub             ; index/count updates preserve the borrow
 @next:  dec     wf_iterations
         bne     @double
-        lda     #0
+        ; Put the integer directly into the ROM's secondary accumulator.
+        ; Keeping the leading zero bits reproduces Sierra's 27 fractional
+        ; bits. Normalizing the numerator first drifts at the next front.
+        lda     #$81            ; common scale cancels in the ratio
+        sta     ARG
         sta     FAC
-        fst     wf_integer
-        lda     #3
-        sta     wf_byte
-@convert:
-        fld     wf_integer
-        fop     FMULT, wf_256
-        fst     wf_integer
-        ldx     wf_byte
-        ldy     weather_seed,x
+        ldx     #3
+        ldy     #0
+@copy:  lda     weather_seed,x
+        sta     ARG+1,y
+        lda     wf_modulus,x
+        sta     FAC+1,y
+        iny
+        dex
+        bpl     @copy
         lda     #0
-        jsr     GIVAYF
-        fop     FADD, wf_integer
-        fst     wf_integer
-        dec     wf_byte
-        bpl     @convert
-        fld     wf_modulus_float
-        fop     FDIV, wf_integer
-        rts
+        sta     FACSGN
+        sta     ARGSGN
+        sta     ARISGN
+        jsr     FACNORM
+        lda     FAC
+        jmp     FDIVT
 
 wf_modulus: .byte $9B,$DB,$FF,$03
-wf_modulus_float: .byte $9A,$7F,$F6,$E6,$C0 ; 67099547
-wf_256: .byte $89,0,0,0,0
 wf_360: .byte $89,$34,0,0,0
-wf_47: .byte $86,$3C,0,0,0
-wf_rad: .byte $7B,$0E,$FA,$35,$12 ; native day coefficient
-wf_29: .byte $85,$68,0,0,0
-wf_0_1: .byte $7D,$4C,$CC,$CC,$CD
 wf_0_16: .byte $7E,$23,$D7,$0A,$3D
 wf_3: .byte $82,$40,0,0,0
 wf_0_999: .byte $80,$7F,$BE,$76,$CA ; native literal, one bit above Python .999
@@ -533,5 +623,3 @@ wf_90: .byte $87,$34,0,0,0
 wf_120: .byte $87,$70,0,0,0
 wf_2_4: .byte $82,$19,$99,$99,$9A
 wf_iterations: .byte 0
-wf_byte: .byte 0
-wf_integer: .res 5

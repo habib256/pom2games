@@ -2,7 +2,7 @@
 ; and sixteen ticks move under the fixed pointer; no disk/ROM calls per pan.
 .segment "GDATA"
 hud_offset: .word 0
-.segment "ENVIRON"
+.segment "ADVENTURE"
 hud_init:
         lda     heading
         pha
@@ -11,7 +11,7 @@ hud_init:
         lda     #0
         sta     heading
         sta     heading+1
-        jsr     magnetic_heading
+        jsr     module_magnetic_heading
         lda     heading
         sta     hud_offset
         lda     heading+1

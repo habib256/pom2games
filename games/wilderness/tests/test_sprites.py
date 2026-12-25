@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Original compressed assets against an independent HGR pair compositor."""
+"""Loaded assets against an independent HGR pair compositor."""
 from common import terrain_boot, HERE, L, DISK, a2test, view_ref, view_rows, hgr_rows, fp
 from re_graphics import decode
 
@@ -8,13 +8,15 @@ SX=int.from_bytes(MAP[2:4],'little');SY=int.from_bytes(MAP[4:6],'little')
 HEAD=int.from_bytes(MAP[6:8],'little')
 
 
-def expected(px,py,head,name=None,bearing=0,mapbin=MAP):
+def expected(px,py,head,name=None,bearing=0,mapbin=MAP,*,lift=None):
     page=bytearray(view_ref.render(mapbin,px,py,head))
     if name:
-        im,_=decode((HERE/f'build/original_graphics/{name}.bin').read_bytes())
+        im,_=decode((HERE/f'build/sprites/{name}.bin').read_bytes())
         left=70-len(im[0])//2+(bearing-head+280)%560-280
+        if lift is None:
+            lift = 0 if name == 'wreck' else 10
         for y,row in enumerate(im):
-            y-=0 if name=='wreck' else 10
+            y-=lift
             if not 0<=y<160: continue
             for x,c in enumerate(row):
                 x+=left
@@ -42,13 +44,13 @@ def main():
     frame('leave crash',SX+256,SY,HEAD)
     frame('return to crash',SX,SY,HEAD,'wreck',HEAD)
     cx,cy=MAP[17]<<8,MAP[18]<<8;bh=int.from_bytes(MAP[19:21],'little')
-    frame('original cabin',cx,cy,bh,'cabin',bh)
+    frame('cabin',cx,cy,bh,'cabin',bh)
     frame('cabin edge clipping',cx,cy,(bh+90)%560,'cabin',bh)
     x,y=SX+512,SY
     for kind,name in [(6,'bear'),(7,'cougar'),(8,'rattlesnake')]:
         steps.extend([L.poke('animal_kind',kind),L.poke('animal_x',x>>8),L.poke('animal_y',y>>8),
                       L.poke('animal_bearing',10),L.poke('animal_bearing',0,1)])
-        frame(f'original {name}',x,y,10,name,10)
+        frame(f'{name}',x,y,10,name,10)
         frame(f'{name} bearing wrap',x,y,545,name,10)
     steps.extend([L.poke('night',1),L.poke('view_dark',1)])
     frame('night hides sprites',x,y,10)
@@ -68,6 +70,6 @@ def main():
         bad+=bool(n)
     assert len(r.dumps)==len(cases)
     if bad: raise SystemExit(1)
-    print('Original sprites: OK')
+    print('Sprites: OK')
 
 if __name__=='__main__':main()

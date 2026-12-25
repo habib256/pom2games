@@ -168,13 +168,14 @@ FLOATS = {     # name: value
     # above the nearest Python encoding); preserve its ROM arithmetic.
     'f_shiver_k':.04, 'f_swim_k':.06000000001222361,
     'f_rest_rate': 1.65,
-    # T0F/S00: .73 - .6 * saved $4C7A (.5833333). The evolving
-    # perspiration factor still needs porting; this is the initial credit.
+    # T0F/S00: .73 - .6 * saved $4C7A (.5833333). Sierra updates
+    # this credit and f_tol_water together when a new day starts.
     'f_oz_hour': 0.38, 'f_eat_rate': 2.31,
     'f_goal_k': -2.5, 'f_goal_v': 0.6, 'f_2pi': 2 * math.pi, 'f_quarter': 0.25,
     'f_0_398': 0.398, 'f_1_378': 1.378, 'f_12_pi': 3.82, 'f_rad': math.pi / 180,
     'f_twilight': 0.75, 'f_6': 6.0, 'f_18': 18.0, 'f_12': 12.0, 'f_15': 15.0,
-    'f_inv60': 1 / 60, 'f_inv_year': 1 / 525600, 'f_third': 1 / 3,
+    # Rounding to the stored T09/S05 coefficient matters for the next front.
+    'f_inv60': 1 / 60, 'f_inv_year': 1.9026e-6, 'f_third': 1 / 3,
     'f_half_pi': math.pi / 2, 'f_0_2': 0.2, 'f_0_15': 0.15, 'f_4': 4.0, 'f_365': 365.0,
     'f_5': 5.0, 'f_16': 16.0, 'f_7': 7.0, 'f_0_2236': 0.2236, 'f_2': 2.0,
 }
@@ -184,7 +185,7 @@ THERMAL_FLOATS = {
     'th_500':500., 'th_200':200., 'th_surface':6058., 'th_10':10.,
     'th_20':20., 'th_inv6':1/6, 'th_9':9., 'th_55':55., 'th_80':80.,
     'th_a':0.0006058, 'th_inv12':1/12, 'th_0_1':.1, 'th_0_017':.017,
-    'th_0_012':.012, 'th_0_027':.027,
+    'th_1_2':1.2, 'th_2_7':2.7, 'th_0_01':.01,
     'th_water_k':.3, 'th_2000':2000.,
 }
 

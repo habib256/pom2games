@@ -445,9 +445,13 @@ input_stock_prompt: .byte "ACCESSIBLE: $ OZ.|HOW MANY OZ? ESC CANCELS.",0
 
 .segment "INPUT"
 module_look_az:
-        lda     it_place+53
+        lda     it_place+N_COMPASS
         cmp     #3
-        jne     look_invalid
+        beq     :+
+        lda     #<look_az_compass
+        ldx     #>look_az_compass
+        jmp     message
+:
         lda     #<look_az_prompt
         ldx     #>look_az_prompt
         jsr     message
@@ -460,11 +464,18 @@ module_look_az:
         lda     msgnum+1
         cmp     #1
         bcc     @valid
-        jne     look_invalid
+        bne     @invalid
         lda     msgnum
         cmp     #104
-        jcs     look_invalid
+        bcc     @valid
+@invalid:
+        lda     #<look_az_range
+        ldx     #>look_az_range
+        jmp     message
 @valid:
+        lda     MAP+37
+        jne     native_azimuth
+        ; Preserve the course of existing generated journeys and saves.
         lda     msgnum+1
         ldy     msgnum
         jsr     GIVAYF
@@ -476,4 +487,6 @@ module_look_az:
         lda     $A0
         sta     heading+1
         jmp     tree_look_aim
-look_az_prompt: .byte "AZIMUTH IN DEGREES FROM NORTH?",0
+look_az_compass: .byte "USE COMPASS FIRST, THEN LOOK AZ.",0
+look_az_range: .byte "ENTER AN AZIMUTH FROM 0 TO 359.",0
+look_az_prompt: .byte "DEGREES FROM MAGNETIC NORTH (0-359)?",0

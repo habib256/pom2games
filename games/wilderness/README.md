@@ -5,6 +5,12 @@ Réimplémentation de *Wilderness: A Survival Adventure* (Electric Transit,
 et doit rejoindre le poste de rangers en gérant son équipement, ses réserves
 et son état physique.
 
+**Préversion locale pour Apple II+.** La carte générée de graine 1985 au
+niveau 4 se joue du crash au poste des rangers. Le [guide de prise en
+main](docs/LIREMOI.txt) accompagne les images DSK et WOZ. Pour garder une
+partie, jouez sur une copie inscriptible hors de `build/` et tapez `SAVE`.
+Après redémarrage, tapez `RESTORE` à la première invite.
+
 L'original est l'œuvre de Wesley Huntress, Charles Kohlhase et Peter
 Farson. Son moteur de rendu 3D a été développé par Wesley Huntress et
 Charles Kohlhase, deux chercheurs du JPL (NASA) ayant travaillé sur les
@@ -16,7 +22,7 @@ mathématique).
 Le jeu comprend la vue 3D, les cartes générées, la marche et la nage,
 les objets et la charge, les écrans STATUS/INVENTORY, l'horloge, le cycle jour/nuit,
 la température, l'énergie, les déficits de survie, la santé et la thermique
-sèche ou immergée. Les sprites originaux de l'épave, de la cabane, de l'ours,
+sèche ou immergée. Les dessins de l'épave, de la cabane, de l'ours,
 du couguar et du crotale sont composés avec le terrain pendant le rendu de
 chaque colonne, avec leurs couleurs et leur transparence. La vue TOPO permet
 de repérer les sites ; la cabane accueille le joueur et le protège du froid.
@@ -33,8 +39,10 @@ Les attaques déclenchent coupures, fractures, choc ou morsure empoisonnée ; bo
 collectée peut déclencher la giardiase. Les chutes et les autres contaminations
 restent à raccorder. Les consommables médicaux décomptent leurs utilisations positives,
 affichées dans INVENTORY, avec le comportement natif des stocks épuisés.
-La pluie, le feu, les abris fabriqués, les soins complémentaires,
-la fabrication et les sauvegardes restent à développer. TOPO affiche une carte
+Sur la carte générée, on peut traiter l'eau, monter la tente et poser une
+attelle. Le feu libre, les abris fabriqués, des soins complémentaires et la
+fabrication générale restent à développer. La pluie et la protection de l'imperméable
+sont simulées. TOPO affiche une carte
 graphique du relief ; MAP est la carte textuelle centrée sur le joueur. La suite est ordonnée dans le [TODO](TODO.md), avec
 les déplacements et la cadence originale des réactions en prochaine priorité.
 
@@ -46,67 +54,99 @@ jusqu’à l’apparition du paysage terminé. Les rotations partielles gardent
 leur défilement progressif. Le retour de
 TOPO reste soumis aux lectures disque et au rendu du port 48 Ko.
 
+En cas de défaite, le bilan détaille l'effet des réserves d'eau, de la
+nourriture, du repos, de la température corporelle et de l'état médical
+sur la santé. Une pénalité de 96 % pour le repos laisse 4 % de la santé
+disponible avant application des autres facteurs. Ces effets se multiplient.
+
 ## Construire et lancer
 
 Depuis `wilderness/`, avec les outils cc65 et les outils partagés de `dev/` :
 
 ```sh
 make                 # construit build/WILDERNESS.dsk
-make run             # lance la disquette dans POM2
+make play            # lance une copie persistante dans POM2
+make playdisk        # prépare cette copie pour un autre émulateur
+make run             # lance l'image de travail dans POM2
+make preview         # crée build/WILDERNESS-IIplus.zip
+make check-preview   # vérifie l'archive et joue sur des copies DSK et WOZ
+make release-check   # enchaîne les contrôles hors ligne de la préversion
 make test            # tests rapides dans l'émulateur a2shot (environ une minute)
-make test-long       # tous les autres scénarios (environ 40 minutes)
+make test-long       # scénarios longs dont l'arrivée et les sauvegardes
+make test-maps       # sauvegardes et changements de carte aux dix niveaux
+make test-routes     # dix arrivées et une défaite tardive au clavier
+make test-endurance  # deux voyages avec redémarrage après chaque action
 make fuzz            # comparaisons de rendu plus longues
 make SEED=7 LEVEL=8   # autre carte, difficulté 1 à 10
 ```
 
-La construction utilise `build/JOURNEY.dsk` et l'A2R Journey local pour
-extraire les sprites. Lorsqu'ils manquent, les règles de construction peuvent
-récupérer les extras de l'original depuis archive.org. `make originals` et
-`make extract` préparent l'ensemble des données d'analyse. Les images disque
-et leurs extractions restent dans `original/` et `build/`, ignorés par git ;
-les cinq sprites sont inclus dans la disquette construite localement.
+La construction par défaut fonctionne hors ligne avec les cinq dessins de
+[`tools/scenery.py`](tools/scenery.py). Le mode d'étude `ART=journey`
+utilise les extractions de référence. `make prepare-original` et
+`make test-original` utilisent seulement les supports locaux. Les anciennes
+cibles `originals` et `extract` peuvent télécharger des fichiers.
+Les images de référence et les extractions restent hors Git.
 
-Le démarrage utilise un chargeur temporaire à `$5800`, qui décompresse les
-fichiers résidents depuis le tampon de la future page HGR à `$2000`. La
+`make play` crée `parties/WILDERNESS-1985-4.dsk` au premier lancement
+pour la graine et le niveau par défaut. Les lancements suivants réutilisent
+la même image, y compris sa version du moteur. `make clean` laisse les
+parties intactes. Pour reprendre une partie sur le nouveau moteur, fermez
+l'émulateur et lancez `make transfer`. La copie créée dans
+`parties/WILDERNESS-1985-4-updated.dsk` se joue avec
+`make play PLAYDISK=parties/WILDERNESS-1985-4-updated.dsk`, puis
+`RESTORE`. Le transfert refuse d'écraser un fichier existant. Voir
+[les options pour une autre carte ou un autre fichier](docs/SAVE.md).
+
+`make preview` exige les réglages par défaut et deux sauvegardes vierges.
+L'archive contient la même partie en deux formats, le guide, la licence du
+code et les empreintes des fichiers. Les disquettes extraites sont
+indépendantes. Évitez de jouer sur l'image de compilation pour une partie
+longue, car une reconstruction ou un nettoyage peut la remplacer.
+Voir [Sauvegardes et récupération](docs/SAVE.md) et le
+[protocole d'essai](docs/RECETTE.md). L'archive reste destinée
+aux essais locaux en attendant la vérification des droits de diffusion.
+
+Le démarrage utilise un chargeur temporaire à `$5800`, qui installe les
+routines de forêt et décompresse les autres fichiers résidents depuis le
+tampon de la future page HGR à `$2000`. La
 disquette place les listes de secteurs avant les données et utilise un ordre
 de secteurs adapté aux lectures DOS. Sur la carte par défaut, les blocs résidents
-et leur remplissage occupent 25 035 octets et deviennent 16 328 octets
+et leur remplissage occupent 24 814 octets et deviennent 16 325 octets
 répartis dans deux fichiers. L'entrelacement
 de neuf secteurs reçoit un décalage d'un secteur physique entre pistes.
-Mesuré dans le cœur POM2 à la vitesse Apple II, le lancement du moteur arrive
-à 19,39 secondes et la première invite jouable à 45,11 sur la carte courante.
-L'initialisation, les modules et le premier rendu sont inclus dans ce dernier
-temps. Avant les optimisations mémoire et Disk II, les deux mesures étaient 24,16 et
-47,47 secondes avec les mêmes fonctionnalités.
+La première invite arrive en 44,18 s en DSK et 43,61 s en WOZ dans le
+cœur POM2 à la vitesse Apple II, premier rendu compris. Le moteur démarre
+respectivement à 19,74 s et 19,58 s. Pour refaire ces mesures, lancer
+`python3 tools/profile_loading.py build/WILDERNESS.dsk build/WILDERNESS.woz`.
+`python3 tests/test_boot.py` vérifie chaque octet après décompression et
+couvre aussi une carte qui exige un fichier de plus.
 
-`python3 tools/profile_loading.py` mesure le démarrage et deux lectures de
-modules. `python3 tests/test_boot.py` vérifie chaque octet restitué, également
-avec une carte peu compressible qui nécessite un fichier supplémentaire.
+### Durée des actions
 
-L'organisation mémoire évite désormais des chargements de vocabulaire et de
-LOOK pour les commandes fréquentes. Sur la carte par défaut, `VIEW` passe
-de 12,47 à 5,63 secondes, `LOOK R` de 10,43 à 7,26 et `STATUS` au départ de
-12,27 à 3,69. Après une action, STATUS passe de 12,36 à 9,28 secondes.
-L'arrêt des recherches d'arbres devenues inutiles et l'effacement par lignes
-retirent encore environ 0,56 seconde au redessin. Le sommeil de huit heures
-prend désormais 22,70 secondes, contre 26,39 après la première optimisation.
-`python3 tools/profile_actions.py` mesure les cycles et lectures disque ;
-son option `--profile` répartit les cycles entre résident, simulation,
-modules, DOS et ROM. Le disque représente encore 68 % du sommeil et
-77 % de la marche avant la dernière réduction des transferts ;
-`REST`, `SLEEP`, `WALK` et `SWIM` avec une durée directe de 1 à 255 H/MIN
-évitent désormais le chargement de la saisie. Le repos d’une heure prend
-21,11 secondes et la marche 26,96, avec une lecture de moins chacun ;
-les conditions et le détail de la mémoire sont décrits dans
-[IMPLEMENTATION.md](docs/IMPLEMENTATION.md#mémoire-et-modules-disque).
+Ces mesures en secondes Apple II partent du crash sur la DSK par défaut,
+avec les rencontres désactivées. Chaque ligne part d'une nouvelle partie.
+Le temps de saisie est exclu. La dernière colonne compte les chargements
+de modules, indépendamment du nombre de secteurs lus ou écrits.
 
-La simulation et trois sprites sont maintenant compressés sur disquette et
-décompressés directement dans leur fenêtre mémoire. La simulation lit 22
-secteurs de données au lieu de 32 ; l'épave, l'ours et la cabane en économisent
-deux chacun. Le placement des fichiers suivants reste conservé. Les transferts
-diminuent, mais la décompression absorbe presque tout le gain sur REST/SLEEP ;
-les temps ci-dessus comprennent ce coût. `test_overlay_codec.py` contrôle
-les fichiers DOS, les 22 chargements natifs et leur intégrité mémoire.
+| Commande | Secondes | Chargements |
+|---|---:|---:|
+| VIEW | 5,70 | 0 |
+| LOOK R | 8,17 | 2 |
+| STATUS | 9,77 | 3 |
+| REST 1 H | 28,57 | 6 |
+| SLEEP 8 H | 35,88 | 8 |
+| WALK 1 H | 60,16 | 16 |
+| RUN 1 H | 84,04 | 23 |
+| SAVE sur disquette vierge | 26,71 | 4 |
+| RESTORE sans sauvegarde | 21,12 | 4 |
+
+`python3 tools/profile_actions.py` relève les cycles, les chargements,
+l'état et l'empreinte de l'image pour les six premières lignes.
+Pour les trois dernières, lancer
+`python3 tools/profile_actions.py "RUN 1 H" SAVE RESTORE` sur la
+construction de test. La météo, les rencontres et le nombre de pas
+modifient la durée. Pour les mesures des anciennes étapes, voir
+[les détails techniques](docs/IMPLEMENTATION.md#mémoire-et-modules-disque).
 
 ## Commandes
 
@@ -118,11 +158,17 @@ et les quantités en onces. Les autres mots reconnus du vocabulaire original ré
 
 | Commande | Effet |
 |---|---|
-| WALK, GO, RUN, MOVE, CRAWL | Marcher droit devant pendant *n* heures ; arrêt à deux cases du bord, à l'eau ou à la nuit |
+| WALK, GO, MOVE, CRAWL | Avancer droit devant. Arrêt à deux cases du bord, à l'eau ou à la nuit |
+| RUN | Courir plus vite au prix d'une dépense accrue sur les cartes générées |
 | SWIM | Entrer dans l'eau depuis la berge, nager pendant *n* heures, sortir sur la rive opposée ; arrêt à deux cases du bord ou à la nuit ; WALK pour continuer sur terre |
 | REST, SLEEP, CAMP, EXERCISE / WAIT, PAUSE | Se reposer / attendre *n* heures |
 | EAT *aliment*, DRINK WATER | Consommer *n* onces accessibles, d'abord dans le sac/la gourde, puis au sol |
 | FILL CANTEEN / REFILL CANTEEN | Remplir à 64 OZ depuis une case d’eau ou une berge voisine, en 10 minutes ; gourde transportée et charge disponible requises ; eau non traitée |
+| BOIL WATER | Traiter le contenu de la gourde sur la terre ferme en 10 minutes. Requiert les ustensiles et consomme une allumette et une once de combustible |
+| USE TENT / ENTER TENT | Monter la tente en 10 minutes à l'extérieur, au sec, après avoir réglé la rencontre éventuelle |
+| EXIT TENT / EXIT SHELTER | Replier la tente. Les déplacements et le dépôt de la tente sont bloqués tant qu'elle est montée |
+| TREAT ARM / TREAT LEG | Poser une attelle sur le membre fracturé en 30 minutes avec de la corde et un couteau ou une hache |
+| MAKE SPLINT / USE SPLINT | Traiter une fracture avec le même équipement. La jambe a priorité sur le bras |
 | SCARE / IGNORE / ATTACK *animal* | Réagir à l’animal présent : bruit, attente ou combat ; effets incertains selon l’espèce, hache/couteau requis pour ATTACK |
 | GET, PACK *objet* | Ranger un objet accessible dans le sac |
 | TAKE, CARRY *objet* | Prendre un équipement en main ; aliments/eau dans le sac/la gourde |
@@ -148,7 +194,9 @@ et les quantités en onces. Les autres mots reconnus du vocabulaire original ré
 | I/S/T/H dans les écrans | Aller directement à INVENTORY, STATUS, TOPO ou HELP, selon les raccourcis affichés en bas de l'écran |
 | ESC pendant une saisie | Effacer la commande ou annuler la quantité/durée, sans avancer le temps |
 | ESC pendant WALK / SWIM | Arrêter après le pas en cours ; conserver la position atteinte et afficher le temps réellement parcouru |
-| QUIT | Demander confirmation avant retour à DOS ; seul Y confirme, Entrée/N/ESC annulent |
+| ESC pendant REST, SLEEP ou WAIT | Arrêter après l'intervalle de simulation en cours. Les minutes déjà passées restent acquises |
+| SAVE / RESTORE | Sauvegarder et vérifier l'écriture / reprendre la dernière partie valide sur cette carte générée |
+| QUIT | Demander confirmation avant retour à DOS sans sauvegarde automatique. Seul Y confirme |
 
 La flèche gauche efface le dernier caractère, également pendant la saisie
 d'une quantité. Une réponse vide ou zéro annule une action numérique ;
@@ -156,6 +204,17 @@ d'une quantité. Une réponse vide ou zéro annule une action numérique ;
 les unités inconnues et les dépassements sont refusés avant toute action.
 Les limites sont 255 heures, 15 300 minutes ou 255 onces. Échap revient à la
 vue depuis STATUS, TOPO ou n'importe quelle page d'INVENTORY.
+
+Pour régler un cap chiffré, taper `USE COMPASS`, puis `LOOK AZ` et entrer
+un angle de 0 à 359 degrés depuis le nord magnétique. Sur les cartes
+générées, la vitesse nominale de course est le triple de celle de la
+marche. Le débit énergétique de base est multiplié par quatre en courant.
+Le coût de la montée et celui des frissons s'ajoutent séparément. Ce
+réglage d'équilibrage est propre au port.
+
+La date civile de STATUS part du 6 mai à 7 h et change à minuit. Elle
+suit les minutes écoulées sur une année de 365 jours. La météo conserve
+sa phase saisonnière indépendante.
 
 Les médicaments s'utilisent une dose à la fois, sans nombre ni unité :
 `EAT FLAGYL` est valide, tandis que `EAT FLAGYL 0 OZ` est refusé sans
@@ -277,6 +336,10 @@ la construction du disque à partir de sa carte. Les courbes vertes sont
 interpolées tous les 400 pieds ; l’eau est magenta et les repères C/H/R sont
 blancs. Cette feuille reste fixe, comme une carte papier. MAP affiche la
 position actuelle du joueur et permet de défiler et de se recentrer.
+Sur une carte générée, la cabane reste à son emplacement initial. Les
+tirages de ressources sans action de collecte ne suspendent plus le trajet.
+Sur la carte de comparaison Sierra, les découvertes interrompent toujours
+le déplacement et peuvent révéler un abri sur la case atteinte.
 Le tracé TOPO reprend la présentation de l’original à partir de la grille
 du port ; il ne réutilise pas ses images ni son format de courbes natif.
 
@@ -309,6 +372,10 @@ Une rencontre acceptée interrompt le déplacement après
 ce pas. Toutes les espèces
 sont testées dans l'ordre Sierra ; un animal présent peut être remplacé avec
 une chance sur deux. Le repos à la cabane ne tire aucune rencontre extérieure.
+Le réglage `NATURE 0` empêche également les nouvelles rencontres pendant
+une attente ou un repas loin de l'épave. Un animal déjà présent peut
+toujours réagir. Sur une carte générée, si un animal interrompt le repos,
+seul le temps écoulé donne droit à la récupération.
 
 Les règles encore reconstruites — déplacements, charge, rencontres et
 certaines conditions physiologiques — sont détaillées dans
@@ -324,9 +391,11 @@ en aventure complète.
 STATUS affiche `DONE` : 0 % au crash, progression selon la distance directe
 restante, 100 % après une arrivée effective. `TO … CELLS` indique cette
 distance arrondie au-dessus, fractions de case comprises. Un détour peut
-faire redescendre la progression. Le score d’efficacité hérité de l’original
-est conservé dans le bilan final sous `NATIVE JOURNEY SCORE` : ce score
-n’est pas une mesure du chemin parcouru.
+faire redescendre la progression. Sur les cartes générées, le bilan reprend
+cette mesure sous `ROUTE DONE`, suivie du nombre de cases restantes sous
+`LEFT`. Tant que les rangers ne vous ont pas accueilli, le jeu limite la
+progression à 99 %. Seule la disquette de comparaison Sierra affiche encore
+le score d’efficacité de l’original sous `NATIVE JOURNEY SCORE`.
 
 `FILL CANTEEN` et `REFILL CANTEEN` remplissent la gourde transportée à 64 OZ
 (2 quarts), sans quantité. L’eau doit être sur la case ou dans l’une des huit
@@ -336,7 +405,9 @@ restent à leur position. `GET WATER` récupère d’abord une réserve au sol
 accessible ; en son absence, il permet aussi de collecter à la berge.
 Remplir ne désaltère pas : il faut ensuite `DRINK WATER`.
 
-L’eau collectée est non traitée. Chaque consommation de cette réserve a une
+Après remplissage, `BOIL WATER` agit uniquement sur la gourde transportée.
+La réserve au sol conserve son état. Tant que l'eau reste non traitée,
+chaque consommation de cette réserve a une
 chance sur huit de déclencher la giardiase, avec un hasard indépendant des
 rencontres ; ses courbes et soins existants prennent ensuite le relais.
 Le statut suit l’eau déposée ou récupérée et disparaît lorsque la réserve
@@ -373,8 +444,9 @@ Sans décision, une réaction est évaluée après 60 minutes et interrompt l’
 avec un message. Les blessures utilisent les conditions et soins existants :
 `STATUS M`, `STOP BLEEDING`, trousses de premiers secours ou de morsure.
 La gravité ours/couguar suit la distribution originale ; les deux issues les
-plus graves sont regroupées en choc. SPLINT reste à implémenter pour soigner
-les fractures. Les seuils de bruit/blessure/combat et le risque de vol extérieur viennent
+plus graves sont regroupées en choc. Sur la carte générée, une attelle traite
+une fracture active. Les outils sont réutilisables et la guérison suit la
+courbe de la blessure. Les seuils de bruit/blessure/combat et le risque de vol extérieur viennent
 du moteur original, vérifiés par `tools/re_animal_reactions_probe.py`.
 Le hasard discret, le départ après IGNORE (ours 50 %, couguar 25 %, crotale
 75 %, après les risques), la cadence de 60 minutes, les protections et la
@@ -382,25 +454,30 @@ réussite ATTACK interprétée comme défense restent des adaptations du port.
 La chasse et la récupération d’une carcasse ne sont pas implémentées.
 Les filtres, taux, réglage NATURE et remplacements Sierra sont conservés.
 
-L’arrivée ouvre un écran dédié : accueil des rangers, durée totale en
-minutes, pas effectués, distance cumulée en cases, nombre de rencontres, santé et provisions finales,
-puis score natif. Il reste affiché jusqu’à une touche explicite. La mort a
-également son bilan. La distance compte une demi-case par pas de marche ou de
-nage, affichée avec `.5` si nécessaire.
+À l’arrivée, les rangers vous accueillent. Le bilan rappelle la durée du
+voyage, les pas effectués, la distance cumulée, les rencontres, la santé
+et les provisions finales. Chaque pas de marche ou de nage compte pour
+une demi-case. En cas de décès, le bilan détaille aussi les pertes de santé.
+Appuyez sur `R` pour repartir du crash ou sur Entrée pour revenir au DOS.
+Le redémarrage conserve la sauvegarde. Tapez `RESTORE` pour la reprendre.
 
 Le ciel violet, la terre verte, l’eau violette et la neige blanche sont les
 couleurs explicitement définies dans `src/wild.s`.
-Ce ne sont pas des zones mémoire corrompues ni un défaut POM2. La palette et
-les couleurs des sprites originaux sont conservées ; l’Apple II HGR utilise
-seulement des paires de pixels pour ce terrain.
+L'Apple II HGR utilise des paires de pixels pour le terrain et les dessins.
 
 ## Documentation de développement
 
+`tests/test_trip.py` vérifie la victoire au clavier sur la carte générée
+par défaut avec deux traversées à la nage et une rencontre avec un ours.
+La comparaison avec Sierra nécessite des images locales distinctes.
+`make prepare-original` accepte aussi les deux captures A2R2 locales et
+prépare les données de travail. Ensuite
 `make test-original` exécute les mêmes commandes dans le jeu original et
-le port, sur des copies privées des disques locaux. Les cinq scénarios courts et
-la marche native jusqu’à x70/y86 concordent, y compris vent, ressenti, charge
-et hasard partagé. Aucune
-aventure complète crash → rangers n'est encore validée. Les scénarios,
+le port, sur des copies privées des disques locaux. Les cinq scénarios courts,
+la marche jusqu’à x70/y86 et les rencontres jusqu’à x97/y88 couvrent
+223 contrôles, y compris le vent, le ressenti, la charge et le hasard partagé.
+La comparaison d'une
+aventure complète crash → rangers reste à faire. Les scénarios,
 preuves et limites sont décrits dans [ADVENTURE_TESTS.md](docs/ADVENTURE_TESTS.md).
 
 | Document | Usage |

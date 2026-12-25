@@ -126,7 +126,7 @@ def victory():
         assert s.step(L.peek('dead')).data==b'\0'
         assert s.step(L.peek('journey_steps',2)).data==bytes((6,0))
         assert 68 < fp(s.step(L.peek('s_elap',5)).data)*60 <= 308
-        for text in ('RANGER OUTPOST REACHED','YOU SURVIVED WILDERNESS','JOURNEY TIME:','TRAVEL STEPS: 6','TRAVEL DISTANCE: 3 CELLS','FINAL HEALTH:','WATER LEFT: 60 OZ','FOOD LEFT:','NATIVE JOURNEY SCORE:'):
+        for text in ('RANGER OUTPOST REACHED','YOU SURVIVED WILDERNESS','JOURNEY TIME:','TRAVEL STEPS: 6','TRAVEL DISTANCE: 3 CELLS','FINAL HEALTH:','WATER LEFT: 60 OZ','FOOD LEFT:','ROUTE DONE: 100%  LEFT: 0 CELLS'):
             assert text in actual,(text,actual)
         s.step('wait:120');assert screen(s)==actual
     print('  Artificial-map arrival: ending mechanism only, no native adventure parity claim')
@@ -150,6 +150,7 @@ def fatal_arrival():
         assert s.step(L.peek('won')).data == bytes((0,))
         assert s.step(L.peek('journey_steps', 2)).data == bytes((1, 0))
         assert 'LOST IN THE WILDERNESS' in screen(s)
+        assert 'ROUTE DONE: 50%  LEFT: 1 CELL ' in screen(s), screen(s)
 
 
 def fractional_journey():

@@ -1,6 +1,6 @@
 ; VERHILLE Arnaud — GPL-3.0 (see LICENSE at repository root).
 ; Sierra encounter filters and probability from T0A S00. Position, lifetime
-; and reactions use documented port rules. No weather RNG calls.
+; and reactions use documented port rules. Discovery shares weather draws.
 .segment "INPUT"
 module_nature:
         lda     nature_frequency
@@ -32,7 +32,7 @@ m_nature_bad: .byte "FREQUENCY MUST BE FROM 0 TO 100.",0
 .export module_fauna
 module_fauna = native_nature
 
-; Lifetime advances during every activity; only travel rolls new encounters.
+; Presence ages during travel and stationary activities.
 fauna_age:
         lda     animal_kind
         beq     @done

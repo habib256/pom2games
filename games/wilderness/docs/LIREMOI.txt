@@ -1,0 +1,81 @@
+WILDERNESS   |   Apple II+ 48 Ko   |   DOS 3.3
+Préversion locale pour essais   ·   Sierra générée, graine 1985, niveau 4
+
+Après le crash, rejoignez le poste des rangers en surveillant l'heure,
+la santé, la température et les réserves. Les commandes sont en anglais.
+
+DÉMARRER
+Gardez cette archive intacte. Extrayez une copie de WILDERNESS.dsk ou de
+WILDERNESS.woz dans un dossier où votre émulateur a le droit d'écrire.
+Chaque image contient la même partie de départ et ses propres sauvegardes.
+Démarrez un Apple II+ avec la disquette dans le lecteur 1 du port 6.
+Laissez le disque en place. Le premier paysage prend environ 45 secondes.
+À l'invite « ? », tapez une commande et validez par Entrée.
+
+SE REPÉRER
+HELP affiche les commandes sur trois pages. TOPO montre l'ensemble de la
+région, nord en haut. MAP permet d'explorer les environs avec les flèches.
+Échap ramène à la vue. Pour un cap précis, tapez USE COMPASS, puis LOOK AZ.
+Saisissez un angle entre 0 et 359 degrés depuis le nord magnétique.
+Les flèches gauche et droite tournent la vue quand la ligne est vide.
+Dans STATUS, DONE indique votre progression vers le poste et TO indique
+la distance restante en cases. Un détour peut faire baisser DONE.
+
+AVANCER
+WALK 30 MIN    Marcher une demi-heure. RUN 30 MIN est plus rapide
+               et demande davantage d'énergie par minute.
+SWIM 1 H       Traverser l'eau depuis la rive. La nage expose au froid.
+REST 1 H       Se reposer. ENTER SHELTER sur la case de la cabane protège
+               des rencontres. EXIT SHELTER permet de repartir.
+USE TENT       Monter la tente que vous transportez, sur la terre ferme.
+               Il faut d'abord régler toute rencontre en cours. Comptez
+               dix minutes. EXIT TENT replie la tente avant de repartir.
+Échap arrête un déplacement après le pas en cours. Pendant le repos,
+le sommeil ou l'attente, le jeu affiche les minutes écoulées. Échap
+permet de s'arrêter à la fin de l'intervalle de simulation en cours.
+Les calculs peuvent prendre plusieurs secondes. Attendez la prochaine invite.
+En cas de rencontre, lisez la dernière ligne. IGNORE peut devoir être
+répété. Les décisions ont des conséquences sur le temps et la santé.
+
+GÉRER LES RÉSERVES
+STATUS affiche l'état du joueur. M donne le détail des blessures.
+INVENTORY affiche les objets. Appuyez sur 1 à 5 pour choisir un emplacement.
+GET AXE met la hache dans le sac. DROP AXE la laisse sur la case actuelle.
+DRINK WATER 4 OZ et EAT CHEESE 8 OZ utilisent les quantités indiquées.
+FILL CANTEEN remplit la gourde près d'une rive. Dans le jeu, BOIL WATER
+traite la gourde en dix minutes sur la terre ferme avec les ustensiles,
+une allumette et une once de combustible. Le stock au sol reste séparé.
+En cas de fracture dans le jeu, TREAT ARM ou TREAT LEG pose une attelle
+en trente minutes avec de la corde et un couteau ou une hache. MAKE SPLINT
+choisit le membre à traiter, en commençant par la jambe. Vérifiez le
+résultat avec STATUS puis M. La guérison prend du temps.
+
+SAUVEGARDER
+SAVE conserve une seule partie sur cette disquette. Attendez GAME SAVED
+AND VERIFIED avant de quitter. RESTORE remplace la partie en cours par la
+dernière sauvegarde valide, y compris après un redémarrage. Deux copies
+alternent pour limiter les pertes. BACKUP RESTORED indique qu'une copie
+est inutilisable. Gardez une copie de la disquette avant toute réparation.
+Si l'émulateur fonctionne en lecture seule ou oublie les écritures à la
+fermeture, utilisez un support persistant. Les sauvegardes ne sont pas
+synchronisées entre DSK et WOZ. QUIT puis Y quitte sans sauvegarde.
+
+FIN DE PARTIE
+ROUTE DONE atteint 100 % à l'arrivée chez les rangers. En cas de décès,
+LEFT indique la distance restante. Lisez aussi les pertes de santé.
+Appuyez sur R pour repartir du crash ou sur Entrée pour revenir au DOS.
+R conserve la sauvegarde. Tapez RESTORE à la nouvelle invite pour reprendre.
+
+PÉRIMÈTRE
+Ce port propose le voyage du crash aux rangers sur une région générée.
+Les règles de course, les rencontres et certains soins restent en réglage.
+Les autres régions, le second scénario, la fabrication générale, la chasse
+et la pêche restent en développement. La fidélité complète au jeu de 1985
+et le fonctionnement sur un Apple II+ physique restent à vérifier.
+
+Jeu de 1985 par Wesley Huntress, Charles Kohlhase et Peter Farson,
+Electric Transit. Réimplémentation pom2games, code sous GPL-3.0.
+Sources et historique dans games/wilderness du dépôt pom2games.
+Les cinq dessins de cette édition sont générés par tools/scenery.py.
+Les pistes DOS 3.3 proviennent du fichier système Apple du dépôt.
+Archive de travail locale. Conditions de redistribution à confirmer.

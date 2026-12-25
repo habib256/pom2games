@@ -100,10 +100,11 @@ in [`dev/`](dev/). Each game folder has its own `README.md`, most also a
     make test            # fast tests (make test-all: both tiers, about an hour)
     make check           # rebuild those disks, fail if dist/ does not match
 
-WILDERNESS and NEOWILDERNESS XL fetch the 1985 originals from archive.org on
-their first build (they reuse its sprites and texts, kept out of git). WILDERNESS,
-the II+ HGR reimplementation that NEOWILDERNESS XL grew from, builds into
-`games/wilderness/build/` only: the XL disk is the one in `dist/`.
+The [WILDERNESS II+](games/wilderness/README.md) build uses local drawings
+and works offline. `make -C games/wilderness preview` creates a playtest
+archive in `games/wilderness/build/`. Comparisons with the 1985 game use
+separate reference files. NEOWILDERNESS XL still fetches the original
+assets on its first build. Only the XL disk is in `dist/`.
 
 Builds are byte-for-byte reproducible on macOS and Linux; CI runs `make check`
 and `make test-all` on every push.

@@ -7,6 +7,71 @@ tracked in [TODO.md](TODO.md) and the limits of the port in
 
 ## Unreleased
 
+### Local II+ playtest
+
+- Add a safe migration path for WLS 1 records to a clean DSK with the same
+  map. The source and existing destination files remain untouched.
+- Allow replay from the end screen with R and keep the last save. Return
+  to BASIC with Return. On generated maps show progress and distance left,
+  reserving 100% for arrival.
+- Fix cold and heat damage, including whole-point rounding. Clamp extreme
+  cold damage at zero health. Recheck all ten wins and the late loss.
+- Skip redundant wildlife overlay reads. Eight hours of uninterrupted sleep
+  at the crash now need eight module loads instead of fourteen at NATURE 0.
+- Extend the optional Sierra route through the storm, the next day and
+  two swims. Account for strenuous effort, the wet interval after swimming,
+  the last stroke at the bank and long steps spanning a health check.
+- Compress the screen, status and medical modules on the comparison disk
+  to keep room for 24 terrain banks. Group offline checks in
+  `make release-check`.
+
+- Build five original drawings offline and keep the optional Journey
+  comparison assets separate. Package deterministic DSK and WOZ images,
+  instructions, the code licence and checksums with `make preview`.
+- Save one game per generated disk using two preallocated DOS files.
+  Verify writes after closing the file, recover the last intact generation
+  and reject mismatched maps or versions. See [SAVE.md](docs/SAVE.md).
+- Test the packaged images with real keyboard input. Export a saved DSK at
+  the bear encounter, restart in POM2 and continue through victory and BASIC.
+- Allow BOIL WATER with utensils, matches and fuel, USE TENT on dry ground,
+  and splints for active fractures. Check available gear, time, quantities,
+  repeat refusals and restored state.
+- Reuse the moving map within a cell and skip redundant site loads. Keep
+  each accepted half-step in the clock and distance totals.
+- Show elapsed minutes and accept Escape between simulation intervals on
+  generated maps during rest, sleep and waiting. Install the woodland
+  helper from the boot loader to keep the default boot within two packs.
+- Add `make play` and `make playdisk` for a persistent disk per seed and
+  difficulty outside the build directory.
+- Keep the exact pending step at an oblique shore when switching from
+  walking to swimming, including after a save. Allow a new heading.
+- Show the five health reductions on defeat and fix singular units for
+  hours, minutes and ounces in action reports.
+- Exercise five cold resumes on a second expedition from the ZIP, a loss
+  from waiting on WOZ and saved games on twenty generated maps.
+- Compare uninterrupted play with 56 cold restores across both expeditions.
+- Record a successful route at every difficulty for seed 1985 and a second
+  level-seven route ending in defeat. Replay them with `tests/test_routes.py`.
+- Prepare optional Sierra comparisons from local program and Journey
+  media. Accept a complete A2R2 program capture when the WOZ is missing.
+  Keep the original media and probe data out of the playtest archive.
+- Add local comparison preflight checks and a synthetic full-resolution
+  geography test that exercises all 24 disk banks without reference media.
+
+### Generated-map playthrough
+
+- Keep the cabin at its printed TOPO position. Resource rolls still advance the
+  shared random stream, but unusable discoveries no longer stop travel on this map.
+- Apply shelter protection and NATURE to the animal rolls during travel and
+  stationary activities. Name the species and suggest a response on interruption.
+  Credit rest by the time actually spent on the generated map.
+- Give RUN a higher energy cost per minute on generated maps. Preserve the
+  reference map's movement calculation and advance rest credit.
+- Show the civil date from elapsed time, independently of seasonal weather.
+  Clear the full text window before handing control back to DOS.
+- Explain the compass prerequisite and valid magnetic bearings for LOOK AZ.
+  Show a kit available in the starting pack on the survival help page.
+
 ### Text and HGR transitions
 
 - The HELLO explanation text stays on screen during decompression,

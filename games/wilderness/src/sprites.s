@@ -1,5 +1,5 @@
-; Original Journey graphics: raw column streams loaded into the shared $5800
-; window. Bitmap bytes remain in ignored build/, never embedded in source.
+; Raw column streams loaded into the shared $5800 window. The local artwork
+; and the optional reference set use the same widths and ground anchors.
 .segment "GDATA"
 scenes_enabled: .byte 1
 scene_drawn: .byte 0            ; bit 0: geometry; bit 1: multiple nearby candidates

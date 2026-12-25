@@ -5,15 +5,17 @@ from common import terrain_boot, HERE, L, DISK, a2test, disk_with, view_rows, vi
 from test_sprites import expected, MAP, SX, SY, HEAD
 
 
-def profile(disk, enabled, mapbin):
+def profile(disk, enabled, mapbin, *, lift=None):
     steps = [*terrain_boot(20000), L.poke('scenes_enabled', enabled),
-             'key:V', 'press:\r', L.until('view_full', 20000),
-             f'pcprof:{L["idle"]:04X}:20000', 'peek:2000:8192']
+             'key:V', 'press:\r', L.until('view_full', 20000)]
+    if lift is not None:
+        steps += [L.until('render_column', 20000), L.poke('sprite_origin', lift)]
+    steps += [f'pcprof:{L["idle"]:04X}:20000', 'peek:2000:8192']
     result = a2test.run(disk, steps, emulator=a2test.A2SHOT, timeout=900)
     pcs = {int(a, 16): int(c) for a, c in
            re.findall(r'^pc ([0-9A-F]{4}) (\d+)$', result.out, re.M)}
     cycles = int(re.search(r'pcprof [0-9A-F]+ cycles=(\d+)', result.out)[1])
-    ref = expected(SX, SY, HEAD, 'wreck' if enabled else None, HEAD, mapbin)
+    ref = expected(SX, SY, HEAD, 'wreck' if enabled else None, HEAD, mapbin, lift=lift)
     assert view_rows(result.dumps[0]) == ref, 'clipped ray must preserve the final image'
     # INC n is a five-cycle zero-page instruction, once per attempted step.
     return pcs[L['ray_step']] // 5, cycles
@@ -63,9 +65,18 @@ def main():
             disk = disk_with(tmp, bytes(mapbin))
             plain_steps, plain_cycles = profile(disk, 0, mapbin)
             sprite_steps, sprite_cycles = profile(disk, 1, mapbin)
+            if name == 'flat':
+                # Only the fin crosses the flat horizon in the local drawing.
+                # Require pruning there too, then centre the fuselage over the
+                # horizon to exercise the original high-coverage budget.
+                assert sprite_steps < plain_steps * .95, 'stock image should save at least 5% of steps'
+                if (HERE / 'build/art.args').read_text().strip() == 'local':
+                    covered, _ = profile(disk, 1, mapbin, lift=24)
+                else:
+                    covered = sprite_steps
+                assert covered < plain_steps * .7, 'covered terrain should save at least 30% of steps'
+                print(f'  flat with horizon covered: {plain_steps} -> {covered} steps')
         assert sprite_steps <= plain_steps, name
-        if name == 'flat':
-            assert sprite_steps < plain_steps * .7, 'covered terrain should save at least 30% of steps'
         print(f'  {name}: {plain_steps} -> {sprite_steps} ray steps, '
               f'{plain_cycles} -> {sprite_cycles} rendering cycles; exact pixels: OK')
         rows.append(f'{name}: {plain_steps} -> {sprite_steps} steps; '

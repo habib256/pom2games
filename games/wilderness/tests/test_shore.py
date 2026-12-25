@@ -92,7 +92,39 @@ def dry_refusal():
     print('  SWIM without nearby water: no movement, time or inventory changes OK')
 
 
+def oblique_bank():
+    # 85 degrees. The sixth eastward half-step just rounds up into row
+    # 41. Restarting at 40.5 with a fresh accumulator misses the channel.
+    m=lake(132)
+    m[4]=128   # initial y = 40.5
+    m[64:]=bytes([10])*9408
+    for x in range(13,15):
+        m[64+41*112+x]|=128
+    with tempfile.TemporaryDirectory() as tmp, a2test.Session(disk_with(tmp,m)) as s:
+        s.step(IDLE)
+        bank,t0,msg=command(s,'RUN 1 H')
+        assert bank[:2]==(12*256+128,40*256+128) and 'USE SWIM' in msg,(bank,msg)
+        still,t1,msg=command(s,'WALK 1 H')
+        assert still==bank and t1==t0 and 'USE SWIM' in msg,(still,msg)
+        assert 'GAME SAVED' in command(s,'SAVE')[2]
+        command(s,'LOOK B')
+        away,t2,msg=command(s,'SWIM 1 H')
+        assert away[:2]==bank[:2] and t2==t1 and 'NO WATER AHEAD' in msg,(away,msg)
+        # Take a step on land. Turning back must not reuse the old bank.
+        moved,t3,_=command(s,'WALK 10 MIN')
+        assert moved[:2]!=bank[:2] and t3>t2
+        assert s.step(L.peek('bank_accum')).data==bytes([0])
+        assert command(s,'RESTORE')[0]==bank
+        first,t4,msg=command(s,'SWIM 25 MIN')
+        assert first[:2]==(13*256,41*256) and terrain(m,first) and t4>t0,(first,msg)
+        assert s.step(L.peek('bank_accum')).data==bytes([0])
+        far,t5,msg=command(s,'SWIM 3 H')
+        assert not terrain(m,far) and t5>t4 and 'REACHED LAND' in msg,(far,msg)
+    print('  Oblique bank, retry, changed course, SAVE and RESTORE into water OK')
+
+
 def main():
+    oblique_bank()
     crossings()
     short_crossing()
     dry_refusal()

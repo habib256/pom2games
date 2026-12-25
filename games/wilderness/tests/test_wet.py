@@ -99,11 +99,10 @@ def main():
                   L.peek('px',6),L.peek('wet_mode'),L.peek('s_elap',5),L.peek('s_body',5)]
         r=a2test.run(disk,steps,emulator=a2test.A2SHOT,timeout=1800)
         swim_position = state(r.mem(L['px'],6))
-        check('A time-limited SWIM uses half-cell steps and remains in water',
-              10<<8 < swim_position[0] < 13<<8 and swim_position[0]%128 == 0
-              and swim_position[1:] == (10<<8,140))
-        check('SWIM uses loaded cadence instead of 19 minutes per cell, and activates immersion',
-              2.5<fp(r.mem(L['s_elap'],5))<3.5 and r.mem(L['wet_mode'],1)==b'\x02')
+        check('A time-limited SWIM uses five half-cell steps and remains in water',
+              swim_position == (12*256+128, 10<<8, 140))
+        check('SWIM admits the last step, spends 205 minutes and activates immersion',
+              abs(fp(r.mem(L['s_elap'],5))*60-205)<1e-5 and r.mem(L['wet_mode'],1)==b'\x02')
         check('SWIM preserves all equipment places',r.mem(L['it_place'],76)==r.mem(L['it_place'],76,1))
         check('real SWIM uses original loaded swimming effort, not walking effort',
               abs(fp(r.mem(L['s_metabolic'],5))-14.43)<1e-8)
@@ -115,9 +114,12 @@ def main():
               # Adaptive health intervals depend on the preceding swimming
               # effort; integer rounding happens per interval, not per hour.
               and fp(r.mem(L['s_spent'],5,1))-fp(r.mem(L['s_spent'],5))>60*1.65)
+        # With the corrected cold penalty health is below 1. Two slow
+        # half-steps now fill the hour, crossing onto land at x=13.
         check('WALK exits onto land and restores the dry thermal selector',
-              state(r.mem(L['px'],6,1))==(14*256,10<<8,140) and r.mem(L['wet_mode'],1,2)==b'\0'
-              and abs(fp(r.mem(L['s_elap'],5,1))-fp(r.mem(L['s_elap'],5))-2.05)<1e-7)
+              state(r.mem(L['px'],6,1))==(13*256+128,10<<8,140) and r.mem(L['wet_mode'],1,2)==b'\0'
+              and 0.70 < fp(r.mem(L['s_health'],5)) < 0.71 and r.mem(L['dead'],1)==b'\0'
+              and abs(fp(r.mem(L['s_elap'],5,1))*60-325)<1e-5)
         if failures and failures[-1]=='WALK exits onto land and restores the dry thermal selector':
             print('    swim / walk positions:',swim_position,state(r.mem(L['px'],6,1)))
             print('    elapsed:',fp(r.mem(L['s_elap'],5)),fp(r.mem(L['s_elap'],5,1)),

@@ -28,7 +28,9 @@ SCENARIOS = {
     'opening': OPENING,
     'camp': OPENING + [('DRINK WATER', ('C', '10')), ('EAT CHEESE', ('8', 'P')),
                       ('REST', ('3',)), ('DRINK WATER', ('C', '10')),
-                      ('EAT CHEESE', ('8', 'P')), ('REST', ('6',))],
+                      ('EAT CHEESE', ('8', 'P')), ('REST', ('6',)),
+                      ('REST', ('12',)), ('REST', ('7',)),
+                      ('DRINK WATER', ('C', '8')), ('USE COMPASS', ()), ('WAIT', ('1',))],
     'overnight': OPENING + [('REST', ('6',)), ('DRINK WATER', ('C', '10')),
                            ('EAT CHEESE', ('8', 'P')), ('REST', ('8',))],
     'travel': OPENING + [('LOOK E', ()), ('WALK', ('1',)),
@@ -44,8 +46,22 @@ FLOATS = {'hour': ('s_hour', 0x4C57), 'elapsed': ('s_elap', 0x4C61),
           'body': ('s_body', 0x4C70), 'since_drink': ('s_drink', 0x49CD+75),
           'since_meal': ('s_eat', 0x49CD+80), 'since_rest': ('s_rest', 0x49CD+85),
           'water_deficit': ('s_defw', 0x4950+105),
+          'water_tolerance': ('f_tol_water', 0x49CD+105),
           'food_deficit': ('s_deff', 0x4950+110),
-          'rest_deficit': ('s_defr', 0x4950+115)}
+          'rest_deficit': ('s_defr', 0x4950+115),
+          'weather_start': ('weather_start', 0x4C9D),
+          'weather_previous': ('weather_previous', 0x4CA2),
+          'weather_frequency': ('weather_frequency', 0x4C43)}
+
+# Name, original state address and number of bytes. Compare the weather
+# that drives the next action even when temperature and health still agree.
+WEATHER = (
+    ('weather_sky', 0x4B4C, 1), ('weather_trend', 0x4B06, 1),
+    ('weather_visibility', 0x4B91, 1), ('wet_mode', 0x4B70, 1),
+    ('weather_cap', 0x4C1C, 2), ('weather_short', 0x4B7F, 1),
+    ('weather_duration', 0x4BFE, 2), ('weather_previous_duration', 0x4C00, 2),
+    ('weather_previous_short', 0x4B7E, 1),
+)
 
 
 def original_map():
@@ -94,6 +110,7 @@ def screen(mem):
 def normalized(mem, original):
     if original:
         value = {name: fp(mem[addr:addr+5]) for name, (_, addr) in FLOATS.items()}
+        value['water_per_ounce'] = .73 - .6 * fp(mem[0x4C7A:0x4C7F])
         value.update(x=mem[0xD0], y=mem[0xD1],
                      heading=int.from_bytes(mem[0xD2:0xD4], 'little'),
                      calories_spent=int.from_bytes(mem[0x4BDA:0x4BDC], 'little'),
@@ -116,6 +133,7 @@ def normalized(mem, original):
                             for i in range(22, 38)]
     else:
         value = {name: fp(mem[L[label]:L[label]+5]) for name, (label, _) in FLOATS.items()}
+        value['water_per_ounce'] = fp(mem[L['f_oz_hour']:L['f_oz_hour']+5])
         value.update(x=int.from_bytes(mem[L['px']:L['px']+2], 'little')/128,
                      y=int.from_bytes(mem[L['py']:L['py']+2], 'little')/128,
                      heading=int.from_bytes(mem[L['heading']:L['heading']+2], 'little')*360/560,
@@ -150,6 +168,10 @@ def normalized(mem, original):
         here = original or (mem[L['it_x']+i] == mem[L['px']+1]
                             and mem[L['it_y']+i] == mem[L['py']+1])
         accessible_ground.append(quantity if here and places[i-1] != 255 else 0)
+    for name, addr, size in WEATHER:
+        start = addr if original else L[name]
+        value[name] = int.from_bytes(mem[start:start+size], 'little')
+    value['weather_inside_front'] = mem[0x4B4D]-1 if original else mem[L['weather_inside_front']]
     value['ground_accessible'] = accessible_ground
     value['pack_accessible'] = [q if places[i-1] not in (0, 255, 5) else 0
                                 for i, q in enumerate(pack, 22)]
@@ -203,7 +225,9 @@ class Driver:
     def __init__(self, disk, original, directory):
         self.original = original
         self.directory = directory
-        self.session = a2test.Session(disk, cwd=HERE)
+        self.session = a2test.Session(disk, cwd=HERE, timeout=900)
+        self.log = directory / ('original.log' if original else 'port.log')
+        self.last_saved_state = None
         self.events = []
         self.state_sources = []
         self.raw_inventories = []
@@ -211,6 +235,7 @@ class Driver:
     def __enter__(self):
         self.session.__enter__()
         try:
+            self.log.write_text('')
             if self.original:
                 for step in boot():
                     self.session.step(step)
@@ -229,24 +254,34 @@ class Driver:
         return self
 
     def __exit__(self, *args):
-        (self.directory / ('original.log' if self.original else 'port.log')).write_text(self.session.out)
-        self.session.__exit__(*args)
+        try:
+            self.flush_log()
+        finally:
+            self.session.__exit__(*args)
+
+    def flush_log(self):
+        # A session appends every 48 KB peek to one string. Keep the full
+        # transcript on disk and only the active command in memory.
+        with self.log.open('a') as log:
+            log.write(self.session.out)
+        self.session.out = ''
 
     def memory(self):
         return self.session.step('peek:0000:49152').mem(0, 49152)
 
     def observed_state(self, memory):
-        if not self.original or memory[0x4D00:0x4D03] == bytes.fromhex('4c3c4d'):
+        if not self.original:
             return memory
-        state = None
         for hexdata in re.findall(r'^watch 103E .* mem=([0-9A-F]+)$', self.session.out, re.M):
             candidate = bytes.fromhex(hexdata)
             if candidate[0xD00:0xD03] == bytes.fromhex('4c3c4d'):
-                state = candidate
-        if state is None:
+                self.last_saved_state = candidate
+        if memory[0x4D00:0x4D03] == bytes.fromhex('4c3c4d'):
+            return memory
+        if self.last_saved_state is None:
             raise AssertionError('Original state is paged out and no valid pre-save observation exists')
         merged = bytearray(memory)
-        merged[0x4000:0x5000] = state
+        merged[0x4000:0x5000] = self.last_saved_state
         return bytes(merged)
 
     def checkpoint(self, index, screenshot=True):
@@ -262,6 +297,7 @@ class Driver:
         (self.directory / f'{kind}-{index:03}.bin').write_bytes(memory)
         if screenshot:
             self.session.step(f'shot:{self.directory / f"{kind}-{index:03}.png"}')
+        self.flush_log()
         return normalized(memory, self.original)
 
     def command(self, command, answers):
@@ -309,7 +345,10 @@ class Driver:
         for _ in range(16):
             self.session.step('wait:1')
             targets = (0xB0E2, 0xFD1B) if self.original else (L['idle'], L['number_idle'], L['wait_key'])
-            result = self.session.step('until:'+','.join(f'{a:04X}' for a in targets)+':20000')
+            # A night of rain can require 14 half-hour simulation steps
+            # and repeated DOS loads on a 48K machine after midnight.
+            frames = 70000 if command in ('REST', 'WAIT', 'CAMP') else 20000
+            result = self.session.step('until:'+','.join(f'{a:04X}' for a in targets)+f':{frames}')
             pc = int(re.search(r'PC=([0-9A-F]{4})', result.out)[1], 16)
             mem = self.observed_state(self.memory())
             text = screen(mem)
@@ -368,6 +407,8 @@ class Driver:
                     key = '\r'  # notification; the injury is already applied
                 elif 'YOUR HEALTH HAS DETERIORATED SOMEWHAT' in text:
                     key = '\r'
+                elif command.startswith('EAT ') and 'NOURISHMENT MAKES A LOT OF SENSE.' in text:
+                    key = '\r'  # advice before the amount prompt
                 elif 'I ASSUME YOU MEAN WITH LOTS OF NOISE' in text:
                     key = '\r'
                 elif 'YOU ARE SWEATING!' in text or 'YOU ARE SHIVERING!' in text:

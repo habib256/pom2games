@@ -17,6 +17,7 @@ module_game_init:
         jsr     module_native_clothes_init
         jsr     module_dist_goal       ; D0 = distance to the outpost at the start
         fst     s_d0
+        jsr     hud_init               ; both compass and SIM are still resident
         jmp     game_init_environment
 
 .segment "ENVIRON"
@@ -32,7 +33,7 @@ game_init_restore:
         lda     MAP+31
         sta     wind
 :
-        jmp     game_init_hud
+        jmp     ui_monitor
 
 
 .segment "ADVENTURE"
@@ -97,14 +98,44 @@ module_goal_pct:
         lda     $A1
         rts
 
-
-
-; Straight-line route completion, independent of the native efficiency score.
-.segment "ADVENTURE"
+; Called via native_resource_results, never from another $5800 module.
+.segment "TREE"
 ; T0D/S00 materializes discoveries after both encounter scans. Header scratch
 ; retains quantities and quality rolls for the six wild foods (INSECTS through
 ; STICKS); small game/fish are sightings and shelters need no quantity draw.
 module_resource_results:
+        lda     MAP+37
+        beq     @rolls
+        lda     fauna_alert
+        cmp     #WEATHER_STOP
+        bne     @discovery
+        ldy     #@rain-@stops
+        lda     weather_sky
+        cmp     #3
+        bne     @message
+        ldy     #@snow-@stops
+        bne     @message
+@discovery:
+        cmp     #1
+        bne     @rolls
+        ldx     animal_kind     ; replace any previous weather message
+        beq     :+
+        jsr     tree_animal_message
+        jsr     native_wake_bearing
+        jmp     @rolls
+:       ldy     #0
+@message:
+        ldx     #0
+@copy:  lda     @stops,y
+        sta     m_fauna_stop,x
+        iny
+        inx
+        cmp     #0
+        bne     @copy
+@rolls: lda     MAP+36
+        bne     :+
+        rts
+:
         lda     #2
         sta     adv_resource_index
 @next: ldx     adv_resource_index
@@ -177,12 +208,47 @@ module_resource_results:
         cmp     #8
         jne     @next
         rts
+@stops: .byte "A DISCOVERY INTERRUPTS YOUR ACTION.",0
+@rain:  .byte "RAIN STARTS. CHECK STATUS.",0
+@snow:  .byte "SNOW STARTS. CHECK STATUS.",0
+@end:
+        .assert @rain-@stops <= m_fauna_end-m_fauna_stop, error
+        .assert @snow-@rain <= m_fauna_end-m_fauna_stop, error
+        .assert @end-@snow <= m_fauna_end-m_fauna_stop, error
 adv_resource_bits: .byte 1,2,4,8,16,32,64,128
 adv_resource_index: .byte 0
 adv_resource_quality: .byte 0
+
+; T0D/S07 turns a resting player toward a new sighting. On open
+; terrain Sierra uses the current quadrant and looks 46 degrees into
+; it. Convert once to the view's nearest 1/560 turn (72 ticks).
+native_wake_bearing:
+        lda     verb
+        cmp     #V_REST
+        beq     @turn
+        cmp     #V_CAMP
+        bne     @done
+@turn:  ldy     #$FF
+        lda     heading
+        ldx     heading+1
+@quad:  iny
+        sec
+        sbc     #140
+        bcs     @quad
+        dex
+        bpl     @quad
+        lda     @lo,y
+        sta     heading
+        sta     animal_bearing
+        lda     @hi,y
+        sta     heading+1
+        sta     animal_bearing+1
+@done:  rts
+@lo:    .lobytes 72,212,352,492
+@hi:    .hibytes 72,212,352,492
 .segment "ENVIRON"
 adv_resource_sample: .byte 0
-.segment "ADVENTURE"
+.segment "TREE"
 adv_resource_roll: .res 5
 adv_leaf_p1: .byte $7D,$4C,$CC,$CC,$CD
 adv_leaf_p2: .byte $7E,$4C,$CC,$CC,$CD
@@ -192,6 +258,7 @@ adv_leaf_prob_hi: .byte >adv_leaf_p1,>adv_leaf_p2,>adv_leaf_p3,>f_half
 adv_leaf_method: .byte 8,7,2,1,0
 adv_leaf_kcal: .byte 60,40,80,80,0
 
+.segment "ADVENTURE"
 ; Sierra retains rounded per-part losses. Removing a layer inverts the
 ; previous rounded combination, so reconstructing the wardrobe from bare
 ; skin after every action loses the original history.
@@ -305,6 +372,7 @@ adv_clothes_add: .byte 0
 adv_clothes_wet: .byte 0
 adv_clothes_part: .byte 0
 
+; Straight-line route completion, shared by STATUS and generated endings.
 module_progress:
         jsr     module_dist_goal
         fop     FMULT, adv_half
@@ -318,7 +386,7 @@ module_progress:
         lda     won
         bne     @arrived
         lda     s_d0
-        beq     @arrived
+        beq     @done           ; no initial distance, no victory
         fld     s_d0
         fop     FMULT, adv_half
         fop     FDIV, adv_distance ; distance / initial distance
@@ -345,14 +413,43 @@ module_ending:
         jeq     @lost
         jsr     puts
         .byte "        RANGER OUTPOST REACHED",13,13
-        .byte "   +-------------------------------+",13
-        .byte "        YOU SURVIVED WILDERNESS",13
-        .byte "   +-------------------------------+",13,13
+        .byte "      * YOU SURVIVED WILDERNESS *",13,13
         .byte "THE RANGERS WELCOME YOU TO SAFETY.",13,13,0
         jmp     @stats
+; Each factor multiplies health. Display its reduction separately.
+@factor:
+        fop     FMULT, f_100
+        fop     FADD, f_half
+        jsr     AYINT
+        lda     $A1
+@loss:  eor     #$FF
+        sec
+        adc     #100
+        jmp     pdec
 @lost:  jsr     puts
         .byte "       LOST IN THE WILDERNESS",13,13
-        .byte "YOUR JOURNEY ENDED BEFORE RESCUE.",13,13,0
+        .byte "YOUR JOURNEY ENDED. HEALTH TOO LOW.",13,13
+        .byte "HEALTH PENALTIES (%)",13,"WATER ",0
+        lda     health_keep
+        jsr     @loss
+        jsr     puts
+        .byte "  FOOD ",0
+        lda     health_keep+1
+        jsr     @loss
+        jsr     puts
+        .byte "  REST ",0
+        lda     health_keep+2
+        jsr     @loss
+        jsr     puts
+        .byte 13,"BODY TEMP ",0
+        fld     s_therm_factor
+        jsr     @factor
+        jsr     puts
+        .byte "  MEDICAL ",0
+        fld     s_injury_factor
+        jsr     @factor
+        jsr     CROUT
+        jsr     CROUT
 @stats: jsr     puts
         .byte "JOURNEY TIME: ",0
         fld     s_elap
@@ -430,20 +527,55 @@ module_ending:
         jsr     print_u16
         jsr     puts
         .byte " OZ",13,0
+        lda     MAP+37
+        beq     @route
         jsr     puts
         .byte "NATIVE JOURNEY SCORE: ",0
         jsr     module_goal_pct
         jsr     pdec
         jsr     puts
-        .byte "%",13,13,"       PRESS A KEY TO RETURN TO DOS",0
+        .byte "%",0
+        jmp     @prompt
+@route: jsr     puts
+        .byte "ROUTE DONE: ",0
+        jsr     module_progress
+        jsr     pdec
+        jsr     puts
+        .byte "%  LEFT: ",0
+        lda     journey_left
+        jsr     pdec            ; 112 x 84 map, diagonal <= 140 cells
+        jsr     puts
+        .byte " CELL",0
+        lda     journey_left
+        cmp     #1
+        beq     @prompt
+        jsr     puts
+        .byte "S",0
+@prompt:
+        jsr     puts
+        .byte 13,13,"R: NEW GAME    RETURN: BACK TO DOS",0
 ending_key:
         jsr     wait_key
-        jmp     quit
-adv_half: .byte $80,0,0,0,0
+        cmp     #13
+        jeq     quit
+        cmp     #'R'
+        bne     ending_key
+        lda     #0
+        sta     WNDTOP
+        jsr     HOME
+        jsr     puts
+        .byte "STARTING A NEW JOURNEY...",13,0
+        jsr     dos_cmd_new
+        lda     #<@boot
+        ldy     #>@boot
+        jsr     dos_cmd_add
+        jmp     replay
+@boot:  .byte "BLOAD WILDBOOT",0
+adv_half = f_half
 adv_ceil: .byte $80,$7F,$F9,$72,$47 ; .9999, ceiling at display precision
-adv_one: .byte $81,0,0,0,0
-adv_100: .byte $87,$48,0,0,0
-adv_60: .byte $86,$70,0,0,0
+adv_one = f_one
+adv_100 = f_100
+adv_60 = f_60
 adv_distance: .res 5
 
 .segment "ADVENTURE"
