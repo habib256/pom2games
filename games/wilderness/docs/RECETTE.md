@@ -19,6 +19,14 @@ retrouve sa partie sur le matériel qu'elle utilise.
    Observer le premier démarrage à vitesse normale. Noter toute accélération
    demandée ensuite et l'action qui l'a motivée.
 
+Pour un essai du paquet `WILDERNESS-IIplus-sans-DOS.zip`, suivre
+[la procédure d'installation](INSTALLER.txt) après la vérification de
+`SHA256SUMS`. Relever également l'empreinte affichée par l'installateur.
+Les entrées `dsk` et `woz` de `images.json` identifient les disquettes
+vierges attendues. `make check-preview` compare les images reconstruites
+octet par octet à celles du ZIP complet et vérifie le refus d'une source
+incompatible, de pistes altérées et d'une destination existante.
+
 ## Première prise en main
 
 Proposer les objectifs suivants sans fournir le cap ni la solution.

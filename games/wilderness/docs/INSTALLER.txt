@@ -1,0 +1,29 @@
+WILDERNESS  ·  APPLE II+ 48 Ko  ·  INSTALLATION HORS LIGNE
+
+Ce paquet d'essai contient uniquement les pistes 3 à 34 de la disquette
+de jeu et les outils nécessaires pour créer une DSK ou une WOZ. Il faut
+Python 3 et une copie locale compatible d'Apple DOS 3.3 dont vous pouvez
+vous servir. Aucun téléchargement ni émulateur intégré.
+
+1. Extrayez tout le ZIP dans un nouveau dossier. Ouvrez un terminal dans
+   ce dossier. Le fichier WILDERNESS.tracks seul ne démarre pas.
+
+2. Choisissez comme source un fichier de 12 288 octets contenant les
+   pistes 0 à 2 ou une disquette de 143 360 octets en ordre DOS. Seules
+   les trois premières pistes sont lues. L'empreinte attendue figure sous
+   "system" dans images.json. Un autre DOS peut être refusé.
+
+3. Remplacez le chemin de la source dans une des commandes suivantes.
+   Sur Windows, vous pouvez remplacer python3 par py -3.
+
+   python3 -I install_preview.py "/chemin/DOS33.dsk" "Ma partie.dsk"
+   python3 -I install_preview.py "/chemin/DOS33.dsk" "Ma partie.woz"
+
+   L'installateur vérifie l'image en mémoire avant de créer le fichier.
+   Une destination existante est refusée, même si elle semble vierge.
+   Les deux formats ont le même départ et des sauvegardes distinctes.
+
+4. Lisez LIREMOI.txt et démarrez une copie inscriptible du fichier créé.
+   Conservez cette copie après avoir joué. Une nouvelle installation
+   commence sans sauvegarde. N'utilisez pas votre partie comme source
+   pour tenter de la transférer.
