@@ -12,7 +12,9 @@ logic_step:
         ora station              ; Memory Station (lot 8)
         beq :+
         rts
-:       lda demo                 ; the attract mode: its script's input
+:       lda game_over            ; hold the final score and both backgrounds
+        jne logic_done
+        lda demo                 ; the attract mode: its script's input
         beq :+
         jsr demo_input
 :       inc step_count
@@ -478,6 +480,16 @@ ls_clear:
         bne :+
         dec perfects             ; (255 at most)
 :
+        lda lost_ship
+        bne ls_over
+        lda #$10                 ; +1,000 for a clear without losing a ship
+        sta pts_hi
+        lda #0
+        jsr add_points
+        lda #PM_CLEAN
+        sta pick_msg
+        lda #PICK_T
+        sta pick_t
         bra ls_over              ; the boss's life and coin can still fall
 meteor_over:                     ; the Meteor Storm icon ends the level now
         ldx #N_OBJ-1
@@ -818,6 +830,8 @@ sl_set: lda #0                   ; boss levels: only waves 3 and 4 (escorts)
         stz level_t
         stz level_t+1
         stz bonus_kills
+        stz lost_ship
+        stz ray_clock
         stz hurry
         ldx #ROWS-1
 :       stz w_kills,x
@@ -962,7 +976,15 @@ boss_move:
         lda boss_hp
         jeq bm_done
         jsr boss_phase
-        dec boss_mv
+        cpx #0
+        bne @move
+        inc ray_clock           ; the hold never interrupts the firing clock
+        lda ray_clock
+        and #63
+        sta ray_clock
+        cmp #32
+        bcs bm_fire
+@move:  dec boss_mv
         bne bm_fire
         lda #BOSS_STEP
         ldx boss_action
@@ -1126,14 +1148,23 @@ bm_leap:
         adc boss_dir
         rts
 
-; Shot down: 5000 points, its escorts explode, a life and a 200 coin.
+; A larger bounty for each boss, plus the life and 200 credit drop.
 boss_down:
         lda #ROWS                ; cancel escorts still waiting to enter
         sta entry_w
-        lda #$50                 ; BCD 5000
-        sta pts_hi
-        lda #$00
-        jsr add_points
+        stz ray_clock
+        lda level                ; 24, 49, 74, 99 -> 2, 3, 4, 5 ten-thousands
+        lsr
+        lsr
+        lsr
+        lsr
+        lsr
+        clc
+        adc #2
+        sta pts_top
+        stz pts_hi
+        lda #0
+        jsr add_points3
         lda #BOSS_BOOM_T
         sta boss_boom
         phx
@@ -1248,10 +1279,10 @@ fw_auto:
         rts
 :       lda trigger
         bne fw_slow
-        lda mode                 ; EASY only ($FF), demo always NORMAL
-        bpl fw_done
         lda demo
-        bne fw_done
+        bne fw_slow
+        lda mode                 ; EASY held fire ($FF)
+        bpl fw_done
 fw_slow:
         lda auto_cnt
         cmp #EASY_GAP
@@ -1976,7 +2007,9 @@ hit_alien:
         jsr is_target
         bcc ha_next
         jsr explode
-kill:   stz chain
+kill:   lda #1
+        sta lost_ship
+        stz chain
         stz nova_t
         lda #DEATH_T
         sta ship_state
@@ -2229,6 +2262,9 @@ en_flip:
 ; Uses only game state: no dependency on CPU speed or sound hardware.
 sway:   lda boss_hp
         beq :+
+        lda ray_clock
+        cmp #32
+        jcs swayed
         lda boss_mv              ; place the next escort move between boss blits
         cmp #3
         jne swayed

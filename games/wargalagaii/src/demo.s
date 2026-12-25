@@ -28,9 +28,11 @@ demo_init:
         sta demo_ptr+1
         stz demo_n
         stz demo_end
+        lda #1
+        sta fire_req             ; one initial tap, then a held trigger
         rts
 
-; logic_step's inputs: the move of the current run, fire pressed and held.
+; logic_step's inputs: the move of the current run, ordinary repeat fire.
 demo_input:
         lda demo_n
         bne di_run
@@ -53,8 +55,6 @@ demo_input:
 di_run: dec demo_n
         lda demo_dir
         sta move_dir
-        lda #1
-        sta fire_req
         lda #$80
         sta fire_held
         rts

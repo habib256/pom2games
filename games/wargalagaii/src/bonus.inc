@@ -219,10 +219,10 @@ M_CRASH_PTS_BCD = $0500
 .segment "STORM2"
 m_picks:  .byte K_C50,K_C50,K_C100,K_C200,K_P1K,K_P1K,K_P5K,K_P10K
 m_tier_pct: .byte 100,95,0
-m_tier_top: .byte $50,$25,$10,$05
+m_tier_top: .byte $04,$03,$02,$01
 m_tier_hi:  .byte $00,$00,$00,$00
-m_tier_clo: .byte $00,$00,$00,$00
-m_tier_chi: .byte $50,$50,$10,$00
+m_tier_clo: .byte $00,$50,$00,$00
+m_tier_chi: .byte $05,$02,$01,$00
 .popseg
 .assert MEM_CELLS = 35, error, "MEM_CELLS: tools/model.py"
 MEM_ROUNDS = 4
@@ -274,13 +274,15 @@ rail_text:
         .byte "XTRE+PTS"
         .byte "SUPR+PTS"
         .byte "EXTR+PTS"
+        .byte "SAFE+1K "
 PICK_T = 45
 PM_POINTS = 35
 PM_LESS_SPEED = 36
 PM_LESS_BULLET = 37
 PM_LOST = 38
 PM_MEGA = 39
-NPICK = 43
+PM_CLEAN = 43
+NPICK = 44
 .pushseg
 .segment "PICK"
 PICK_AUX:      ; (aux memory: title guide, pick_fetch)
@@ -327,4 +329,5 @@ pick_39: .byte " MEGA BONUS "
 pick_40: .byte "XTREME BONUS"
 pick_41: .byte "SUPER BONUS "
 pick_42: .byte "EXTRA BONUS "
+pick_43: .byte "CLEAN +1000 "
 .popseg

@@ -154,6 +154,10 @@ def expected(st, T, glyphs):
             if not st['boss_gun'][1]:
                 row[5:] = [0] * (len(row) - 5)
         put(rows, cell_byte(x), st['boss_y'], 'sta')
+        if st['ray_clock'] >= 32:
+            c = st['boss_x'] + 10
+            flare = sprites.ray_flare(c % 7)
+            put(flare + flare[::-1], cell_byte(c), M.BOSS_Y + 7, 'or')
     msg = b' GAME OVER  ' if st['game_over'] else level_text(st) if st['phase'] else \
         b'METEOR STORM' if st['storm'] and st['m_wait'] else \
         b'    DEMO    ' if st['demo'] else b''
@@ -217,17 +221,27 @@ def expected(st, T, glyphs):
     for k in range(M.E_SHOTS):
         if st['e_y'][k]:
             c = st['e_c'][k]
-            put(T['bomb'][c % 7], cell_byte(c), st['e_y'][k], 'or')
+            kind = 1 if st['e_den'][k] else 2 if st['lkind'] == M.BOSS and k < 10 else 0
+            put(sprites.bomb_rows(c % 7, kind, st['step_count'] & 4), cell_byte(c), st['e_y'][k], 'or')
     for i in reversed(range(M.NSTARS)):
         a = hgr_offset(st['star_y'][i]) + M.FIELD_COL + st['star_col'][i]
         if not page[a]:
             page[a] = 1 << (i * 3 % 7) | (i % 2) << 7
+    if st['game_over']:
+        points = st['score'][::-1].hex()
+        level = st['level'] + 1 + st['loop'] * 100
+        retry = '    R   RETRY     ' if st['over_wait'] & 16 else '  > R   RETRY  <  '
+        lines = [' ================ ', '    GAME OVER     ', ' '*18, f' SCORE   {points} ',
+                 f' LEVEL {level:10d} ', ' '*18, retry, '   ESC  MENU      ', ' ================ ']
+        for j, line in enumerate(lines):
+            for i, ch in enumerate(line):
+                put([[v] for v in glyphs[ord(ch)]], 11+i, 64+j*8, 'sta')
     return page
 
 
 M_OVER_WAIT = 60                 # game.s OVER_WAIT: fire counts from then
 FIELDS = {'ship_c': 1, 'shot_limit': 1, 'shot_y': M.MAX_SHOTS, 'shot_c': M.MAX_SHOTS,
-          'trigger': 1, 'boss_y': 1, 'hit_y': 1, 'hit_t': 1, 'hit_col': 1,
+          'trigger': 1, 'ray_clock': 1, 'over_wait': 1, 'e_den': M.E_SHOTS, 'boss_y': 1, 'hit_y': 1, 'hit_t': 1, 'hit_col': 1,
           'star_y': M.NSTARS, 'star_col': M.NSTARS, 'a_state': M.NALIENS, 'a_x': M.NALIENS,
           'a_y': M.NALIENS, 'a_timer': M.NALIENS, 'row_anim': M.ROWS, 'e_y': M.E_SHOTS,
           'e_c': M.E_SHOTS, 'lives': 1, 'armour': 1, 'ship_state': 1, 'invul_t': 1,
@@ -299,7 +313,7 @@ def check(disk, labels, frames=120, seed=1, every=7, start=None, hurry=False, ch
                      's_level', 't_level', 'extra_bits', 'level', 'loop', 'phase', 'boss_hp',
                      'boss_x', 'boss_boom', 'hurry', 'h_x', 'storm', 'm_wait', 'm_speed', 'demo',
                      'pick_msg', 'pick_t', 'mode', 'lkind', 'weapon', 'boss_t', 'chain', 'nova_t',
-                     'trigger', 'boss_y', 'hit_y', 'hit_t', 'hit_col'):
+                     'trigger', 'ray_clock', 'over_wait', 'boss_y', 'hit_y', 'hit_t', 'hit_col'):
             st[name] = st[name][0]
         st['step_count'] = r.mem(L['step_count'], 2, n)[0]
         states.update(st['a_state'])
@@ -493,7 +507,7 @@ def main():
     assert M.KAMI in check(a.disk, a.labels, 80, a.seed, every=9, start=3), 'kamikaze drawn'
     check(a.disk, a.labels, 80, a.seed, every=9, start=2)      # big aliens (sway, dives, shots)
     check(a.disk, a.labels, 30, a.seed, every=17, start=2, cheats=[('mode', M.EASY)])
-    for level in (74, 99):  # MOTH reinforcements, DOOM crossing both page backgrounds
+    for level in (24, 74, 99):  # RAY opening, MOTH reinforcements, DOOM descent
         check(a.disk, a.labels, 75, a.seed, every=9, start=level, cheats=[('boss_hp', 20)])
     check(a.disk, a.labels, 240, a.seed, every=11, start=24)   # the boss, its fall
     check(a.disk, a.labels, 60, a.seed, every=5, start=0, hurry=True)   # the saucer

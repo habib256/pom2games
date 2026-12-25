@@ -75,12 +75,30 @@ SPRITES = {
 }
 
 
-def bomb_rows(shift):
-    # The tip tracks the hit cell. Keep even the wider shoulders within
-    # one byte to avoid writing to a wall. A coloured dot trails the head.
+def bomb_rows(shift, kind=0, pulse=False):
+    """Single HGR byte per row. The collision cell stays on the nose."""
     tip = min(5, 2 * shift % 7)
     body = 15 << max(0, min(3, tip - 1))
-    return [[1 << tip], [body], [body], [3 << tip]]
+    if kind == 1:  # aimed: isolated odd dots in palette 1 are orange
+        dot = 2 * shift % 7
+        orange = dot + 1 if dot < 6 else 5
+        head = 1 << orange
+        shoulder = head | (head >> 2) | ((head << 2) & 127)
+        if pulse:
+            shoulder |= (head >> 4) | ((head << 4) & 127)
+        return [[128 | (shoulder if pulse else head)], [128 | shoulder],
+                [128 | shoulder], [128 | head]]
+    if kind == 2:  # barrage: broad white cap and a staggered fork
+        start = int(tip >= 3)
+        trail = (0b100001 if pulse else 0b001100) << start
+        return [[trail], [63 << start], [63 << start], [body]]
+    return [[3 << tip], [body], [body], [3 << tip]]
+
+
+def ray_flare(shift):
+    """The upper half of the luminous eight-row opening, two bytes wide."""
+    return [[(v << (2 * shift % 7)) >> bit & 127 for bit in (0, 7)]
+            for v in (0x18, 0x3c, 0x7e, 0xff)]
 
 
 # Alien: white flash, expanding orange shock front, scattered hot fragments.
@@ -439,8 +457,15 @@ def table(out, name, frames, palette):
     out.append(f'{up}_CELLS = {len(frames[0][0])}')
     if name in ONE_BYTE:
         if name == 'bomb':
-            for r in range(4):
-                out.append(f'bomb_row{r}: .byte ' + ','.join(f'${bomb_rows(s)[r][0]:02X}' for s in range(7)))
+            frames = [(0, False), (1, False), (1, True), (2, False), (2, True)]
+            for r in (0, 1, 3):
+                out.append(f'bomb_row{r}:')
+                for kind, pulse in frames:
+                    out.append('        .byte ' + ','.join(
+                        f'${bomb_rows(s, kind, pulse)[r][0]:02X}' for s in range(7)))
+            out.append('ray_flare:')
+            for s in range(7):
+                out.append('        .byte ' + ','.join(str(b) for row in ray_flare(s) for b in row))
         else:
             out.append('shot_pat: .byte ' + ','.join(f'${shapes[0][1][s][0][0]:02X}' for s in range(7)))
         return  # the unrolled column blitters use masks, no sprite pointers

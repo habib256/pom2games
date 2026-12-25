@@ -7,9 +7,11 @@ HIGHSCORES (ProDOS BIN, REC_SIZE bytes), as src/front.s reads and writes it:
   2     settings: bit 0 the controls (0 keyboard, 1 joystick); bits 1-2
         reserved for legacy unlock flags, bits 3-4 the one
         chosen (0 EASY, 1 NORMAL, 2 HARD, 3 ACE)
-  3..   REC_N entries of 8 bytes, best first: initials (3 ASCII), score
-        (4 BCD bytes, low first), level reached (1..255)
-  Version 1 has 7-byte entries, 3 score bytes and zero padding to 64 bytes.
+  3..   Four 64-byte boards in menu order starting with the selected mode.
+        Each contains eight initials (3 ASCII), score (4 BCD bytes, low
+        first), level reached (1..255) entries, best first.
+  Version 2 has one board. Version 1 has one board of 7-byte entries,
+  3 score bytes and zero padding to 64 bytes. Both belong to the saved mode.
 
 A new score enters the table when it beats an entry (an equal score goes
 below the old one); the entries under it move down, the last one leaves.
@@ -21,8 +23,9 @@ import sys
 
 REC_N = 8
 REC_ENTRY = 8
-REC_SIZE = 3 + REC_N * REC_ENTRY
-REC_VERSION = 2
+BOARD_SIZE = REC_N * REC_ENTRY
+REC_SIZE = 3 + 4 * BOARD_SIZE
+REC_VERSION = 3
 DEFAULTS = [('WAR', 50000, 10), ('GAL', 40000, 8), ('AGA', 30000, 6), ('POM', 20000, 5),
             ('APL', 15000, 4), ('HGR', 10000, 3), ('ZAP', 5000, 2), ('ACE', 2000, 1)]
 
@@ -36,27 +39,40 @@ def unbcd(b):
     return int(b[::-1].hex())
 
 
-def encode(table, joy=0):
-    assert len(table) == REC_N
+def encode(table, joy=0, others=None):
+    """Selected board first, followed by the other three in cycling order."""
+    boards = [table, *(others if others is not None else [DEFAULTS] * 3)]
+    assert len(boards) == 4
     out = b'W' + bytes([REC_VERSION, joy])
-    for name, score, level in table:
-        out += name.encode() + bcd(score) + bytes([level])
-    return out.ljust(REC_SIZE, b'\0')
+    for board in boards:
+        assert len(board) == REC_N
+        for name, score, level in board:
+            out += name.encode() + bcd(score) + bytes([level])
+    assert len(out) == REC_SIZE
+    return out
+
+
+def decode_all(data):
+    """Return all boards in EASY..ACE order and the packed settings."""
+    sizes = {1: 64, 2: 3 + BOARD_SIZE, REC_VERSION: REC_SIZE}
+    if len(data) < 3 or data[0] != ord('W') or sizes.get(data[1]) != len(data):
+        raise ValueError('bad HIGHSCORES version or length')
+    stride = 7 if data[1] == 1 else REC_ENTRY
+    selected = data[2] >> 3 & 3
+    boards = [list(DEFAULTS) for _ in range(4)]
+    for offset in range(4 if data[1] == REC_VERSION else 1):
+        table = []
+        start = 3 + BOARD_SIZE * offset
+        for k in range(REC_N):
+            e = data[start + stride*k:start + stride*(k+1)]
+            table.append((e[:3].decode('latin-1'), unbcd(e[3:-1]), e[-1]))
+        boards[(selected + offset) % 4] = table
+    return boards, data[2]
 
 
 def decode(data):
-    """-> (table, joy)."""
-    if data[:2] == b'W\x01' and len(data) == 64:
-        stride = 7
-    elif data[:2] == bytes((87, REC_VERSION)) and len(data) == REC_SIZE:
-        stride = REC_ENTRY
-    else:
-        raise ValueError('bad HIGHSCORES version or length')
-    table = []
-    for k in range(REC_N):
-        e = data[3 + stride * k:3 + stride * (k + 1)]
-        table.append((e[:3].decode('latin-1'), unbcd(e[3:-1]), e[-1]))
-    return table, data[2]
+    boards, settings = decode_all(data)
+    return boards[settings >> 3 & 3], settings
 
 
 def rank(table, score):

@@ -3,11 +3,14 @@
 **Pour commencer** — Au titre, **M** permet de choisir immédiatement
 EASY, NORMAL, HARD ou ACE. **Entrée** lance la partie. En vol, **A**
 active ou coupe le tir continu. Après GAME OVER, **R** relance dans le
-même mode, une fois vos initiales saisies si vous battez un record.
+même mode en gardant le réglage de **A**. Le jeu compte les bonus et
+vous demande vos initiales si votre score entre au classement.
 
 **En vol** — Les premiers escadrons arrivent par paires, se croisent
-puis remontent en formation. Vos lasers sont longs et droits. Les bombes
-ont une tête large et une courte traînée, visible même à travers un tir.
+puis remontent en formation. Vos lasers sont longs et droits. Les petites
+bombes blanches tombent à la verticale. Les tirs qui visent votre position
+pulsent en orange. Les salves des boss ont une tête blanche plus large et
+une traînée qui alterne entre deux formes.
 Un éclat confirme un impact qui entame le blindage ou le cœur. À la destruction, un anneau
 orange se déploie puis se fragmente.
 
@@ -47,11 +50,22 @@ ennemi abattu en vol à partir de la ligne 128 vaut 300 points au lieu de
 chaque crédit restant vaut 10 points, chaque rang 10 000 et chaque niveau
 bonus parfait 5 000.
 
-Le score et les records vont jusqu’à **99 999 999**. Le jeu sait lire un
-ancien fichier `HIGHSCORES` de 64 octets sur la disquette de jeu. Il
-conserve les noms, niveaux et réglages et écrit le nouveau format de
-67 octets à la prochaine sauvegarde. Une disquette neuve contient les
-huit scores de départ.
+**SAFE +1K** récompense chaque niveau terminé sans perdre de vie. Le blindage
+peut encaisser un impact. Récupérer une vie après en avoir perdu une ne
+rétablit pas la prime. Le raccourci vers Meteor Storm ne la rapporte pas.
+
+Les cœurs de RAY, CLAW, MOTH et DOOM valent respectivement **20 000,
+30 000, 40 000 et 50 000 points** avant multiplicateur. Terminer Meteor
+Storm rapporte 10 000, 20 000, 30 000 ou 40 000 points selon la vitesse.
+Gardez le bouton enfoncé du début à la fin pour viser le maximum et les
+500 crédits qui l’accompagnent.
+
+Chaque difficulté possède **huit records** jusqu’à **99 999 999**.
+Le mode choisi avec **M** détermine le classement du titre et le meilleur
+score en vol. Si le jeu lit un ancien fichier `HIGHSCORES` de 64 ou
+67 octets, il attribue ses huit entrées au mode mémorisé et initialise
+les trois autres tables. Il écrit le format de 259 octets à la prochaine
+sauvegarde.
 
 **[Écouter la musique de combat](art/combat.mp3)** — Sur Mockingboard,
 la nouvelle partition d’*Ion Run* passe d’une ambiance à l’autre au
@@ -101,10 +115,22 @@ visés du cœur et du projectile de l’escorte.
 
 | Touche | Niveau | Boss | Attaque initiale | Dès la moitié des points de vie |
 |---|---:|---|---|---|
-| 1 | 25 | RAY | Les extrémités ouvrent un éventail. | La vitesse de balayage double. |
+| 1 | 25 | RAY | Les extrémités ouvrent un éventail. | RAY alterne balayage à vitesse double et arrêt avec le cœur allumé. |
 | 2 | 50 | CLAW | Les tirs intérieurs se croisent. | Les deux paires de tirs se rabattent vers le centre. |
 | 3 | 75 | MOTH | Les tirs balaient un côté puis l’autre. | Deux renforts traversent le terrain une salve sur deux si les places sont libres. |
 | 4 | 100 | DOOM | La salve s’écarte puis se referme. | Le crâne descend de huit lignes, double sa vitesse et tire un barrage vertical. |
+
+**Contre RAY**, profitez du losange blanc pour vous aligner sur le cœur.
+Il reste immobile pendant 32 pas, soit un peu plus d’une seconde en NTSC,
+et continue à tirer. Le cœur peut aussi être touché pendant le balayage.
+
+<table><tr>
+<td><img src="screenshots/ray-open.png" width="380" alt="Pause de RAY à mi-vie, cinq bombes blanches et un tir visé orange"></td>
+<td><img src="screenshots/retry.png" width="380" alt="Score et niveau avant de rejouer le duel ou de revenir au menu"></td>
+</tr></table>
+
+La première capture est une situation préparée à mi-vie en émulation.
+La seconde montre la fin d’un duel d’entraînement.
 
 **Visée et panneaux de bord (2026-12-25)** — Quand plusieurs tirs sont
 déjà à l’écran, la prochaine salve reste centrée sur le vaisseau. Avec
@@ -173,7 +199,8 @@ Une bombe qui passe dans le creux au-dessus d’une aile vous frôle sans
 vous toucher.
 
 **Tir et rythme** — **A** verrouille le tir dans les quatre modes. Un
-**A** apparaît alors près des crédits. Le tir repart tous les dix pas,
+**A** apparaît alors près des crédits. Le premier tir part immédiatement,
+puis une salve part tous les six pas tant que le canon a de la place,
 comme avec le bouton maintenu en EASY. AUTO FIRE et NOVA ramènent ce
 délai à quatre pas. Dans Meteor Storm, le bouton garde la commande de
 vitesse. **P** ou le **bouton 1** permettent de mettre en pause et de
@@ -359,7 +386,7 @@ boss se décale entre deux mouvements du boss. Le rythme reste identique
 avec ou sans carte son.
 
 Sur l’Apple //e émulé en NTSC, le test intensif du niveau 97 avec
-Mockingboard relève **66 images en retard sur 1 765** (3,7 %) sur trois
+Mockingboard relève **65 images en retard sur 1 765** (3,7 %) sur trois
 départs. Sans carte, il en relève 21 sur 1 788 (1,2 %). Une image en retard
 attend un rafraîchissement supplémentaire. La logique avance toujours
 d’un pas par paire de rafraîchissements.
@@ -431,11 +458,16 @@ au mieux un très court échantillon hors jeu (un mot au titre).
 | M | | au titre, choisir EASY, NORMAL, HARD ou ACE |
 | lettres, chiffres, `.`, ← ou DELETE, RETURN | Y, bouton 0 | initiales d'un record (3 caractères) |
 
-Titre : le menu reste ~10 s, puis les records ~8 s, puis le **mode démo**
-(niveaux 1, 3, 4, 8 puis 25 : petits, gros, kamikaze, bonus et boss,
-environ 77 s en NTSC et 93 s en PAL, « DEMO » au milieu). Une
-touche ou un bouton revient au titre. GAME OVER : le titre après le tir ou
-~8 s, avec la saisie des initiales si le score entre dans les 8 records.
+Le titre présente le menu pendant environ 10 secondes, puis le classement
+du mode choisi pendant 8 secondes. La **démo** traverse les niveaux 1, 3,
+4, 8 et 25 en utilisant la cadence de tir normale. Elle dure environ 88 s
+en NTSC et 106 s en PAL. Une touche ou un bouton ramène au titre.
+
+L’écran **GAME OVER** indique le niveau et le score avant les primes de fin
+de partie. **R** relance directement et **Échap** revient au menu.
+En NTSC, vous pouvez aussi tirer après deux secondes ou attendre environ
+huit secondes pour revenir au menu. Hors entraînement, le jeu compte les
+primes avant la saisie des initiales.
 
 Pas de souris : elle n'apporte rien à ce jeu (choix du 2026-10-22).
 
@@ -452,7 +484,7 @@ la manette sur le port jeu du //e ou sur la prise DB-9 du //c.
 
 ## Mémoire
 
-La carte mémoire (`src/game.cfg`, `build/game.map`) garde **203 octets libres**
+La carte mémoire (`src/game.cfg`, `build/game.map`) garde **216 octets libres**
 en RAM principale entre `$6000` et `$BDE4`.
 
 | Zone | Usage |
@@ -464,11 +496,11 @@ en RAM principale entre `$6000` et `$BDE4`.
 | `$0800-$0FFF` | Meteor Storm (`storm.s`), lecteur et script de la démo (`LOWM`), copiés de `WG2.AUX` |
 | `$1000-$12FF` | tables de lignes `hgr_lo`, `hgr_hi`, `hgr_hi2` (segment `ROWS`) |
 | `$1300-$16FF` | tampon ProDOS (`IOBUF` : démarrage, `HIGHSCORES`) |
-| `$1700-$1C12` | `LOWBSS` : sprites prédécalés du paquet courant, records ; **au démarrage** le code qui ne sert qu'une fois (`BOOT` : vérifications, chargement de `WG2.AUX`, trampolines, tables de lignes, messages d'erreur), que `WG2.SYS` y copie |
+| `$1700-$1BCF` | `LOWBSS` contient les sprites prédécalés du paquet courant. Au démarrage, `WG2.SYS` y copie d’abord `BOOT` pour les vérifications, le chargement de `WG2.AUX` et la création des tables de lignes. |
 | `$1C40-$1FDF` | données résidentes (`HIDATA` : icônes…) ; `$1FE0-$1FFF` trampolines vers l'aux |
 | `$2000-$3FFF`, `$4000-$5FFF` | pages HGR 1 et 2 (la 2 : tampon de lecture de `WG2.AUX`, puis overlays boutique / titre) |
 | `$6000-$627D` | Le démarrage précède `timing.s` afin que ses boucles d’attente gardent une adresse fixe. |
-| `$627E-$BDE4` | Code, données et BSS du jeu |
+| `$627E-$BDE4` | Code, données et BSS du jeu, dont les quatre classements |
 | `$BDE5-$BEFF` | sauvegarde de la page zéro par le crt0 (dans la page de la pile C : pas de code C) ; `$BF00` page globale ProDOS |
 | aux `$1000-$1BAE` | Partition PT3 de 2 991 octets. Les trampolines restent en aux `$1FE0` |
 | aux `$2000-$2A0B` | Lecteur PT3 et tables de progression des 14 thèmes |
@@ -479,8 +511,8 @@ en RAM principale entre `$6000` et `$BDE4`.
 Les réserves en mémoire auxiliaire comprennent `$0200-$0FFF` (3,5 Ko),
 `$BB00-$BFFF` (1,25 Ko) et la carte langage auxiliaire (16 Ko, accès
 avec `ALTZP` et interruptions coupées). Il reste 1 073 octets entre la
-partition et les trampolines, 1 524 après les tables et 329 après
-l’overlay. La disquette utilise 178 blocs sur 280.
+partition et les trampolines, 1 524 après les tables et 61 après
+l’overlay. La disquette utilise 177 blocs sur 280.
 
 ## Disquette
 
@@ -488,8 +520,8 @@ l’overlay. La disquette utilise 178 blocs sur 280.
 valide). `WARGALAGA.SYSTEM` ferait 16 caractères, un de trop : l'amorce
 s'appelle `WG2.SYSTEM`, le programme `WG2.SYS` (même schéma que
 `CHROMA.SYSTEM` / `CHROMA.SYS`), plus les données auxiliaires
-`WG2.AUX` et le fichier de records `HIGHSCORES` de 67 octets.
-Le format décrit dans `tools/records.py` conserve huit scores, les
+`WG2.AUX` et le fichier de records `HIGHSCORES` de 259 octets.
+Le format décrit dans `tools/records.py` conserve 4 × 8 scores, les
 commandes et le mode choisis. Le jeu recrée un fichier manquant et
 signale une disquette protégée en écriture.
 

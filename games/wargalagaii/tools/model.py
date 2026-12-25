@@ -97,7 +97,7 @@ BIG_HP, POINTS_BIG = 2, 200
 # 28 rows at BOSS_Y, a cell every BOSS_STEP steps, bouncing between the
 # walls. Destroying a side gun removes its pair from the spread. The core
 # (cells 9..14) fires straight down and aims a bomb half-way. When shot
-# down: 5000 points, its escorts explode, a life and a 200 coin drop.
+# down: a rising bounty per boss, its escorts explode, a life and a 200 coin drop.
 BOSS_CELLS, BOSS_H, BOSS_Y = 24, 28, 24
 BOSS_CORE0, BOSS_CORE1 = 9, 14
 BOSS_MIN_X = 1                  # (its STA margin, a cell each side, and
@@ -114,7 +114,9 @@ BURSTS = (
     ((-1, 32), (9, 12), (21, 32), (9, 54)),
     ((-1, 11), (22, 11), (-1, 57), (22, 57)),
 )
-POINTS_BOSS, POINTS_BOSS_HIT = 5000, 10
+POINTS_BOSS, POINTS_BOSS_HIT = (20000, 30000, 40000, 50000), 10
+POINTS_CLEAN = 1000
+RAY_RUN, RAY_PERIOD = 32, 64
 GUN_HP, GUN_WIDTH, POINTS_GUN = 6, 6, 500
 # Inner pair first, then the tips. The two sides can be destroyed separately.
 GUN_CELLS = (4, 19, 1, 22)
@@ -175,9 +177,9 @@ M_SHIP_MAX = 97                 # the ship's last cell: gauge byte <= 34, bar 35
 M_TIME_MAX = 4095
 M_CRASH_PTS = 500               # per 256 rows flown
 # (name, lowest percentage, points, credits): MEGA = fire never let go.
-M_TIERS = [('XTREME BONUS', 100, 250000, 5000), ('SUPER BONUS', 95, 100000, 1000),
-           ('EXTRA BONUS', 0, 50000, 0)]
-M_MEGA = ('MEGA BONUS', 101, 500000, 5000)
+M_TIERS = [('XTREME BONUS', 100, 30000, 250), ('SUPER BONUS', 95, 20000, 100),
+           ('EXTRA BONUS', 0, 10000, 0)]
+M_MEGA = ('MEGA BONUS', 101, 40000, 500)
 # Memory Station: grids of cols x rows cards, row-major; every pair of a
 # kind drawn from MEM_KINDS, one pirate flag (the skull icon) that ends it.
 # A pair turned: its bonus (take); the grid cleared: MEM_PRIZE points and
@@ -328,7 +330,7 @@ DROP_RATE = 40                  # rand8 < 40: a kill drops something (~16 %)
 S_MAX, B_MIN, B_MAX, T_MIN, T_MAX = 5, 5, 10, 3, 9
 GAUGE_POINTS = 500              # a gauge icon at its maximum
 AUTO_GAP = 4                    # autofire: a volley every 4 steps, fire held
-EASY_GAP = 10                   # EASY or latched fire: slower repeat without the bonus
+EASY_GAP = 6                   # EASY or latched fire: slower repeat without the bonus
 FIRE_BUFFER = 3                 # steps a tap can wait for a free shot
 KINDS = ['c10', 'c50', 'c100', 'c200', 's', 'b', 't', 'w1', 'w2', 'w3', 'auto', 'armour',
          'life', 'skull', 'e', 'x', 'lt', 'r', 'a', 'x2', 'x5', 'shield', 'freeze',
@@ -359,10 +361,11 @@ PICK_TEXT = ['+10 CREDITS', '+50 CREDITS', '+100 CREDITS', '+200 CREDITS', 'EXTR
              'RANK MARK 3', 'RANK MARK 4', 'RANK MARK 5', 'RANK MARK 6', 'DARK MARK',
              'METEOR STORM', 'MEMORY GAME', '+1000 POINTS', '+5000 POINTS', '+10000 PTS',
              'BONUS POINTS', 'LESS SPEED', 'LESS BULLET', 'BONUS LOST',
-             M_MEGA[0], *(t[0] for t in M_TIERS)]
+             M_MEGA[0], *(t[0] for t in M_TIERS), 'CLEAN +1000']
 PM_POINTS, PM_LESS_SPEED, PM_LESS_BULLET, PM_LOST = range(len(KINDS), len(KINDS) + 4)
 PM_MEGA = PM_LOST + 1           # then the M_TIERS (lot 11)
-assert len(PICK_TEXT) == PM_MEGA + 1 + len(M_TIERS) and max(map(len, PICK_TEXT)) <= 12
+PM_CLEAN = PM_MEGA + 1 + len(M_TIERS)
+assert len(PICK_TEXT) == PM_CLEAN + 1 and max(map(len, PICK_TEXT)) <= 12
 
 
 # Two four-character lines on the right rail. The menu keeps the full names.
@@ -376,7 +379,7 @@ RAIL = [
     ('DARK', 'MARK'), ('ROCK', 'RUN'), ('MEM', 'GAME'),
     ('+1K', 'PTS'), ('+5K', 'PTS'), ('+10K', 'PTS'), ('FULL', '+PTS'),
     ('SPD', '-1'), ('SHOT', '-1'), ('LOST', 'ITEM'),
-    ('MEGA', '+PTS'), ('XTRE', '+PTS'), ('SUPR', '+PTS'), ('EXTR', '+PTS'),
+    ('MEGA', '+PTS'), ('XTRE', '+PTS'), ('SUPR', '+PTS'), ('EXTR', '+PTS'), ('SAFE', '+1K'),
 ]
 RAIL_TEXT = [a.center(4) + b.center(4) for a, b in RAIL]
 assert len(RAIL_TEXT) == len(PICK_TEXT) and all(len(s) == 8 for s in RAIL_TEXT)
@@ -505,6 +508,7 @@ class Game:
         self.boss_wave = 0
 
     def setup_level(self):
+        self.lost_ship = self.ray_clock = 0
         self.lkind = level_kind(self.level)
         (self.dive_gap, self.max_divers, self.fire_gap, self.bomb_dy,
          self.kami_dy) = level_params(self.level, self.loop, NORMAL if self.demo else self.mode)
@@ -572,7 +576,7 @@ class Game:
         if self.fire_buf:
             self.fire_buf -= 1
         elif not (held or self.trigger) or self.auto_cnt < (AUTO_GAP if automatic else EASY_GAP) \
-                or not (automatic or self.trigger or (self.mode == EASY and not self.demo)):
+                or not (automatic or self.trigger or self.mode == EASY or self.demo):
             return
         free = [x for x in reversed(range(MAX_SHOTS if nova else self.shot_limit)) if not self.shot_y[x]]
         if not free:
@@ -600,7 +604,7 @@ class Game:
 
     def step(self, move_dir=0, fire=False, held=False):
         """Negative moves left, positive right. Fire is a tap, held repeats."""
-        if self.shop or self.station:   # (the game waits for the screen)
+        if self.game_over or self.shop or self.station:   # (the game waits for the screen)
             return
         if self.storm:
             self.storm_step(move_dir, held)
@@ -724,6 +728,9 @@ class Game:
         if self.lkind == BONUS and self.bonus_kills == NALIENS:
             self.add_score(BONUS_PRIZE)
             self.perfects = min(255, self.perfects + 1)   # (lot 10: GAME BONUSES)
+        if not self.lost_ship:
+            self.add_score(POINTS_CLEAN)
+            self.pick_msg, self.pick_t = PM_CLEAN, PICK_T
         self.level_over()
 
     def level_over(self):
@@ -1224,7 +1231,10 @@ class Game:
         second = self.boss_hp <= self.boss_half
         if second and self.level == 99:
             self.boss_y = BOSS_Y + 8
-        self.boss_mv -= 1
+        if second and self.level == 24:
+            self.ray_clock = (self.ray_clock + 1) % RAY_PERIOD
+        if self.ray_clock < RAY_RUN:
+            self.boss_mv -= 1
         if not self.boss_mv:
             self.boss_mv = BOSS_STEP
             if second and self.level == 24:
@@ -1301,7 +1311,8 @@ class Game:
         self.entry_w = ROWS
         self.boss_gun = [0, 0]
         self.e_y = [0] * E_SHOTS
-        self.add_score(POINTS_BOSS)
+        self.ray_clock = 0
+        self.add_score(POINTS_BOSS[self.level // 25])
         self.boss_boom = BOSS_BOOM_T
         for i in range(NALIENS):
             if self.a_state[i] not in (DEAD, BOOM):
@@ -1313,6 +1324,7 @@ class Game:
             self.obj_kind[k] = K[kind]
 
     def kill(self):
+        self.lost_ship = 1
         self.chain = self.nova_t = 0
         self.ship_state = DEATH_T
         self.lives -= 1
@@ -1371,7 +1383,7 @@ class Game:
 
     def sway(self):
         if self.boss_hp:
-            if self.boss_mv != 3:
+            if self.boss_mv != 3 or self.ray_clock >= RAY_RUN:
                 return
         else:
             self.sway_t += 1
@@ -1559,6 +1571,8 @@ class Game:
                 'boss_gap': bytes([self.boss_gap]),
                 'boss_t': bytes([self.boss_t]),
                 'boss_mv': bytes([self.boss_mv]),
+                'ray_clock': bytes([self.ray_clock]),
+                'lost_ship': bytes([self.lost_ship]),
                 'hurry': bytes([self.hurry]),
                 'h_x': bytes([self.h_x]),
                 'h_dir': bytes([self.h_dir & 0xFF]),

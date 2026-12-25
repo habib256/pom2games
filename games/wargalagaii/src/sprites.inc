@@ -257,10 +257,32 @@ ufo_s6:
 BOMB_W = 1              ; bytes per row
 BOMB_H = 4
 BOMB_CELLS = 1
-bomb_row0: .byte $01,$04,$10,$20,$02,$08,$20
-bomb_row1: .byte $0F,$1E,$78,$78,$0F,$3C,$78
-bomb_row2: .byte $0F,$1E,$78,$78,$0F,$3C,$78
-bomb_row3: .byte $03,$0C,$30,$60,$06,$18,$60
+bomb_row0:
+        .byte $03,$0C,$30,$60,$06,$18,$60
+        .byte $82,$88,$A0,$A0,$84,$90,$C0
+        .byte $AA,$AA,$AA,$AA,$D5,$D5,$D4
+        .byte $0C,$0C,$18,$18,$0C,$18,$18
+        .byte $21,$21,$42,$42,$21,$42,$42
+bomb_row1:
+        .byte $0F,$1E,$78,$78,$0F,$3C,$78
+        .byte $8A,$AA,$A8,$A8,$95,$D4,$D0
+        .byte $AA,$AA,$AA,$AA,$D5,$D5,$D4
+        .byte $3F,$3F,$7E,$7E,$3F,$7E,$7E
+        .byte $3F,$3F,$7E,$7E,$3F,$7E,$7E
+bomb_row3:
+        .byte $03,$0C,$30,$60,$06,$18,$60
+        .byte $82,$88,$A0,$A0,$84,$90,$C0
+        .byte $82,$88,$A0,$A0,$84,$90,$C0
+        .byte $0F,$1E,$78,$78,$0F,$3C,$78
+        .byte $0F,$1E,$78,$78,$0F,$3C,$78
+ray_flare:
+        .byte 24,0,60,0,126,0,127,1
+        .byte 96,0,112,1,120,3,124,7
+        .byte 0,3,64,7,96,15,112,31
+        .byte 0,12,0,30,0,63,64,127
+        .byte 48,0,120,0,124,1,126,3
+        .byte 64,1,96,3,112,7,120,15
+        .byte 0,6,0,15,64,31,96,63
 ALIEN_W = 3              ; bytes per row
 ALIEN_H = 8
 ALIEN_CELLS = 7

@@ -102,7 +102,7 @@ def emit():
         out.append(f'        .byte "{text}"')
     out.append(f'PICK_T = {M.PICK_T}')
     out += [f'{n} = {getattr(M, n)}' for n in ('PM_POINTS', 'PM_LESS_SPEED', 'PM_LESS_BULLET', 'PM_LOST',
-                                                 'PM_MEGA')]
+                                                 'PM_MEGA', 'PM_CLEAN')]
     out.append(f'NPICK = {len(M.PICK_TEXT)}')
     out.append('.pushseg')
     out.append('.segment "PICK"')
