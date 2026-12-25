@@ -9,6 +9,32 @@ tracked in [TODO.md](TODO.md) and the limits of the port in
 
 ### Local II+ playtest
 
+- Keep the travel map renderer resident during movement. Reuse the
+  144 scan-line drawing routines' space, rebuild them before returning
+  to the landscape and test both an immediate Escape and a mid-route win.
+  At the crash, RUN 1 H takes about 41 seconds instead of 75 at 1 MHz.
+- Acknowledge travel before the clock conversion. Accept LOOK AZ 90
+  in one line and keep the original two-step question. Avoid loading
+  the STATUS code twice when calculating the remaining distance.
+- Check that each compressed boot package fits below the resident game.
+  Exercise three packages with poorly compressible data.
+- Compare a keyboard trip across both input modes and a previous build.
+  Check screen contents, cabin save records, module loads and CPU cycles.
+- Add an optional standalone POM2 CLI check. Save twice, exit to BASIC,
+  launch a separate process and verify both disk formats sector by sector.
+- On the local comparison disk, distinguish a river departure from
+  continuing a swim. Retain dampness on landing, reject invalid directions
+  before asking for a duration and stop on exhaustion or forest entry.
+- Age rations at each health check on the comparison disk. A spoiled
+  meal can consume stock, cost time and trigger food poisoning without
+  crediting the calories or relieving thirst. The generated disks keep
+  their current food rules and WLS 1 save layout.
+- After successful noise on the comparison disk, resume the resource
+  scan without another roll for the animal leaving. Check the next drink
+  and the shared random stream through command 157.
+- Add a separate keyboard-only route to the rangers on the local Sierra
+  disks. Keep the paired comparison limited to its verified prefix.
+
 - Clear the LOOK AZ question on success. Confirm the requested bearing,
   point to MAP for the actual course and distinguish a retry from a new command.
 - Show the MAP bearing in the same degrees as LOOK AZ. Keep TOPO site

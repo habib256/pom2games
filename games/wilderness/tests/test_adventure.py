@@ -41,6 +41,13 @@ SCENARIOS = {
 for scenario in ('march', 'encounter'):
     SCENARIOS[scenario] = [(r['command'], r['answers']) for r in
         json.loads((HERE/f'tests/fixtures/sierra_{scenario}.json').read_text())['commands']]
+RANGERS = json.loads((HERE/'tests/fixtures/sierra_rangers.json').read_text())['commands']
+RIVER_APPROACH = tuple(SCENARIOS['encounter'])
+# Keep both players together through the forest meal and cougar response.
+# The rest of the keyboard route is checked independently on Sierra.
+PAIRED_COMMANDS = 157
+SCENARIOS['encounter'].extend((cmd, answers) for cmd, answers, *_ in
+                              RANGERS[:PAIRED_COMMANDS - len(RIVER_APPROACH)])
 FLOATS = {'hour': ('s_hour', 0x4C57), 'elapsed': ('s_elap', 0x4C61),
           'date': ('s_date', 0x4C89), 'health': ('s_health', 0x4C34),
           'body': ('s_body', 0x4C70), 'since_drink': ('s_drink', 0x49CD+75),
@@ -100,6 +107,8 @@ def original_map():
     result += bytes(v | (192 if t == 1 else 128 if t == 128 else 0)
                     for v,t in zip(samples,types))
     result += full_woods
+    # First-journey expiry times for foods 23..37 stay on the local disk.
+    result += saved[0x450C+2*23:0x450C+2*38]
     return bytes(result)
 
 
@@ -156,6 +165,10 @@ def normalized(mem, original):
         for title, prefix in [('ground', 'it_gnd'), ('pack', 'it_pack'), ('ounces', 'it_oz')]:
             value[title] = [mem[L[prefix+'_lo']+i] + 256*mem[L[prefix+'_hi']+i]
                             for i in range(22, 38)]
+    active = 0x47F4+10 if original else L['injury_active']+10
+    onset = 0x4982 if original else L['injury_since']+5*10
+    value['food_poisoning'] = bool(mem[active])
+    value['food_poisoning_since'] = fp(mem[onset:onset+5]) if mem[active] else 0.0
     # Compare what can actually be used at this position. Keep the raw tables
     # separately in each checkpoint: the native game pages remote ground
     # stores out, whereas the port retains their coordinates.
@@ -300,7 +313,9 @@ class Driver:
         self.flush_log()
         return normalized(memory, self.original)
 
-    def command(self, command, answers):
+    def command(self, command, answers, *, expect_outpost=False):
+        if expect_outpost and not self.original:
+            raise ValueError('The reference ending uses the original disk only')
         if self.original:
             # The native night animation can take longer than a2shot's fixed
             # three-frame key delay. Observe each accepted character rather
@@ -417,7 +432,23 @@ class Driver:
                     key = '\r'
                 elif 'THERE IS A BAD SMELL IN THE AIR' in text:
                     key = '\r'
+                    if expect_outpost and not pending and mem[0xD0:0xD2] == bytes((200, 134)):
+                        # The victory screen polls its own keyboard loop.
+                        # Only arm this address at the outpost, after the
+                        # last notification. Earlier overlays reuse it.
+                        self.session.step('key:'+key)
+                        self.session.step('until:5934:20000')
+                        return
+                elif 'YOU HAVE REACHED THE OPPOSITE RIVER' in text:
+                    key = '\r'
+                elif command == 'SCARE RATTLER' and 'SORRY, BETTER LUCK NEXT TIME.' in text:
+                    key = '\r'
+                elif command == 'GET WATER' and ('SORRY, NO GROUND WATER.' in text
+                                                 or 'IF YOU NEED WATER, EAT FOOD OR PLANTS' in text):
+                    key = '\r'
                 elif 'YOU HEAR THE DISTANT SOUNDS OF RUNNING' in text:
+                    key = '\r'
+                elif 'YOU HAVE ENTERED FOREST TERRAIN.' in text:
                     key = '\r'
                 elif 'YOU ARE HUNGRY ENOUGH TO EAT A HORSE' in text or 'YOU ARE VERY THIRSTY' in text or 'YOU ARE THIRSTY ENOUGH TO DRINK LAKE' in text:
                     key = '\r'

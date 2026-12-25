@@ -240,6 +240,14 @@ resource_threshold = walk_scale
 ; 180 * (total pounds + abs(body adjustment)) / body pounds / speed.
 ; The Sierra starting character has a +2 lb body adjustment.
 module_walk_prepare:
+        ; Generated water uses just the raster. On Sierra a river's
+        ; current and the departure reaction also affect the swim.
+        lda     verb
+        cmp     #V_SWIM
+        bne     :+
+        lda     MAP+37
+        jeq     module_swim_prepare
+:
         lda     MAP+37
         beq     :+
         lda     animal_kind
@@ -259,6 +267,8 @@ module_walk_prepare:
         ; Native T08/S07. A river uses the local slope class at entry
         ; for the entire command. Still water uses the normal speed.
         ldy     #1
+        lda     native_afloat   ; leaving the current is a cross-stream stroke
+        bne     @speed
         lda     fauna_env+2
         cmp     #30
         bne     @speed
@@ -336,9 +346,19 @@ travel_weather:
         fop     FMULT, t1
         fop     FMULT, walk_height
         fop     FMULT, walk_rise_cost
-@base:  jsr     travel_length
+@base:  lda     travel_from_water
+        cmp     #1
+        bne     @raster
+        ; On resuming a crossing, the original uses a random distance
+        ; to the bank instead of a whole cardinal or diagonal step.
+        jsr     weather_random
+        fop     FMULT, th_water_k  ; .3
+        fop     FADD, f_0_2
+        jmp     @scale
+@raster:
+        jsr     travel_length
         jsr     FADD
-        fop     FMULT, walk_scale
+@scale: fop     FMULT, walk_scale
 travel_duration:
         fop     FADD, f_half
         jsr     AYINT
@@ -388,8 +408,12 @@ walk_rise: .byte 0
 module_swim_prepare:
         lda     MAP+37
         beq     :+
+        lda     native_afloat
+        bne     :+              ; keep requested bearing when leaving midstream
         jsr     native_here_travel
-:       sta     travel_from_water
+        and     #$80
+:       sta     travel_from_water ; 0 land/generated, 1 midstream, $80 bank
+raster_start:
         lda     heading+1
         ldy     heading
         jsr     GIVAYF
@@ -472,6 +496,17 @@ module_swim_prepare:
 ; T09/S08 records the compass direction of the actual raster step when
 ; setting out from water. Keep the requested course in the accumulator.
 travel_facing:
+        lda     MAP+37
+        beq     :+
+        ldx     #0
+        lda     verb
+        cmp     #V_SWIM
+        bne     @keep
+        lda     travel_shore
+        bne     @keep
+        inx
+@keep:  stx     native_afloat   ; commit only after a step was accepted
+:
         lda     travel_from_water
         bpl     @time
         lda     wdy

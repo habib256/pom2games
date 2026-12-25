@@ -31,8 +31,7 @@ def synthetic():
     return data+bits, heights, types, woods
 
 
-def crossing():
-    """Follow a four-unit river crossing and a long uphill step at the bank."""
+def river(narrow=False):
     header = bytearray((HERE/'build/map.bin').read_bytes()[:64])
     header[2:10] = bytes((0, 10, 0, 40, 140, 0, 100, 70))
     header[16] = header[24] = 0
@@ -42,7 +41,19 @@ def crossing():
     row = bytearray([10]) * 224
     row[21:25] = bytes([128+10]) * 4
     row[26] = 15
-    terrain += row * 168 + bytes(28*168)
+    if narrow:
+        # A swim cut short in this channel can continue toward the north
+        # bank, but the next point to the east is still in the current.
+        cells = bytearray([10]) * (224*168)
+        cells[80*224:81*224] = row
+    else:
+        cells = row * 168
+    return terrain + cells + bytes(28*168)
+
+
+def crossing():
+    """Follow a four-unit river crossing and a long uphill step at the bank."""
+    terrain = river()
 
     # Keyboard only. SWIM charges the last stroke but leaves the player
     # at x=24. Then WALK pays 9 + (20 + 20) minutes for just two steps.
@@ -67,6 +78,88 @@ def crossing():
         assert state[5:9] == (x*128).to_bytes(2, 'little') + bytes((0, 40)), (key, state)
         assert state[9:] == bytes((count, 0, interval, pending, 0, wet)), (key, state)
     print('  River, landing, split climb and wet clothing: seven steps and four clock checks OK')
+
+
+def wooded_banks():
+    """A vertical river cuts an unbroken TOPO woodland span in two."""
+    m = bytearray(river())
+    start = MAP_BYTES + FOREST_BYTES
+    m[start:] = bytes([10]) * (224*168) + bytes([255]) * (28*168)
+    for y in range(168):
+        m[start + y*224 + 23] = 128 + 10
+    # Refusals without inline durations must go directly back to the
+    # command prompt. The crossing is timed, the rejected probes are not.
+    cases = (
+        # command, minutes, x, habitat, message
+        ('SWIM', 0, 20, None, 'NO WATER'),
+        ('WALK 9 MIN', 9, 21, 20, ''),
+        ('WALK 1 H', 18, 22, 10, 'LEAVING THE FOREST'),
+        ('WALK 9 MIN', 27, 23, 30, 'USE SWIM'),
+        ('WALK', 27, 23, 30, 'USE SWIM'),
+        ('LOOK W', 27, 23, 30, ''),
+        ('SWIM', 27, 23, 30, 'NO WATER'),
+        ('LOOK N', 27, 23, 30, ''),
+        ('SWIM', 27, 23, 30, 'RIVER BLOCKED'),
+        ('LOOK E', 27, 23, 30, ''),
+        ('SWIM 1 H', 36, 23, 10, 'REACHED LAND'),
+        ('WALK 9 MIN', 45, 24, 10, ''),
+    )
+    fields = [('px', 6), ('s_elap', 5), ('weather_seed', 4), ('s_health', 5),
+              ('s_spent', 5), ('health_minutes', 2), ('journey_steps', 2)]
+    idle = L.until('idle', 30000)
+    observe = [L.peek(name, size) for name, size in fields]
+    steps = [idle] + observe
+    for key, *_ in cases:
+        steps += ['key:'+key+'\r', 'wait:1', idle, *observe,
+                  L.peek('fauna_env', 6), 'peek:0400:1024']
+    with tempfile.TemporaryDirectory() as tmp:
+        r = a2test.run(disk_with(tmp, m), steps, timeout=900)
+    for i, (key, elapsed, x, habitat, message) in enumerate(cases):
+        assert round(fp(r.mem(L['s_elap'], 5, i+1))*60) == elapsed, key
+        pos = r.mem(L['px'], 6, i+1)
+        assert pos[:4] == (x*128).to_bytes(2, 'little') + bytes((0, 40)), (key, pos)
+        if habitat is not None:
+            assert r.mem(L['fauna_env'], 6, i)[2] == habitat, key
+        page = '\n'.join(text_screen(r.mem(0x400, 1024, i))[20:])
+        assert message in page, (key, page)
+        if key in ('WALK', 'SWIM'):
+            for name, size in fields:
+                assert r.mem(L[name], size, i+1) == r.mem(L[name], size, i), (key, name)
+    print('  Woodland, bank and channel habitats, four atomic refusals and a crossing OK')
+
+
+def interrupted_crossing():
+    """No duration, time, turn, medical change or random draw on a refusal."""
+    keys = ('WALK 1 H', 'SWIM 9 MIN', 'WALK', 'RUN 1 H', 'SWIM', 'LOOK N',
+            'SWIM 1 H', 'WALK 1 H')
+    fields = [('s_elap', 5), ('px', 6), ('journey_steps', 2), ('health_period', 1),
+              ('health_minutes', 2), ('wet_mode', 1), ('native_afloat', 1),
+              ('weather_seed', 4), ('s_health', 5), ('s_spent', 5)]
+    steps = [L.until('idle', 30000)]
+    for key in keys:
+        steps += ['key:'+key+'\r', 'wait:1', L.until('idle', 90000)]
+        steps += [L.peek(name, size) for name, size in fields]
+        steps.append('peek:0400:1024')
+    with tempfile.TemporaryDirectory() as tmp:
+        result = a2test.run(disk_with(tmp, river(narrow=True)), steps, timeout=900)
+    for i, key in enumerate(keys):
+        state = {name: result.mem(L[name], size, i) for name, size in fields}
+        elapsed = round(fp(state['s_elap'])*60)
+        assert elapsed == (9, 18, 18, 18, 18, 18, 45, 108)[i], (key, elapsed)
+        assert state['native_afloat'][0] == int(1 <= i <= 5)
+        assert state['wet_mode'][0] == (0, 2, 2, 2, 2, 2, 2, 1)[i]
+        if i == 1:
+            midstream = state
+        if 2 <= i <= 4:
+            assert state == midstream, key
+            page = '\n'.join(text_screen(result.mem(0x400, 1024, i))[20:])
+            assert ('RIVER BLOCKED' if key == 'SWIM' else 'USE SWIM') in page, page
+        if i == 6:
+            assert state['px'][:4] == bytes((0, 11, 0, 40))
+            assert state['health_minutes'] == bytes((12, 0))
+        if i == 7:
+            assert state['px'][:4] == bytes((0, 11, 128, 43))
+    print('  Three midstream refusals, turn, 27-minute stroke and wet departure OK')
 
 
 def main():
@@ -125,6 +218,8 @@ def main():
     print('37632 terrain and woodland samples OK:', 'offline fixture' if offline else 'native ROM')
     if offline:
         crossing()
+        interrupted_crossing()
+    wooded_banks()
 
 
 if __name__=='__main__': main()

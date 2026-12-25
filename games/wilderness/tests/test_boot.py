@@ -2,6 +2,7 @@
 """The real DOS boot must restore every resident byte before entering start."""
 import random
 import tempfile
+from pathlib import Path
 from common import HERE, L, DISK, a2test, disk_with
 
 
@@ -34,7 +35,10 @@ def main():
     noise = bytearray(mapbin)
     noise[64:] = random.Random(9408).randbytes(len(mapbin) - 64)
     with tempfile.TemporaryDirectory() as tmp:
-        check(disk_with(tmp, noise), bytes(noise))
+        disk = disk_with(tmp, noise)
+        sizes = [p.stat().st_size for p in (Path(tmp) / 'boot-packages').glob('boot*.bin')]
+        assert len(sizes) >= 3 and max(sizes) <= 8192, sizes
+        check(disk, bytes(noise))
     print('Packed DOS boot: OK')
 
 

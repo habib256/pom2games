@@ -35,9 +35,10 @@ REST *n* commence par T15/S0B puis répète les pas S05 → S08 → T0A/S05.
 Les modules météo, thermiques et de santé s'exécutent lorsque l'intervalle
 accumulé `$4C08` atteint `$4BCC`, puis remettent cet intervalle à zéro.
 Ils peuvent donc tourner plusieurs fois pendant une seule commande.
-T09/S08 saute T0A/S00 pour REST et EAT (`$4B5D`) : ces actions ne tirent
-aucune rencontre. Les chaînes et dumps du pilote
-[`test_adventure.py`](../../tests/test_adventure.py) confirment ces branches.
+T09/S08 saute le passage de déplacement T0A/S00 pour REST et EAT.
+Il reste un passage stationnaire T0A/S05 hors du lieu du crash. Le repos
+de l'ordre 155 du trajet de comparaison se termine en présence d'un
+couguar. Voir [`test_adventure.py`](../../tests/test_adventure.py).
 
 ## Horloge et pas de temps (`m095`, T09/S05)
 
@@ -124,6 +125,32 @@ Mesuré : +49 par pas de 30 min au repos (98/h) ; ~5,2 kcal/min en marche
 pour 30 minutes viennent de `30 × 0,04 × 165`, pas d'un rattrapage spécial.
 Le repas utilise 2,31 kcal/min. Les crédits alimentaires ne se déduisent
 pas du coût énergétique : ce sont deux compteurs distincts.
+
+### Péremption des rations pendant le premier voyage
+
+Sur Sierra, chaque ration numérotée de 23 à 37 dispose d'un compteur
+signé de deux octets à `$450C + 2 × numéro`. Le moteur soustrait à tous
+les compteurs les heures arrondies de **chaque** intervalle de santé.
+Deux intervalles de 30 minutes enlèvent donc deux heures de conservation.
+La péremption de `BOLOGNA` arrive avant la 27ᵉ heure du trajet de référence
+malgré les 38 heures indiquées au départ.
+
+Des essais sur copies isolées ont fait varier le compteur et le prochain
+tirage à l'état des ordres 100 et 153. Avec une heure restante, le repas
+est crédité sans tirage supplémentaire. Dès zéro, un tirage est consommé.
+Les tirages immédiatement de part et d'autre de 0,5 produisent deux
+résultats différents. En cas d'intoxication, le stock et le temps sont
+consommés, les crédits de calories, d'eau et de dernier repas restent
+inchangés. Le début de la condition 11 est daté avec le facteur 0,017 du
+repas. Au premier repas avarié du trajet, cela donne 34,272 h pour 8 oz.
+
+Le port emploie une seule durée cumulée de deux octets. La comparaison
+lit les durées initiales depuis la copie locale du premier voyage. Elles
+sont placées au début de `WILDINP` lors de la construction de cette seule
+disquette. Les cartes générées et le format de sauvegarde WLS 1 gardent
+leurs règles actuelles. [`test_rations.py`](../../tests/test_rations.py)
+utilise une durée fictive de 257 h pour contrôler les deux octets, le
+seuil, la répétition de l'intoxication et le coût de chaque tentative.
 
 ## Santé (`m0BD`, T0B/S0D)
 

@@ -170,13 +170,20 @@ def write_packages(build, out, mapbin=None):
                     size, block = fitted
                     chunk = chunk[:size]
                 else:
+                    # The next block may exceed even an empty file. Retry
+                    # it with the full budget rather than appending it
+                    # unconditionally and overwriting the game at $4000.
+                    assert groups[-1], 'no boot token fits the input buffer'
                     groups.append(bytearray())
+                    continue
             groups[-1].extend(block)
             offset += len(chunk)
     assert len(groups) <= 9
     paths = []
     for index, group in enumerate(groups, 1):
         group.extend(struct.pack('<H', 0 if index == len(groups) else 0xFFFF))
+        if len(group) > 8192:
+            raise ValueError(f'Boot package {index} exceeds the 8 KB loader buffer')
         path = out / f'boot{index}.bin'
         # Only a change is written, through a rename: tests run in parallel
         # (dev/tools/run_tests.py) and one of them rebuilds the packages.

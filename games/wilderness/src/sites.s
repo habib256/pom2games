@@ -120,9 +120,32 @@ site_leave: .byte "EXIT SHELTER BEFORE TRAVELLING.",0
 ; 32 x 14 cells, one character per cell, centred on the player initially.
 ; Four arrow keys (or WASD) scroll; Return, Space and Escape restore HGR.
 module_topo:
+        jsr     install_map
+topo_recenter:
         jsr     topo_center
         jmp     topo_redraw
 
+; Both MAP paths use the same code. SITES carries it on disk, but the
+; travel loop must keep drawing after another module has taken $5800.
+.import __MAPCODE_LOAD__
+.segment "LOWCODE"
+install_map:
+        ldx     #0
+@copy:
+        .repeat 3, I
+        lda     __MAPCODE_LOAD__ + I*$100,x
+        sta     map_start + I*$100,x
+        .endrepeat
+        ; Overlap the last page rather than read past the module.
+        lda     __MAPCODE_LOAD__ + (map_end-map_start) - $100,x
+        sta     map_end - $100,x
+        inx
+        bne     @copy
+        rts
+
+.segment "MAPCODE"
+map_start:
+.assert map_start = span_rows, lderror, "text map must replace span rows"
 ; Refresh only the top twenty text rows during travel. Simulation already
 ; hides HGR; preserve its code, the progress message and the message cursor.
 module_topo_moving:
@@ -170,6 +193,7 @@ topo_center:
         lda     #GH-14
 :       sta     topo_y
         rts
+.segment "SITES"
 topo_redraw:
         jsr     topo_draw
         jsr     puts
@@ -181,6 +205,7 @@ map_exit_hint:
         jsr     puts
         .byte "|ESC/RETURN/SPACE: VIEW",0
         rts
+.segment "MAPCODE"
 topo_draw:
         ; Capture all COUT users (including decimal printing) with a renderer
         ; that advances normally but stores only bytes differing on screen.
@@ -321,6 +346,7 @@ topo_finish:
         jmp     @row
 @restore:
         jmp     text_release
+.segment "SITES"
 topo_show:
         lda     TXTSET
 topo_key:
@@ -353,10 +379,8 @@ topo_key:
 topo_done:
         ; Restore the mixed window without waiting for a second key or
         ; redrawing HGR: the text map has preserved all its pixels.
+        jsr     rebuild_spans
         jmp     back_to_view_now
-topo_recenter:
-        jsr     topo_center
-        jmp     topo_redraw
 topo_left:
         lda     topo_x
         sec
@@ -392,6 +416,7 @@ topo_up:
 :       sta     topo_y
         jmp     topo_redraw
 
+.segment "MAPCODE"
 topo_cell:
         lda     topo_col
         cmp     px+1
@@ -524,6 +549,49 @@ topo_here:
         .byte "",0
         rts
 topo_cardinals: .byte "N NEE SES SWW NW"
+
+; Check every accepted half-step, even after TRAVEL or another module
+; replaces SITES. This runs from the same temporary window as the map.
+at_goal:
+        lda     dead
+        bne     @no             ; a fatal final step cannot win the journey
+        lda     MAP+37
+        beq     @legacy
+        lda     px
+        ora     py
+        bne     @no
+        lda     px+1
+        cmp     M_GOALX
+        bne     @no
+        lda     py+1
+        cmp     M_GOALY
+        bne     @no
+        beq     @win
+@legacy:
+        lda     px+1
+        sec
+        sbc     M_GOALX
+        jsr     @near
+        bcc     @no
+        lda     py+1
+        sec
+        sbc     M_GOALY
+        jsr     @near
+        bcc     @no
+@win:   lda     #1
+        sta     won
+@no:    rts
+@near:  clc                     ; C set when A in -1..1
+        adc     #1
+        cmp     #3
+        rol     a               ; carry: A+1 >= 3
+        eor     #1
+        lsr     a
+        rts
+
+map_end:
+.assert map_end-map_start >= $300, error, "shorten the map copy"
+.assert map_end-map_start <= $400, error, "extend the map copy"
 
 .segment "SITES"
 module_graphical_topo:

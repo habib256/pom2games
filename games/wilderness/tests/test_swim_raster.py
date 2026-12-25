@@ -46,7 +46,7 @@ def native():
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--original',action='store_true');args=ap.parse_args()
-    idle=L.until('idle',20000);steps=[idle]
+    idle=L.until('idle',20000);steps=[idle, L.poke('verb', 24)]  # V_SWIM
     prep_end=f'until:{L["idle"]+3:04X}:6000'
     # The next-step driver commits its result just as do_walk does.
     next_code=bytearray((0x20,L['swim_next']&255,L['swim_next']>>8))
@@ -59,7 +59,7 @@ def main():
         head=round(h*560/360)%560
         for name,value in (('px',100*128),('py',80*128),('heading',head)):
             steps += [L.poke(name,value),L.poke(name,value>>8,1)]
-        steps+=call(['swim_prepare'])+[prep_end,idle]
+        steps+=call(['walk_prepare'])+[prep_end,idle]
         steps+=writes(L['idle'],next_code)
         for _ in range(COUNT): steps += [next_end,L.peek('px',4),idle]
     r=a2test.run(DISK,steps,emulator=a2test.A2SHOT,timeout=1800)

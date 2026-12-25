@@ -105,7 +105,7 @@ fauna_random:
 .segment "ENVIRON"
 ; Environment vector: integer season percentage, hour, terrain, altitude
 ; in hundreds of feet, maximum absolute height difference in the 3x3,
-; regional climate index. Water still has no distinct river encoding.
+; regional climate index. Native banks distinguish a river from a lake.
 fauna_environment:
         fld     s_date
         fop     FMULT, f_100
@@ -120,19 +120,13 @@ fauna_environment:
         sta     fauna_env+1
         jsr     native_here
         sta     fauna_height
+        tay
         lda     geo_wooded
         pha                     ; neighboring probes must not replace the centre
-        lda     fauna_height
-        cmp     #128
+        tya
         ldx     #40
-        bcc     :+
-        lda     MAP+37
-        beq     @terrain
-        lda     geo_water_kind
-        bne     @terrain
-        ldx     #30             ; original river terrain differs from lake terrain
-        bne     @terrain
-:
+        cmp     #128
+        bcs     @terrain
         ldx     #0
         cmp     #96
         bcs     @terrain
@@ -145,18 +139,16 @@ fauna_environment:
         clc
         adc     M_BASE
         sta     fauna_env+3
+        lda     MAP+37
+        beq     @legacy_woods
+        jsr     geo_habitat     ; native_here common tail is still in the bank
+        jmp     @no_woods
+@legacy_woods:
         lda     fauna_env+2
         cmp     #40
         beq     @no_woods
-        lda     MAP+37
-        beq     @legacy_woods
-        lda     geo_wooded
-        beq     @no_woods
-        bne     @wooded
-@legacy_woods:
         jsr     woods_here
         bcc     @no_woods
-@wooded:
         ldx     #20
         lda     fauna_env+3
         cmp     #110
@@ -195,7 +187,11 @@ fauna_environment:
         cpy     #224
         bcs     @skip
         jsr     cell_native
-        and     #127
+        bpl     :+
+        ldx     MAP+37
+        beq     :+
+        jsr     geo_bank_edge
+:       and     #127
         sec
         sbc     fauna_height
         bcs     :+
@@ -227,7 +223,10 @@ fauna_environment:
         sta     fauna_env+4
         pla
         sta     geo_wooded
-        rts
+        lda     MAP+37
+        beq     :+
+        jmp     geo_transition
+:       rts
 .segment "RODATA"
 fauna_slope_degrees: .byte $86,$65,$2F,$1A,$A0 ; original T09/S08 degree coefficient
 .segment "ENVIRON"

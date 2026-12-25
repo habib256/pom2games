@@ -3,6 +3,7 @@
 import tempfile
 import re
 from common import HERE, L, a2test, disk_with, fp, state, text_screen
+from test_map_swap import check_map, check_spans
 
 
 def main():
@@ -16,6 +17,7 @@ def main():
         disk = disk_with(tmp, m)
         with a2test.Session(disk) as s:
             s.step(L.until('idle', 20000))
+            check_spans(s)
             for step in ('key:WALK', 'press:\r', L.until('number_idle', 6000)):
                 s.step(step)
             previous = int.from_bytes(s.step(L.peek('overlay_reads', 2)).data, 'little')
@@ -26,19 +28,18 @@ def main():
             # Four minutes remain after step 26, below floor(10/2).
             step_minutes = (9,) * 24 + (10,) * 2
             elapsed = 0
-            drew_map = True
             map_reads = 0
             for step, duration in enumerate(step_minutes, 1):
                 elapsed += duration
                 cell_x = 10 + step // 2
                 s.step(L.until('walk_progress', 6000))
                 reads = int.from_bytes(s.step(L.peek('overlay_reads', 2)).data, 'little')
-                # TRAVEL replaces MAP only after a redraw. The first step also
-                # prepares the raster and loads SIM. A health update loads
-                # MEDICAL then TRAVEL. TREE stays on disk without an animal.
+                # The first step loads SIM and TRAVEL. SITES is read only
+                # once, at the end of that step. Even though the map keeps
+                # scrolling, only a health check or discovery evicts TRAVEL.
                 medical_read = int(bool(s.step(L.peek('health_due')).data[0]))
                 assert medical_read == int(step in (2, 13, 24))
-                expected = int(drew_map) + 2 * int(step == 1) + 2 * medical_read
+                expected = 2 * int(step == 1) + int(step == 2) + 2 * medical_read
                 if step == 26:
                     # Two wild food draws share one TREE read. Neither
                     # stops generated-map travel or changes the cabin.
@@ -59,6 +60,7 @@ def main():
                 pcs = {int(a,16): int(c) for a,c in re.findall(r'^pc ([0-9A-F]{4}) (\d+)$', profile.out, re.M)}
                 writes = sum(pcs.get(L[label],0)//6 for label in ('topo_store','topo_clear_store'))
                 after_page = s.step('peek:0400:1024').data
+                check_map(s)
                 changes = sum(before_page[o+c] != after_page[o+c]
                               for row in range(20)
                               for o in [a2test.text_offset(row)]
@@ -67,7 +69,7 @@ def main():
                 assert s.step('peek:0036:2').data == vector, 'MAP must restore the output vector'
                 reads = int.from_bytes(s.step(L.peek('overlay_reads', 2)).data, 'little')
                 drew_map = step == 1 or step % 2 == 0
-                assert reads - previous == int(drew_map), (step, previous, reads)
+                assert reads - previous == int(step == 1), (step, previous, reads)
                 map_reads += reads - previous
                 if not drew_map:
                     assert not changes and after_page == before_page
@@ -85,7 +87,8 @@ def main():
                 assert s.step(L.peek('shown')).data == b'\0'
                 s.step('wait:1')
             s.step(L.until('idle', 6000))
-            assert map_reads == 14
+            check_spans(s)
+            assert map_reads == 1
             assert int.from_bytes(s.step(L.peek('minutes', 2)).data, 'little') == 4
             screen = text_screen(s.step('peek:0400:1024').data)
             assert 'TRAVEL: 236 MINUTES.' in '\n'.join(screen), screen
@@ -93,7 +96,7 @@ def main():
             before = s.step(L.peek('overlay_reads', 2)).data
             s.step('wait:600')
             assert s.step(L.peek('overlay_reads', 2)).data == before
-    print('WALK 4: 26 half-steps, 14 map loads, exact changed characters and intact simulation OK')
+    print('WALK 4: 26 half-steps, 14 map updates, one map load, exact changed characters and intact simulation OK')
 
 
 if __name__ == '__main__':

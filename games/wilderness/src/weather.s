@@ -350,10 +350,13 @@ weather_wet:
         beq     :+
         lda     native_damp     ; one wet health check after a crossing
         beq     :+
+        bmi     @damp           ; later steps of the same command stay wet
         ldx     health_due
         beq     :+
-        dec     native_damp
-        beq     @wet
+        sec
+        ror     native_damp     ; 1 -> $80, cleared on the next command
+@damp:  lda     #1
+        bne     @wet
 :
         lda     #0
         ldx     shelter_inside

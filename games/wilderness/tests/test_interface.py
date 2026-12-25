@@ -274,7 +274,7 @@ def help_pages():
         travel=page()
         assert travel[2].startswith('1/3  TRAVEL')
         for example in ('RANGER OUTPOST','INVENTORY, STATUS, TOPO','WALK 10 MIN / WALK 1 H',
-                        'USE COMPASS THEN LOOK AZ', 'SAVE / RESTORE'):
+                        'USE COMPASS THEN LOOK AZ 90', 'SAVE / RESTORE'):
             assert example in '\n'.join(travel)
         gear=page('2')
         assert gear[2].startswith('2/3  EQUIPMENT')

@@ -25,7 +25,7 @@ module_status:
         jsr     tab
         jsr     puts
         .byte   "DONE=", 0
-        jsr     goal_pct
+        pla                     ; module_progress result saved by scr_status
         jsr     pdec
         jsr     puts
         .byte   "%|TO ", 0

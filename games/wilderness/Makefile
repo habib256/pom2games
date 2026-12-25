@@ -7,10 +7,14 @@
 #   make transfer   -> migrate records to a new player disk without overwriting
 #   make preview    -> reproducible local DSK + WOZ archive, seed 1985 level 4
 #   make check-preview -> play the archived disks through victory and death
+#   make test-pom2-cli -> cold restore in the standalone POM2 executable
 #   make release-check -> offline II+ checks, including all ten levels
 #   make test-routes -> replay recorded wins and a late loss
 #   make test-maps  -> cold saves and cross-map refusals at all difficulties
 #   make test-endurance -> compare both trips with a reboot after each action
+#   make profile-journey -> compare prompted and inline bearings through victory
+#   make test-original -> strict paired scenarios on optional local media
+#   make test-sierra-route -> keyboard victory on the local reference alone
 #   make test       -> fast tier in a2shot (about a minute): boot, map, the
 #                      view bit for bit against tools/view_ref.py, overlays,
 #                      weather and swimming arithmetic
@@ -74,6 +78,12 @@ check-preview: preview $(A2SHOT) $(A2RUN)
 	$(PYTHON) tests/test_expedition.py
 	$(PYTHON) tests/test_defeat.py
 
+# Optional external host. The offline release suite uses the vendored core.
+POM2_ROOT ?= ../../../pom2
+.PHONY: test-pom2-cli
+test-pom2-cli: preview
+	$(PYTHON) -u tests/test_pom2_cli.py --root "$(POM2_ROOT)"
+
 .PHONY: test-maps
 test-maps: all $(A2RUN)
 	$(PYTHON) tests/test_save_maps.py
@@ -81,6 +91,10 @@ test-maps: all $(A2RUN)
 .PHONY: test-endurance
 test-endurance: preview $(A2RUN)
 	$(PYTHON) tests/test_endurance.py
+
+.PHONY: profile-journey
+profile-journey: preview $(A2RUN)
+	$(PYTHON) tests/profile_journey.py --out $(BUILD)/journey-profile.json
 
 .PHONY: test-routes
 test-routes: all $(A2RUN)
@@ -234,6 +248,7 @@ LONG_TESTS := \
 	'tests/test_splint.py' \
 	'tests/test_camp.py' \
 	'tests/test_geography.py --synthetic' \
+	'tests/test_rations.py' \
 	'tests/test_boil.py' \
 	'tests/test_save.py' \
 	'tests/test_trip.py' \
@@ -254,6 +269,7 @@ LONG_TESTS := \
 	'tests/test_fauna_steps.py' \
 	'tests/test_boundary.py' \
 	'tests/test_walk.py' \
+	'tests/test_map_swap.py' \
 	'tests/test_compass.py' \
 	'tests/test_hud.py' \
 	'tests/test_interface.py' \
@@ -307,6 +323,12 @@ endif
 .PHONY: prepare-original
 prepare-original: all $(A2SHOT)
 	$(PYTHON) -I tools/reference.py --prepare
+
+# Reference only. No generated map, no port and no network access.
+.PHONY: test-sierra-route
+test-sierra-route: all $(A2SHOT)
+	$(PYTHON) -I tools/reference.py
+	$(PYTHON) tests/test_sierra_route.py
 
 # This is strict: known gameplay differences and unfinished commands fail.
 test-original: all $(A2SHOT) $(A2RUN)
