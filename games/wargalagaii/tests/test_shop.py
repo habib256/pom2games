@@ -99,7 +99,7 @@ def scene(disk, L, name, credits, inputs, pokes=(), mockingboard=False, joystick
 def speaker_music(disk, L):
     """Without a card the shop plays the tune on the speaker (duet.asm),
     DUET_TICK slices at a time: the flips run, an event lasts its slices
-    (2 sixteenths, ~0.24 s), and the keys still answer."""
+    (an eighth, ~0.20 s), and the keys still answer."""
     import re
     sl = L['sh_sl']
     steps = [L.until('main', 3000), L.poke('front_skip', 1), L.poke('start_level', 3), L.until('game_tick', 3000),
@@ -112,9 +112,9 @@ def speaker_music(disk, L):
     r = a2test.run(disk, steps, iie=True, timeout=900)
     flips = len(re.findall(r'^tracepc ', r.out, re.M))   # the melody's speaker flips
     stamps = [int(c) for v, c in re.findall(r'^store \w+ \w+ (\S+) .*cycles=(\d+)', r.out, re.M)
-              if v.endswith('>1C')]                  # a new event: sh_sl reloaded
+              if v.endswith('>18')]                  # a new event: sh_sl reloaded
     event = (stamps[-1] - stamps[0]) / (len(stamps) - 1) / 1020484
-    assert flips == 500 and abs(event - 0.24) < 0.01 and r.mem(L['sh_cur'], 1)[0] == 1, (flips, event)
+    assert flips == 500 and abs(event - 0.20) < 0.01 and r.mem(L['sh_cur'], 1)[0] == 1, (flips, event)
     print(f'PASS shop music on the speaker: the voices flip, an event every {event:.3f} s '
           '(two sixteenths), the cursor still moves')
 

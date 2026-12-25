@@ -1,5 +1,268 @@
 # WARGALAGA II — history
 
+## Arcade controls, formations and boss fights (2026-12-26)
+
+- All difficulties are available on a new disk. M cycles through them.
+  A toggles automatic fire every ten ticks. AUTO FIRE and NOVA still
+  reduce that interval to four ticks. R at GAME OVER restarts the same
+  mode or practice duel after handling any qualifying score.
+- Dives accelerate after the last entrance. The final one to three
+  attackers commit to fixed lanes. Some later bombs aim at the ship's
+  position at launch. An integer accumulator spreads the horizontal
+  distance across the flight. Bosses reserve ten slots for spreads,
+  two for aimed shots and one for the escort.
+- At half health RAY doubles its speed, CLAW closes both pincers, MOTH
+  calls in reinforcements and DOOM dives into a vertical barrage.
+  Only hits that deal damage flash.
+- The eight-digit score rewards chains and low interceptions. Spare cash
+  now pays ten points per credit. Version 1 records expand in place on
+  load and are written as version 2 on the next save.
+- The //e stress test with Mockingboard measured 66 late frames out of
+  1,765 at level 97 and 68 out of 1,766 at level 100. All six cases
+  remain below 5%. The tests also cover the last loop, the four boss
+  transitions, overlapping volleys and records above one million.
+
+## Combat clarity and frame pacing (2026-12-25)
+
+- Bombs have a wide head and a short tail. They keep the covered bytes
+  for each video page so they stay visible over lasers. Tests cross two
+  bombs and a laser at each of the seven horizontal shifts.
+- A two-line pickup label replaces the bottom of the right panel for
+  45 steps. The centre stays clear during play.
+- Three new mirrored entrances include a double crossing. Armoured
+  targets flash on impact. Explosions progress from a bright centre to
+  an expanding ring and scattered fragments. NOVA has its own sound.
+- Each page reuses its flight drawing commands for erasure. Ten stars
+  remain, and the formation holds its position longer during mass attacks.
+  The music interrupt samples the video clock between decoding the next
+  frame and writing the AY registers.
+- The //e stress test with Mockingboard music and ten shots in flight
+  fell from 319 late frames out of 1,640 to 60 out of 1,769 on level 97.
+  The level 100 boss had 56 out of 1,772. The long suite now checks a
+  5% ceiling for each scene with and without music.
+
+## Adaptive score and illustrated pickup guide (2026-12-25)
+
+- The [combat medley](art/combat.mp3) demonstrates the original PT3 score
+  using POM2's AY synthesizer. The game selects among 14 cues on the beat.
+  Each boss has a pair of phrases and a faster drum pattern for its final
+  20 hit points. NOVA, danger, bonuses, victory, rest and losses have their
+  own cues. The 2,991-byte module lives at auxiliary $1000. The player
+  and the phrase cursors fit below $3000.
+- Redrew the fighter, guard, saucer, six small species and all 35 pickups.
+  B on the title cycles through three illustrated pages. The guide reuses
+  the actual falling icons and names. The [native bestiary](art/README.md)
+  supplies all 13 enemy designs, including both large aliens, the UFO
+  and the four bosses shared by the title screen and the game.
+- Emulator checks covered 29 musical decisions, register playback over
+  a 40-bar loop and 28 cue changes, disk transitions, all pickup labels,
+  91 hull positions and 13 Apple II configurations. The level 97 stress
+  test with seven divers, fast bombs and music had 303 late frames out
+  of 1,647. Normal seated play with music had no late frames over 2,000
+  video refreshes.
+
+## Ion Run and NOVA (2026-12-25)
+
+- [Ion Run](art/ion-run.mp3) is an original 150 BPM soundtrack for
+  WARGALAGA II. The lead has a slight vibrato on long notes. The bass
+  plays octave pickups, and channel C alternates between arpeggios,
+  pitch-swept kicks, snares and hi-hats. Reusing individual PT3 channel
+  streams fits 40 bars into 1,391 bytes. One pass takes 1,600 ticks at
+  25 Hz, or 64 seconds. The MP3 renders one pass using POM2's AY synth.
+  The speaker plays the eight distinct sections in two voices outside
+  combat, at 0.20 seconds per eighth note.
+- The emulated Mockingboard matched all 1,626 reference frames, including
+  the loop. The largest tick spacing error was 22 CPU cycles during
+  playback and 730 across the title and practice transitions. Saves still
+  use the AY's own release while disk writes mask interrupts.
+- Four kills by gunfire with at most 45 steps between them trigger
+  [NOVA](screenshots/nova.png). It clears bombs before the collision
+  check and grants a 90-step automatic fan with ten shot slots. The
+  underlying weapon, shot limit and timed upgrades remain independent.
+  The charge counter and countdown update only the affected HUD cells.
+- RAY spreads, CLAW crosses, MOTH sweeps and DOOM alternates between
+  splitting and closing patterns. Brackets light up nine steps before
+  the spread. Breaking the core triggers five expanding bursts using
+  four vacant escort slots. The demo now fires NOVA in its first stage
+  and runs through RAY's defeat. Both the model and the emulated 65C02
+  reached level 26 with 107,830 points and two lives.
+- The level 97 stress test across three starts gave 113/1741 late frames
+  (6.5 %) without a card and 235/1676 (14.0 %) with the new soundtrack.
+  The ten-shot bench held cadence. These are emulator results.
+
+## Boss artwork and music (2026-12-25)
+
+- Four [ImageGen designs](art/bosses.png) now match the four practice
+  keys on the [title screen](screenshots/title.png). Each keeps the
+  original core and gun targets. The game stores one 256-byte page
+  per boss and builds the other six horizontal shifts on entry. The
+  practice test compares all 28 shifted images against the sprite compiler.
+- The new 32-bar arrangement has eight different phrases. The PT3 module
+  uses 1,306 bytes and loops after 1,536 ticks (61.44 s at 25 Hz).
+  A quiet third channel answers the melody. The two speaker parts live
+  in the shop overlay and retain their position across screen changes.
+- The initial HIGHSCORES read precedes the first tick. Entering boss
+  practice and returning to the title kept ticks within 775 cycles of
+  their expected period. The emulator's AY writes matched the PT3 player
+  for 1,626 ticks, including the loop. A ProDOS save can still mask
+  interrupts. The AY releases active notes using its own envelope, then
+  PT3 resumes from the saved position. A long write can leave a silence.
+- The level 97 stress test across three starts gave 105/1747 late frames
+  (6.0 %) without a card and 203/1695 (12.0 %) with a Mockingboard.
+  The new arrangement costs more under load than the previous two-voice
+  build. The 300-frame ten-shot bench had no late frames. All 13 emulated
+  //e and //c timing configurations passed. Physical hardware remains untested.
+
+## Aiming and bonus countdowns (2026-12-25)
+
+- A volley now uses the space left in the projectile pool. One free slot
+  gives a centred shot, two give a parallel pair with the double or
+  triple gun, and three allow a full fan with the triple gun. The 6502
+  and Python model agree on all 30 cases, including sparse slots, both
+  edges and a buffered tap when the pool is full.
+- Each timed bonus switches to 3S, 2S and 1S in its final 90 logic
+  steps. Only the four cells for the changing gauge need repainting.
+  The screen test checks the four timers together and independently on
+  both HGR pages, including the transitions at 90, 60 and 30 steps.
+- The [new ImageGen sheet](art/panels.png) supplies a fighter on the
+  left and a helmet on the right for each group of 25 levels. The four
+  pairs still fit in 2,048 bytes. See the [prompt](art/README.md) and
+  [level 97 capture](screenshots/rails.png).
+
+On the emulated enhanced //e, the same 120-frame level 97 profile
+averaged 21,508 render cycles, down from 21,709. The ten-shot bench
+again ran 300 frames without a late flip. With triple shot and autofire
+on level 97, the three starts in `tests/test_long.py` gave these totals.
+
+| Late frames | Without card | Mockingboard |
+|---|---:|---:|
+| Before | 110/1745 (6.3 %) | 220/1688 (13.0 %) |
+| With centred volleys and countdowns | 107/1746 (6.1 %) | 168/1715 (9.8 %) |
+
+## Combat rendering and side panels (2026-12-25)
+
+- Empty bytes on small aliens no longer carry a palette bit. Flying
+  aliens skip transparent wing bytes during both drawing and erasing.
+  The formation pass walks both indices together and uses one bit per
+  changed row. The projectile loop retains the shot column across misses.
+- The HUD compares 27 keys per page, including the equipped weapon.
+  The left panel shows GUN 1–3, five ticks each for speed and shot
+  capacity, the base duration in seconds and a green lamp beside each
+  collected EXTRA letter. The right panel centres the timed bonus labels
+  and groups the rank and six marks.
+- [ImageGen source and prompt](art/README.md). Each pair of rails
+  occupies 512 bytes in WG2.AUX. A shared divider and the full reactor
+  at the bottom fit in the original allocation. Mirroring colour cells
+  keeps both sides the same hue.
+- The screen test checks weapon changes on both pages, including a
+  change with all other panel values held still. The joystick test
+  starts its forced late flip at a known blank so that a full throw
+  has enough time to finish.
+
+On an emulated enhanced //e the mean render cost fell from 23,306 to
+21,709 cycles (6.9 %) in `tools/profile.py --level 97 --wait 320 --frames 120`.
+The ten-shot bench had no late frames in 300. The heavier triple-shot,
+autofire test still exceeds the frame budget at times. Each column sums
+the same three starts in `tests/test_long.py`.
+
+| Late frames | Without card | Mockingboard |
+|---|---:|---:|
+| Level 97 before | 173/1712 (10.1 %) | 326/1631 (20.0 %) |
+| Level 97 with the new panels | 110/1745 (6.3 %) | 220/1688 (13.0 %) |
+| Boss 25 with the new panels | 20/1789 | 31/1785 |
+| Boss 100 with the new panels | 38/1781 | 100/1751 |
+
+The 6502 matched the model through the end of the campaign and into
+the next loop. All 391 sampled HGR frames matched a full redraw,
+including the demo and Meteor Storm. All 13 emulated //e and //c clock
+configurations passed. Physical hardware remains untested.
+
+## Boss fights and practice (2026-12-25)
+
+- Press 1–4 at the title to practise levels 25, 50, 75 or 100 with the
+  starting ship and the selected difficulty. Victory, defeat and Escape
+  return to the menu. Practice never enters a score or unlocks a mode.
+- Each blue gun takes six shots and pays 500 points once, subject to the
+  multiplier. Breaking it removes its straight and diagonal bombs. The
+  centre fires first when slots are scarce. Its aimed shot remains active.
+  The core can still be killed directly and clears all bombs on defeat.
+- The top line shows level and mode in regular play. Boss fights show
+  remaining core HP between the two gun gauges. Both pages track which
+  guns are still visible. The boss renderer copies nine bytes per row
+  with separate areas for each gun on the bottom six rows.
+- The demo now runs for 2,368 steps, through the boss and the extra life.
+  The model's pilot finished the four boss stages from a fresh start in
+  634, 615, 604 and 612 steps, respectively.
+
+Late frames across three starts on the emulated //e with triple shot,
+ten projectiles and autofire. Level 97 regressed compared with the
+previous pass, especially with a Mockingboard. The boss fights stayed
+within the frame limits in `tests/test_long.py`.
+
+| Scene | Without card | Mockingboard |
+|---|---:|---:|
+| Level 97 | 173/1712 | 326/1631 |
+| Boss 25 | 25/1788 | 44/1779 |
+| Boss 100 | 76/1762 | 178/1711 |
+
+## Aiming, dodging and frame timing (2026-12-25)
+
+- Z/X or a partial stick deflection moves the ship one cell per step,
+  even at S5. Arrows, J/L and full deflection keep the speed upgrade.
+  Combat and Meteor Storm share the same movement code and keep separate
+  right limits. Each side of the calibrated stick has its own thresholds.
+- The ship stays visible under protection. A green arc pulses over the
+  last 30 steps of the longer of the shield and invulnerability timers.
+- A bomb can pass above a wing or between the engines. The 6502 and model
+  check the occupied rows of each vulnerable column, tested against the
+  ship drawing at 91 bomb positions. Pickup and alien contact are unchanged.
+- The //e samples the stick on late frames when there is time before the
+  next blank. Skip empty alien slots in the movement loop and save the
+  flying list index only when a shot overlaps a target.
+
+Late frames on the emulated //e before and after this pass. Each cell sums
+the three starts in `tests/test_long.py` with triple fire, ten projectiles
+and invulnerability. The video clock still drives the logic in refresh pairs.
+
+| Scene | Without card, before → after | Mockingboard, before → after |
+|---|---:|---:|
+| Level 97 | 182/1707 → 153/1722 | 326/1629 → 274/1660 |
+| Boss 25 | 44/1778 → 25/1789 | 81/1759 → 47/1777 |
+| Boss 100 | 145/1728 → 86/1757 | 342/1627 → 193/1704 |
+
+In a separate stress test against boss 100, `stick_response` switches
+between centre and full deflection every frame for 400 frames. The number
+of outdated stick positions at the next tick fell from 48 to 7 without
+a card and from 127 to 22 with the Mockingboard. A paddle read interrupted
+by music or cut short by the next blank still keeps the previous sample.
+
+## Controls and pacing (2026-12-25)
+
+- EASY repeats held fire every 10 steps. AUTO FIRE repeats every 4 steps
+  in every mode. A tap can wait up to 3 steps for a free projectile slot.
+  A partial volley counts as fired.
+- P or button 1 pauses and resumes combat and Meteor Storm. The video clock
+  and music continue. The ship, shots and timers wait for the player.
+- FREEZE used to stop the next wave off screen for up to 90 seconds.
+  Entrances now advance while the player has nothing in range to shoot.
+- The 30-step teleport overlaps the last drops. The ship can collect them
+  safely and keeps its remaining bonus time. The next level waits for any
+  outstanding drops and ship explosion. Its first pair launches immediately.
+- Replayed the demo through the boss of level 25 and its extra life
+  (2,250 steps). The shorter transitions brought level 26 into the old
+  recording window and its extra moves exceeded the space at $0800.
+
+Time to the first visible target in the model, in logic steps (30/s NTSC).
+For the level change, start on an empty level 1 with all waves launched.
+The coin starts at row 10 above the ship and pays 50 credits in both runs.
+
+| Scene | Before | After |
+|---|---:|---:|
+| Level 1 to 2, no drops | 99 | 50 |
+| Level 1 to 2, last coin | 178 | 99 |
+| Start level 1 under FREEZE, T3 | 930 | 30 |
+| Start level 1 under FREEZE, T9 | 2,730 | 30 |
+
 The finished lots and the bug hunts, moved out of [TODO.md](TODO.md) on 2026-11-16.
 
 ## Lot 0 — preparation (done, 2026-10-22)

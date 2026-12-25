@@ -17,15 +17,15 @@
 ; wobbled with the frame rate, heard by the user on 2026-10-23.) The handler
 ; enters aux memory by tr_tick, then writes the registers that changed
 ; (shadows: chip 1 belongs to the handler, chip 2 to sound_frame); it keeps
-; mb_chip. A tick takes ~1 500-3 000 cycles: the handler scans the //e VBL
-; on entry and on exit (_a2_vbl_scan, atomic) so no blank goes unseen.
+; mb_chip. Long phrase changes can span a blank. Scan on entry,
+; between decode and register writes, and on exit (_a2_vbl_scan, atomic).
 ; S turns the music off / on (the song pauses), never the effects.
 ; The interrupt service is dev/lib/apple2/mb_irq.asm (extracted from here,
 ; 2026-10-31), included four times so each routine stays where it was.
 
 MUS_PERIOD = 1020484 / MUS_HZ - 2   ; T1 latch (free run: latch + 2 cycles)
 MB_IRQ_PERIOD = MUS_PERIOD
-MB_IRQ_TICK = tr_tick            ; one PT3 tick in aux memory...
+MB_IRQ_TICK = music_tick_scan    ; PT3 tick, scan, then write the AY
 MB_IRQ_FRAME = AY_REGISTERS      ; ...then its frame out to chip 1
 MB_IRQ_GATE = music_on           ; S: the song pauses
 MB_IRQ_SCAN = 1
@@ -35,7 +35,12 @@ mb_irq_ticks = mus_ticks
 mb_irq_ptr = ptr
 
 .importzp AY_REGISTERS
-.import pt3_init_song, pt3_tick
+.import pt3_init_song, score_tick
+.exportzp music_request, music_active
+.export cue_entry, cue_next
+.zeropage
+music_request: .res 1           ; only the frame loop writes the requested cue
+music_active:  .res 1           ; only the audio interrupt changes it in play
 
 .bss
 audio_slot:  .res 1             ; Mockingboard slot, 0 = speaker
@@ -48,8 +53,19 @@ mus_ticks:   .res 1             ; music interrupts served (timing.s's paddle
 music_on:    .byte 1
 
 .code
+; Start only once. The Disk II driver can mask interrupts for the whole
+; initial HIGHSCORES read, so no PT3 note should precede that read.
+start_clocks:
+        jsr sound_init           ; before the //c clock (Mockingboard 4c)
+        jmp timing_init
+
 ; Before the //c clock: waking a Mockingboard 4c may hide the slot 4 mouse.
 sound_init:
+        stz music_request
+        lda #$FF                ; force the first downbeat
+        sta music_active
+        lda #DUET_EVENT_SLICES   ; speaker song position survives overlay swaps
+        sta sh_sl
         jsr mb_detect
         sta audio_slot
         stz sfx_ptr+1
@@ -83,15 +99,76 @@ sound_toggle:
         rts
 
 ; mb_hush: the music's chip silent, its shadows forgotten: the next tick
-; writes every register again. Also before a disk access (front.s): ProDOS's
-; Disk II driver masks interrupts the whole time, a note held ~1 s otherwise.
+; writes every register again. The initial disk load precedes start_clocks.
 .include "mb_irq.asm"
-mus_hush := mb_hush
 
 sound_shutdown:
         stz spk_period           ; falls into mb_irq_stop: silence, timer 1
 mus_stop := mb_irq_stop          ; and its interrupt off, DEALLOC_INTERRUPT
 .include "mb_irq.asm"
+
+; Publish one byte after all logic steps, never a partial game state.
+; The title and shop publish their own cues while the frame loop waits.
+.assert CUE_FLIGHT = 0 && CUE_DOOM = CUE_RAY+3, error, "music cue order"
+music_select:
+        lda audio_slot
+        beq cue_done
+        ldx #CUE_REST
+        lda paused
+        bne ms_put
+        ldx #CUE_OVER
+        lda game_over
+        bne ms_put
+        ldx #CUE_LOSS
+        lda ship_state
+        bne ms_put
+        ldx #CUE_WIN
+        lda boss_boom
+        bne ms_put
+        lda phase
+        beq ms_live
+        lda lkind
+        cmp #LK_BOSS
+        beq ms_put
+        ldx #CUE_CLEAR
+        bra ms_put
+ms_live:
+        ldx #CUE_CHASE
+        lda storm
+        bne ms_put
+        ldx #CUE_NOVA
+        lda chain
+        cmp #NOVA_KILLS
+        beq ms_put
+        lda boss_hp
+        beq ms_wave
+        ldx #CUE_RAGE
+        cmp #21                  ; the last twenty core hits
+        bcc ms_put
+        lda level                ; 24/49/74/99 -> 0/1/2/3
+        lsr
+        lsr
+        lsr
+        lsr
+        lsr
+        clc
+        adc #CUE_RAY
+        tax
+        bra ms_put
+ms_wave:
+        ldx #CUE_CHASE
+        lda hurry
+        bne ms_put
+        lda lkind
+        cmp #LK_KAMI
+        beq ms_put
+        ldx #CUE_BONUS
+        cmp #LK_BONUS
+        beq ms_put
+        ldx #CUE_FLIGHT
+ms_put: stx music_request
+cue_done:
+        rts
 
 ; Once a frame, after the flip.
 sound_frame:
@@ -172,7 +249,12 @@ sf_done:
 
 ; ProDOS interrupt handler (mb_irq.asm): C = 0 if timer 1 of the
 ; Mockingboard's VIA fired. One PT3 tick (aux memory), the changed registers
-; of chip 1 written.
+; of chip 1 written. On a change of phrase the decode can take 3,600
+; cycles, then the AY writes another 1,000. Sample the beam between
+; them too, after tr_tick has switched both banks back to main RAM.
+music_tick_scan:
+        jsr tr_tick
+        jmp _a2_vbl_scan
 mus_irq := mb_irq_handler
 .include "mb_irq.asm"
 irq_ack := mb_irq_ack            ; (tests: the ticks by their PC)
@@ -190,7 +272,7 @@ tr_init:
 tr_tick:
         sta $C005
         sta $C003
-        jsr pt3_tick
+        jsr score_tick
 tr_main:
         sta $C002                ; back to main
         sta $C004

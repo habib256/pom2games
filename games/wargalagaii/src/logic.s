@@ -2,7 +2,7 @@
 ; tools/model.py is its bit-exact reference (tests/test_game.py compares the
 ; two step by step). Order: ship, shots, new shots (weapon, autofire),
 ; bombs, falling objects, stars, entry waves, formation sway, dive launcher,
-; aliens (all frozen by the freeze bonus but for explosions), flying list,
+; aliens (freeze holds the action while there is a target), flying list,
 ; shots against aliens (and drops), the ship against bombs then aliens,
 ; pickups, enemy fire, ship and bonus timers. Included by game.s. Meteor
 ; Storm has its own step (storm.s, lot 8).
@@ -18,6 +18,9 @@ logic_step:
 :       inc step_count
         bne :+
         inc step_count+1
+:       lda hit_t
+        beq :+
+        dec hit_t
 :       lda storm
         beq :+
         jsr storm_step
@@ -26,24 +29,8 @@ logic_step:
         ora game_over
         sta tmp2
         bne ship_done
-        lda move_dir
-        beq ship_done
-        bmi ship_left
-        lda ship_c               ; speed: s_level + 1 cells
-        sec
-        adc s_level
-        cmp #SHIP_MAX+1
-        bcc :+
-        lda #SHIP_MAX
-:       sta ship_c
-        bra ship_done
-ship_left:
-        lda ship_c
-        clc                      ; - s_level - 1
-        sbc s_level
-        bcs :+
-        lda #0
-:       sta ship_c
+        ldx #SHIP_MAX
+        jsr move_ship
 ship_done:
         ldx #MAX_SHOTS-1         ; shots climb (and drift: dx); off = free
 shots:  lda shot_y,x
@@ -66,34 +53,37 @@ shot_free:
 shot_next:
         dex
         bpl shots
-        lda autofire_t           ; autofire: a volley every AUTO_GAP steps
-        ora autofire_t+1         ; while fire is held
-        beq :+
-        lda fire_held
-        beq :+
-        lda auto_cnt
-        bne :+
-        lda #1
-        sta fire_req
-:       lda auto_cnt
-        inc a
-        and #AUTO_GAP-1
-        sta auto_cnt
-        lda fire_req
-        beq bombs
-        stz fire_req
-        lda tmp2                 ; no shot while dead or teleporting
-        ora phase
-        bne bombs
-        jsr volley
-bombs:  ldx #E_SHOTS-1           ; bombs fall; off the bottom = free
+        jsr fire_weapon
+bombs:  ldx bomb_count
+        dex                      ; bombs fall; off the bottom = free
 bomb_fall:
         lda e_y,x
         beq bomb_next
-        lda e_c,x                ; (the boss's drift sideways)
+        lda e_den,x
+        beq fixed_dx
+        lda e_err,x
+        clc
+        adc e_run,x
+@advance:
+        cmp e_den,x
+        bcc @save
+        sbc e_den,x
+        pha
+        lda e_c,x
         clc
         adc e_dx,x
         sta e_c,x
+        pla
+        bra @advance
+@save:  sta e_err,x
+        lda e_c,x
+        bra check_dx
+fixed_dx:
+        lda e_c,x
+        clc
+        adc e_dx,x
+        sta e_c,x
+check_dx:
         cmp #FIELD_CELLS
         bcs bomb_free
         lda e_y,x
@@ -138,11 +128,23 @@ stars:  ldx #NSTARS-1            ; three speeds; a star leaving the bottom
 :       sta star_y,x
         dex
         bpl :---
+        stz fly_bottom
         stz nfly                 ; the alien moves list the flying ones
-        lda freeze_t
+        lda phase                ; the field is safe, collect the last drops
+        beq :+
+        lda ship_state
+        ora game_over
+        jne end_step
+        jsr pickups
+        jmp end_step
+:       lda freeze_t
         ora freeze_t+1
         beq thawed
-        ldx #NALIENS-1           ; frozen: explosions go on, nothing moves
+        jsr freeze_target
+        bcs :+
+        jsr launch               ; advance the entrance until there is a target
+        bra move_aliens
+:       ldx #NALIENS-1           ; frozen: explosions go on, nothing moves
 frozen: lda a_state,x
         cmp #ST_BOOM
         bne :+
@@ -164,9 +166,12 @@ fz_next:
 thawed: jsr launch
         jsr sway
         jsr dive
+move_aliens:
+        jsr _a2_vbl_scan         ; keep counting during a two-step catch-up
         ldx #NALIENS-1
 th_alien:
         lda a_state,x            ; a small seated alien: nothing to do
+        beq :++                  ; empty slots are common on boss levels
         cmp #ST_FORM             ; (inline: most of them)
         bne :+
         lda a_big,x
@@ -174,13 +179,22 @@ th_alien:
 :       jsr alien
 :       dex
         bpl th_alien
+        lda freeze_t
+        ora freeze_t+1
+        bne moved_all
         jsr boss_move
         jsr hurry_move
 moved_all:
         lda boss_boom
         beq :+
         dec boss_boom
+        beq :+
+        lda boss_boom
+        and #BOOM_T-1
+        bne :+
+        jsr boss_burst
 :
+        jsr _a2_vbl_scan
         lda nohit                ; test bench only: shots pass through
         bne :+++
         ldx #MAX_SHOTS-1
@@ -209,9 +223,88 @@ fired:  lda freeze_t
         cmp #LK_BONUS
         beq :+
         jsr enemy_fire
-:       jsr ship_timers
+:
+end_step:
+        jsr ship_timers
         jsr level_step
 logic_done:
+        rts
+
+; A shot stopped by armour leaves a short spark at its leading end.
+; Bound the work on a triple volley to one flash, even with NOVA active.
+impact:
+        lda shot_y,x
+        sta hit_y
+        stz shot_y,x
+        phy
+        ldy shot_c,x
+        lda cell_byte,y
+        sta hit_col
+        ply
+        lda #3
+        sta hit_t
+        rts
+
+; X = last ship cell (the storm needs room for its gauge). Preserve tmp2,
+; which tells both fire_weapon and ss_held whether the ship is alive.
+move_ship:
+        ldy move_dir
+        beq ms_done
+        bmi ms_left
+        stx tmp
+        lda #0
+        cpy #2
+        beq :+
+        lda s_level
+:       sec                      ; one cell, plus the gauge at full speed
+        adc ship_c
+        cmp tmp
+        bcc ms_store
+        txa
+        bra ms_store
+ms_left:
+        stz tmp
+        cpy #$FE
+        beq :+
+        lda s_level
+        sta tmp
+:       lda ship_c
+        clc                      ; subtract one more than tmp
+        sbc tmp
+        bcs ms_store
+        lda #0
+ms_store:
+        sta ship_c
+ms_done:
+        rts
+
+; C set if the player can shoot something. Do not spend the entire FREEZE
+; staring at an empty field, an off-screen entrance or a diver below the gun.
+freeze_target:
+        lda boss_hp
+        bne ft_yes
+        ldx #NALIENS-1
+ft_scan:
+        lda a_state,x
+        beq ft_next
+        cmp #ST_BOOM
+        beq ft_next
+        jsr shown_x
+        bcc ft_next
+        lda a_y,x
+        cmp #SHIP_Y
+        bcc ft_yes
+        lda a_big,x              ; top of a big alien is 8 rows above a_y
+        beq ft_next
+        lda a_y,x
+        cmp #SHIP_Y+8
+        bcc ft_yes
+ft_next:
+        dex
+        bpl ft_scan
+        clc
+        rts
+ft_yes: sec
         rts
 
 ; The ship's explosion (then a respawn or GAME OVER), its invulnerability,
@@ -233,12 +326,22 @@ over:   lda #1
         lda #EV_OVER
         tsb snd_ev
         bra timers
-invul:  lda invul_t
+invul:  lda phase
+        bne timers
+        lda invul_t
         beq timers
         dec invul_t
 timers: lda pick_t                ; the pickup's name
         beq :+
         dec pick_t
+:       lda phase                ; save timed bonuses for the next fight
+        beq :+
+        rts
+:       lda nova_t
+        beq :+
+        dec nova_t
+        bne :+
+        stz chain
 :       ldx #autofire_t-autofire_t  ; the timed bonuses (consecutive words)
         jsr tick16
         ldx #mult_t-autofire_t
@@ -253,14 +356,28 @@ timers: lda pick_t                ; the pickup's name
         jmp tick16
 
 ; The level: playing until every wave is in and every alien gone, then
-; TELEPORT_T steps of teleport (no shots, bombs, objects), then the next.
+; TELEPORT_T steps of teleport, extended until the last pickup falls and
+; any ship explosion finishes (no shop or level unlock on the final death).
 level_step:
         lda game_over            ; (levels went on behind GAME OVER)
         jne ls_done
         lda phase
-        beq ls_play
+        jeq ls_play
         dec clear_t
         jne ls_done
+        lda practice             ; keep the victory banner up until the title
+        beq :+
+        sta quit
+        inc clear_t
+        rts
+:
+        lda ship_state
+        bne tp_hold
+        ldx #N_OBJ-1
+:       lda obj_y,x
+        bne tp_hold
+        dex
+        bpl :-
         stz phase
 ; The teleport is over: a sub-game whose icon was caught (lot 8), then the
 ; shop, then the next level (each one comes back here when it ends).
@@ -304,7 +421,13 @@ next_level:
         inc a
         beq :+
         sta loop
-:       jmp setup_level
+:       jsr setup_level
+        lda #1                   ; the LEVEL banner already gave warning
+        sta entry_t
+        rts
+tp_hold:
+        inc clear_t
+        rts
 ls_play:
         inc level_t              ; (saturates at $FFFF)
         bne :+
@@ -335,11 +458,6 @@ ls_clear:
         lda boss_hp              ; (the boss, down and burnt out)
         ora boss_boom
         bne ls_done
-        ldx #N_OBJ-1             ; objects still falling hold the end (the
-:       lda obj_y,x              ; boss's life and coin were wiped half-way
-        bne ls_done              ; down, bug hunt 6)
-        dex
-        bpl :-
         ldx #NALIENS-1
 :       lda a_state,x
         bne ls_done
@@ -360,22 +478,29 @@ ls_clear:
         bne :+
         dec perfects             ; (255 at most)
 :
-ls_over:                         ; (also the Meteor Storm icon, storm.s)
+        bra ls_over              ; the boss's life and coin can still fall
+meteor_over:                     ; the Meteor Storm icon ends the level now
+        ldx #N_OBJ-1
+:       stz obj_y,x
+        dex
+        bpl :-
+ls_over:
         lda #1
         sta phase
         stz hurry
+        stz fire_buf
         lda #TELEPORT_T
-        sta clear_t
+        ldx practice
+        beq :+
+        lda #60                  ; two seconds of BOSS DOWN at 30 Hz
+:       sta clear_t
         ldx #MAX_SHOTS-1
 :       stz shot_y,x
         dex
         bpl :-
+clear_bombs:
         ldx #E_SHOTS-1
 :       stz e_y,x
-        dex
-        bpl :-
-        ldx #N_OBJ-1
-:       stz obj_y,x
         dex
         bpl :-
 ls_done:
@@ -698,16 +823,26 @@ sl_set: lda #0                   ; boss levels: only waves 3 and 4 (escorts)
 :       stz w_kills,x
         dex
         bpl :-
+        ldx #6
         lda lkind
         cmp #LK_BOSS
         bne :+
+        ldx #E_SHOTS
+        stx bomb_count
         jmp boss_setup
-:       rts
+:       stx bomb_count
+        rts
 
 ; ---------------------------------------------------------------------------
 ; The boss. n = level / 25 + 4 * loop (saturated at 22: every bound
-; reached): hp = 30 + 10 n (at most 250), gap = max(16, 40 - 5 n).
+; reached): hp = 60 + 20 n (at most 250), gap = max(16, 40 - 5 n).
 boss_setup:
+        stz boss_wave
+        lda #BOSS_Y
+        sta boss_y
+        lda #GUN_HP
+        sta boss_gun
+        sta boss_gun+1
         lda loop
         cmp #6
         bcc :+
@@ -739,6 +874,8 @@ boss_setup:
         lda #125
 :       asl
         sta boss_hp
+        lsr
+        sta boss_half
         lda tmp                  ; 5 n
         asl
         asl
@@ -762,15 +899,82 @@ boss_setup:
         sta boss_mv
         rts
 
+; Phase two starts at half the original core HP, including later loops.
+boss_phase:
+        ldx #$FF
+        lda boss_half
+        cmp boss_hp
+        bcc @save
+        lda level
+        lsr
+        lsr
+        lsr
+        lsr
+        lsr
+        tax                      ; levels 24, 49, 74, 99 -> 0..3
+        cpx #3
+        bne @save
+        lda #BOSS_Y+8
+        sta boss_y
+@save:  stx boss_action
+        rts
+
+phase_spread:
+        ldx boss_action
+        bmi @done
+        beq @done
+        dex
+        beq @claw
+        dex
+        beq @moth
+        lda #36                  ; DOOM: low wall
+        bra @angles
+@claw:  lda #32                  ; CLAW: both pairs close inward
+@angles:sta tmp
+@done:  rts
+@moth:  lda boss_wave
+        beq @done
+        lda tmp
+        pha
+        ldx #19                  ; two non-seating escorts on alternate waves
+:       lda a_state,x
+        bne :+
+        txa
+        and #1
+        tay
+        jsr en_small
+        lda #<flypast
+        sta a_plo,x
+        lda #>flypast
+        sta a_phi,x
+        lda #ST_PASS
+        sta a_state,x
+:       dex
+        cpx #18
+        bcs :--
+        pla
+        sta tmp
+        rts
+
 ; A cell every BOSS_STEP steps (lot 10c), bouncing at the walls; a
-; rosette every boss_gap steps, an aimed bomb half-way.
+; spread every boss_gap steps, an aimed bomb half-way.
 boss_move:
         lda boss_hp
-        beq bm_done
+        jeq bm_done
+        jsr boss_phase
         dec boss_mv
         bne bm_fire
         lda #BOSS_STEP
-        sta boss_mv
+        ldx boss_action
+        bpl :+
+        ldx level
+        cpx #99
+        bne @speed
+        asl                      ; DOOM cruises until it dives
+        bra @speed
+:       bne @speed
+        lsr                      ; RAY sweeps twice as fast
+@speed: sta boss_mv
         jsr bm_leap
         tay                      ; 1 <= x <= BOSS_MAX_X?
         dey
@@ -786,42 +990,102 @@ bm_fire:
         clc
         adc #BOSS_CELLS/2
         sta b_c                  ; its middle
-        lda #BOSS_Y+BOSS_H
+        lda boss_y
+        clc
+        adc #BOSS_H
         sta b_y
         dec boss_t
         bne bm_aim
         lda boss_gap
         sta boss_t
-        lda #<-2                 ; the rosette: dx -2..2
-:       sta b_dx
-        phx
-        jsr bomb
-        plx
-        lda b_dx
-        inc a
-        cmp #3
-        bne :-
+        stz b_dx                 ; core first, even with one slot left
+        jsr spread_bomb
+        lda level                ; 24, 49, 74, 99 -> 0, 8, 16, 24
+        lsr
+        lsr
+        and #$18
+        sta tmp
+        lda boss_wave
+        asl
+        asl
+        ora tmp
+        sta tmp
+        lda boss_wave
+        eor #1
+        sta boss_wave
+        jsr phase_spread
+        ldx #0                   ; distinct muzzles so bombs never start stacked
+bm_gun: txa
+        and #1
+        tay
+        lda boss_gun,y
+        beq :+
+        lda gun_cell,x
+        clc
+        adc boss_x
+        sta b_c
+        txa
+        ora tmp
+        tay
+        lda gun_dx,y
+        sta b_dx
+        jsr spread_bomb          ; keeps X
+:       inx
+        cpx #4
+        bne bm_gun
 bm_done:
         rts
+gun_cell: .byte 4, 19, 1, 22
 bm_aim: lda boss_gap
         lsr
         cmp boss_t
         bne bm_done
         ; fall through
-; A bomb at (b_y, b_c) drifting one cell a step towards the ship's middle.
+; Snapshot the target once. Distribute the horizontal distance over
+; ceil((SHIP_Y - b_y) / bomb_dy) steps using an integer error accumulator.
 aim_bomb:
-        lda ship_c               ; aimed: towards the ship's middle
+        lda ship_c
         clc
         adc #3
-        cmp b_c
-        beq :+
-        lda #1
-        bcs :+                   ; (ship middle > boss middle: carry set)
-        lda #$FF
-:       bne :+
-        lda #0
-:       sta b_dx
-        jmp bomb
+        ldy #1
+        sec
+        sbc b_c                 ; preserve Z for a straight shot
+        bcs :+
+        ldy #$FF
+        eor #$FF
+        inc a
+:       sta tmp
+        bne :+
+        ldy #0
+:       sty b_dx
+        ldy #12
+        lda boss_hp
+        beq @normal
+        dey
+        lda e_y,y
+        beq @ready
+        dey
+        lda e_y,y
+        bne @full
+        bra @ready
+@normal:
+        jsr bomb_slot
+        bmi @full
+@ready: jsr bomb_store
+        lda tmp
+        sta e_run,y
+        lda #SHIP_Y-1
+        sec
+        sbc b_y
+        ldx #0
+:       inx
+        sbc bomb_dy
+        bcs :-
+        txa
+        sta e_den,y
+        lsr
+        sta e_err,y
+@full:  rts
 
 ; The hurry-up saucer: 2 cells a step along the top, bouncing, out of
 ; reach; an aimed bomb every HURRY_FIRE steps.
@@ -846,7 +1110,7 @@ hurry_move:
         sta b_c
         lda #HURRY_Y+ALIEN_H
         sta b_y
-        bra aim_bomb
+        jmp aim_bomb
 hm_next:                         ; A = h_x + 2 * h_dir
         lda h_dir
         asl
@@ -873,6 +1137,9 @@ boss_down:
         lda #BOSS_BOOM_T
         sta boss_boom
         phx
+        stz boss_gun
+        stz boss_gun+1
+        jsr clear_bombs          ; the killing hit also protects the ship
         ldy #NALIENS-1
 :       lda a_state,y
         beq :+
@@ -881,7 +1148,10 @@ boss_down:
         jsr explode
 :       dey
         bpl :--
-        lda #BOSS_Y+8            ; the drops, slots 0 and 1
+        jsr boss_burst
+        lda boss_y               ; the drops follow DOOM down
+        clc
+        adc #8
         sta obj_y
         sta obj_y+1
         lda #K_LIFE
@@ -897,6 +1167,29 @@ boss_down:
         dec a
         sta obj_k+1
         plx
+        rts
+
+; Four spare alien slots, re-used every eight steps until the flash ends.
+.assert BOOM_T = 8, error, "burst cadence"
+boss_burst:
+        lda boss_boom
+        lsr
+        tax
+        ldy #3
+:       dex
+        lda burst_x,x
+        clc
+        adc boss_x
+        sta a_x,y
+        lda boss_y
+        sec
+        sbc #BOSS_Y
+        clc
+        adc burst_y,x
+        sta a_y,y
+        jsr explode
+        dey
+        bpl :-
         rts
 
 ; A 16-bit timer at game_vars+X: one step less if not 0. C = 1 and Z = 1 if
@@ -915,21 +1208,90 @@ tick16: lda autofire_t,x
 :       clc                      ; already 0 (Z = 1, C = 0)
         rts
 
-; Fire a volley of the weapon: each of its shots takes the last free slot
-; under the limit; none left, the rest of the volley is lost.
-volley: lda weapon
-        tay
-        lda wpn_count,y
-        sta cnt
-        lda wpn_first,y
-        tay
-        stz tmp                  ; shots fired
-vl_shot:
+; A tap overrides the hold cadence. If all slots are busy, retry for
+; FIRE_BUFFER more steps. Holding the button never queues a delayed tap.
+fire_weapon:
+        lda tmp2                 ; exploding or game over
+        ora phase
+        beq :+
+        stz fire_req
+        stz fire_buf
+        stz auto_cnt
+        rts
+:       lda auto_cnt
+        cmp #EASY_GAP
+        bcs :+
+        inc auto_cnt
+:       lda fire_req
+        beq :+
+        stz fire_req
+        lda #FIRE_BUFFER+1
+        sta fire_buf
+:       lda fire_buf
+        beq fw_held
+        dec fire_buf
+        bra volley
+fw_held:
+        lda fire_held
+        ora trigger
+        beq fw_done
+        lda chain
+        cmp #NOVA_KILLS
+        beq fw_auto
+        lda autofire_t
+        ora autofire_t+1
+        beq :+
+fw_auto:
+        lda auto_cnt
+        cmp #AUTO_GAP
+        bcs volley
+        rts
+:       lda trigger
+        bne fw_slow
+        lda mode                 ; EASY only ($FF), demo always NORMAL
+        bpl fw_done
+        lda demo
+        bne fw_done
+fw_slow:
+        lda auto_cnt
+        cmp #EASY_GAP
+        bcs volley
+fw_done:
+        rts
+
+; Reserve up to three slots in one descending pass. Fire the pattern
+; that fits: centre, parallel pair or fan. The first projectile still
+; gets the highest free slot (collision order).
+volley:
+        lda chain
+        cmp #NOVA_KILLS
+        bne :+
+        lda #2                   ; temporary fan, no change to the bought gun
+        ldx #MAX_SHOTS
+        bra vl_start
+:       lda weapon
         ldx shot_limit
-:       dex
-        bmi vl_done
+vl_start:
+        sta tmp
+        ldy #0
+vl_find:
+        dex
+        bmi vl_ready
         lda shot_y,x
-        bne :-
+        bne vl_find
+        phx
+        iny
+        cpy tmp                  ; weapon 0..2 requests 1..3 projectiles
+        bcc vl_find
+        beq vl_find
+vl_ready:
+        tya
+        beq vl_done              ; no room: keep any buffered tap
+        sty cnt
+        lda wpn_last-1,y
+        tay
+vl_shot:
+        plx
         lda #SHOT_Y0
         sta shot_y,x
         lda ship_c
@@ -938,16 +1300,15 @@ vl_shot:
         sta shot_c,x
         lda wpn_dx,y
         sta shot_dx,x
-        inc tmp
-        iny
+        dey
         dec cnt
         bne vl_shot
-vl_done:
-        lda tmp                  ; a sound only for a shot fired
-        beq :+
+        stz fire_buf             ; even a partial volley counts as fired
+        stz auto_cnt
         lda #EV_SHOT             ; sound.s (not logic state)
         tsb snd_ev
-:       rts
+vl_done:
+        rts
 
 ; ---------------------------------------------------------------------------
 ; Shot X against the aliens. Seated ones: the one formation row its rows can
@@ -963,19 +1324,27 @@ shoot:  lda boss_hp                ; the boss first
         adc #BOSS_CELLS-1
         cmp shot_c,x
         bcc sh_grid
-        lda shot_y,x             ; rows y..y+5 meet BOSS_Y..BOSS_Y+BOSS_H-1
-        cmp #BOSS_Y+BOSS_H
+        lda shot_y,x
+        clc
+        adc #SHOT_H-1
+        sec
+        sbc boss_y
+        cmp #BOSS_H+SHOT_H-1
         bcs sh_grid
-        cmp #BOSS_Y-SHOT_H+1
-        bcc sh_grid
-        stz shot_y,x             ; the claws swallow it, the core bleeds
         lda shot_c,x
         sec
         sbc boss_x
+        ldy #0
+        cmp #GUN_WIDTH
+        bcc sh_gun
+        iny
+        cmp #BOSS_CELLS-GUN_WIDTH
+        bcs sh_gun
         cmp #BOSS_CORE0
-        bcc :+
+        bcc sh_armour
         cmp #BOSS_CORE1+1
-        bcs :+
+        bcs sh_armour
+        jsr impact
         dec boss_hp
         lda #$10                 ; BCD 10
         stz pts_hi
@@ -986,6 +1355,26 @@ shoot:  lda boss_hp                ; the boss first
         bne :+
         jmp boss_down
 :       rts
+sh_armour:
+        stz shot_y,x             ; inert armour absorbs without a damage flash
+        rts
+sh_gun: lda boss_gun,y
+        beq :+                   ; the opening under a broken gun is clear
+        jsr impact
+        lda boss_gun,y
+        dec a
+        sta boss_gun,y
+        beq sh_break
+        lda #EV_ARMOUR
+        tsb snd_ev
+:       rts
+sh_break:
+        lda #EV_KILL
+        tsb snd_ev
+        lda #$05                 ; BCD 500, with the usual multiplier
+        sta pts_hi
+        lda #0
+        jmp add_points
 sh_grid:
         ldy shot_y,x
         lda shot_frow,y
@@ -1020,57 +1409,72 @@ sh_grid:
         lda a_big,y              ; (a big one: through the list)
         bne sh_fly
         stz shot_y,x
-        jsr explode
+        jsr shot_kill
         lda #$50                 ; BCD 50
         stz pts_hi
         jsr add_points
         jmp drop
-sh_fly: ldy #0
-fly_shot:
-        cpy nfly
-        jeq sh_done
-        phy
-        lda shot_c,x             ; fl_x0 <= c <= fl_x1 (Y = list position)
-        cmp fl_x0,y
-        jcc fly_miss
-        lda fl_x1,y
-        cmp shot_c,x
-        jcc fly_miss
-        lda fl_y1,y              ; y <= fl_y1, y + 5 >= fl_y0
+sh_fly: lda fly_bottom           ; 0 also rejects an empty list
         cmp shot_y,x
-        jcc fly_miss
+        bcc sh_done
+        ldy #0
+        lda shot_c,x             ; fl_x0 <= c <= fl_x1 (Y = list position)
+fly_shot:
+        cmp fl_x0,y
+        bcc fly_miss
+        cmp fl_x1,y
+        beq :+
+        bcs fly_miss
+:       lda fl_y1,y              ; y <= fl_y1, y + 5 >= fl_y0
+        cmp shot_y,x
+        bcc fly_reload
         lda shot_y,x
         clc
         adc #SHOT_H-1
         cmp fl_y0,y
-        jcc fly_miss
+        bcc fly_reload
+        phy                      ; only save the list index on overlap
         lda fly_list,y
         tay
         jsr is_target            ; still a target (not shot this step)?
-        jcc fly_miss
-        stz shot_y,x
+        bcs fly_hit
+        ply
+fly_reload:
+        lda shot_c,x             ; horizontal misses still have C in A
+fly_miss:
+        iny
+        cpy nfly
+        bne fly_shot
+sh_done:
+        rts
+fly_hit:
+        pla                      ; finished with the list
         lda a_big,y
         beq fs_small
         lda a_hp,y               ; a big one: two hits
         dec a
         sta a_hp,y
         beq :+
-        lda #EV_ARMOUR           ; dented (sound only)
+        jsr impact
+        lda #EV_ARMOUR
         tsb snd_ev
-        ply
         rts
-:       jsr explode
+:       stz shot_y,x
+        jsr shot_kill
         lda #$02                 ; BCD 200
         sta pts_hi
         lda #$00
         jsr add_points
-        jsr drop_mark
-        ply
-        rts
+        jmp drop_mark
 fs_small:
-        jsr explode
-        lda #$01                 ; BCD 100
-        sta pts_hi
+        stz shot_y,x
+        jsr shot_kill
+        lda a_y,y
+        asl                      ; +200 for a point-blank interception
+        lda #$01
+        bcc :+
+        lda #$03
+:       sta pts_hi
         lda #$00
         jsr add_points
         lda lkind                ; bonus level: count; kamikaze: a wave
@@ -1098,15 +1502,7 @@ fs_small:
         jsr add_points3
 fs_paid:
         plx
-:       jsr drop
-        ply
-        rts
-fly_miss:
-        ply
-        iny
-        jmp fly_shot
-sh_done:
-        rts
+:       jmp drop
 
 ; Y = alien: C = 1 if it is a list target: flying (enter, dive, home,
 ; pass, kamikaze) or a seated big one. Keeps X, Y.
@@ -1178,6 +1574,33 @@ dm_full:
 dm_done:
         rts
 
+; Only a kill by a shot counts. No charging off a ram, the boss's
+; escorts when its core breaks, or the NOVA burst itself.
+shot_kill:
+        lda ship_state
+        ora game_over
+        bne explode
+        lda chain
+        cmp #NOVA_KILLS
+        beq explode
+        lda chain
+        beq :+
+        sta pts_hi               ; links 2, 3 and 4: +100, +200, +300
+        lda #0
+        jsr add_points
+:       inc chain
+        lda #NOVA_WINDOW+1       ; ship_timers runs later on this step
+        sta nova_t
+        lda chain
+        cmp #NOVA_KILLS
+        bne explode
+        lda #NOVA_TIME+1
+        sta nova_t
+        phx
+        jsr clear_bombs
+        plx
+        lda #EV_NOVA
+        tsb snd_ev
 ; Alien Y explodes. Keeps X, Y.
 explode:
         lda #EV_KILL
@@ -1188,7 +1611,7 @@ explode:
         sta a_timer,y
         rts
 
-; score += BCD (pts_hi A) * mult, six digits, wrapping; add_points3: plus
+; score += BCD (pts_hi A) * mult, eight digits, saturating; add_points3: plus
 ; pts_top in the third byte (prizes of 10 000 and more). Keeps X, Y.
 add_points:
         stz pts_top
@@ -1207,11 +1630,15 @@ ap_add: sed
         lda score+2
         adc pts_top
         sta score+2
-        bcc :+                   ; past 999 999: stays there (it wrapped)
+        lda score+3
+        adc #0
+        sta score+3
+        bcc :+
         lda #$99
         sta score
         sta score+1
         sta score+2
+        sta score+3
 :       cld
         dex
         bne ap_add
@@ -1486,10 +1913,17 @@ tk_memory:                       ; sub-games (lot 8; the storm: storm.s)
         sta subgame
         rts
 
+; Bomb top rows that touch the hull, by column from ship_c + 1. The
+; shoulders above the wings are empty (tools/sprites.py, model.BOMB_HULL).
+bomb_first: .byte SHIP_Y+6-BOMB_H+1, SHIP_Y+2-BOMB_H+1, SHIP_Y+2-BOMB_H+1
+            .byte SHIP_Y+2-BOMB_H+1, SHIP_Y+6-BOMB_H+1
+bomb_past:  .byte SHIP_Y+8, SHIP_Y+10, SHIP_Y+8, SHIP_Y+10, SHIP_Y+8
+
 ; The ship against the bombs, then against the flying aliens (first hit
 ; only). Armour takes a bomb and gives a shield; an alien kills anyway.
 ship_hits:
-        ldx #E_SHOTS-1
+        ldx bomb_count
+        dex
 hit_bomb:
         lda e_y,x
         beq hb_next
@@ -1500,10 +1934,11 @@ hit_bomb:
         sbc #SHIP_HIT_X0
         cmp #SHIP_HIT_X1-SHIP_HIT_X0+1
         bcs hb_next
-        lda e_y,x                ; rows y..y+3 meet the ship's
-        sec
-        sbc #SHIP_HIT_Y0-BOMB_H+1
-        cmp #SHIP_HIT_Y1-(SHIP_HIT_Y0-BOMB_H+1)+1
+        tay
+        lda e_y,x
+        cmp bomb_first,y
+        bcc hb_next
+        cmp bomb_past,y
         bcs hb_next
         stz e_y,x
         lda armour
@@ -1541,7 +1976,9 @@ hit_alien:
         jsr is_target
         bcc ha_next
         jsr explode
-kill:   lda #DEATH_T
+kill:   stz chain
+        stz nova_t
+        lda #DEATH_T
         sta ship_state
         dec lives
         lda #EV_DEATH
@@ -1596,20 +2033,48 @@ ef_found:
         adc #3
         sta b_c
         stz b_dx
-        ; fall through
-; A bomb at (b_y, b_c) drifting b_dx cells a step, in the last free slot.
-; Keeps X.
-bomb:   ldy #E_SHOTS
-:       dey
-        bmi :+
+        lda boss_hp
+        beq :+
+        ldy #12                  ; escorts never steal a gun slot
         lda e_y,y
-        bne :-
+        bne bomb_full
+        bra bomb_store
+:       lda level_t+1
+        beq bomb
+        lda level_t
+        and #64
+        beq bomb
+        lda lkind
+        cmp #LK_BONUS
+        bcs bomb
+        lda a_y,x
+        cmp #96
+        jcc aim_bomb
+bomb:   jsr bomb_slot
+        bmi bomb_full
+        bra bomb_store
+spread_bomb:
+        ldy #10                  ; reserve two complete spreads, even in EASY
+        jsr find_bomb
+        bmi bomb_full
+bomb_store:
+        lda #0
+        sta e_den,y
         lda b_y
         sta e_y,y
         lda b_c
         sta e_c,y
         lda b_dx
         sta e_dx,y
+bomb_full:
+        rts
+bomb_slot:
+        ldy #6
+find_bomb:
+:       dey
+        bmi :+
+        lda e_y,y
+        bne :-
 :       rts
 
 ; Entry waves: wave w fills formation row w, a pair every LAUNCH_GAP steps
@@ -1758,17 +2223,40 @@ en_flip:
 :       sta a_state,x
         rts
 
-; Every other step, one formation row takes the current sway offset and
-; flips its animation frame; its seated aliens follow. When all ROWS have,
-; the offset moves one cell, bouncing between 0 and SWAY_MAX. (One row a
-; step would redraw 16 aliens a frame: each change is drawn on both pages.)
-sway:   lda sway_t               ; one row every SWAY_EVERY steps
-        inc a
-        cmp #SWAY_EVERY
+; Keep a tighter formation while a wave is in flight. Moving a row
+; dirties up to eight seats on each page. During a mass attack leave
+; more of that time for projectiles, then resume the normal rhythm.
+; Uses only game state: no dependency on CPU speed or sound hardware.
+sway:   lda boss_hp
+        beq :+
+        lda boss_mv              ; place the next escort move between boss blits
+        cmp #3
+        jne swayed
+        bra sway_move
+:       inc sway_t
+        lda sway_t
+        ldx max_divers
+        cpx #7                   ; sustained raids: a fixed beat, no roster scan
         bcc :+
-        lda #0
-:       sta sway_t
-        bne swayed
+        cmp #18
+        bcs sway_move
+        rts
+:       cmp #SWAY_EVERY
+        bcc swayed
+        cmp #SWAY_BUSY
+        bcs sway_move
+        ldy #SWAY_FLY
+        ldx #NALIENS-1
+:       lda a_state,x
+        beq :+
+        cmp #ST_FORM
+        beq :+
+        dey
+        beq swayed
+:       dex
+        bpl :--
+sway_move:
+        stz sway_t
         ldx sway_row
         lda form_off
         sta row_off,x
@@ -1812,7 +2300,7 @@ swayed: rts
 dive:   lda entry_w
         cmp #ROWS
         bne dived
-        lda lkind                ; no formation on bonus / kamikaze levels
+        lda lkind
         cmp #LK_BONUS
         bcc :+
         cmp #LK_BOSS
@@ -1820,17 +2308,42 @@ dive:   lda entry_w
 :       dec dive_t
         bne dived
         lda dive_gap
-        sta dive_t
+        ldx lkind
+        cpx #LK_BOSS
+        beq @set
+        cmp #21
+        bcc @set
+        lsr
+        lsr
+        sta tmp
+        lda dive_gap
+        sec
+        sbc tmp
+        sta dive_gap
+@set:   sta dive_t
+        stz cnt
         ldy #0
         ldx #NALIENS-1
 :       lda a_state,x
-        sec
-        sbc #ST_ENTER
-        cmp #ST_HOME-ST_ENTER+1
-        bcs :+
+        beq @next
+        cmp #ST_FORM
+        bne @air
+        inc cnt
+        bra @next
+@air:   bcs @next
         iny
-:       dex
-        bpl :--
+@next:  dex
+        bpl :-
+        cpy #0
+        bne :+
+        lda lkind
+        cmp #LK_BOSS
+        beq :+
+        lda cnt
+        beq :+
+        cmp #4
+        bcc rush
+:
         cpy max_divers
         bcs dived
         jsr rand8
@@ -1871,6 +2384,35 @@ found:  lda #ST_DIVE
         sta a_mirror,x
         rts
 .assert NDIVES = 4, error, "dive choice masks with NDIVES-1"
+
+; The last three survivors regroup into adjacent lanes. Their destinations
+; are fixed when they launch, so a late sidestep always works. A zero high
+; path byte selects this dive instead of a canned curve.
+rush:
+        ldx #NALIENS-1
+        ldy #0
+@seek:  lda a_state,x
+        cmp #ST_FORM
+        bne @next
+        lda #ST_DIVE
+        sta a_state,x
+        stz a_phi,x
+        lda ship_c
+        clc
+        adc rush_lane,y
+        bmi @left
+        cmp #2
+        bcs :+
+@left:  lda #2
+:       cmp #BIG_HI+1
+        bcc :+
+        lda #BIG_HI
+:       sta a_plo,x
+        iny
+@next:  dex
+        bpl @seek
+        rts
+rush_lane: .byte 0, -10 & $FF, 10
 
 ; Slot of alien X: A = cell (FORM_X0 + row offset + 14 * column).
 ; Keeps X, Y. Uses tmp.
@@ -1927,7 +2469,26 @@ ka_y:   lda a_y,x
         jcs fly_add
         stz a_state,x
         rts
-a_path: lda a_plo,x              ; flying a path
+a_path: lda a_phi,x
+        bne @curve
+        ldy #2
+@close: lda a_x,x
+        cmp a_plo,x
+        beq @down
+        bcs :+
+        inc a_x,x
+        bra :++
+:       dec a_x,x
+:       dey
+        bne @close
+@down:  lda a_y,x
+        clc
+        adc #3
+        sta a_y,x
+        cmp #192
+        jcc fly_add
+        jmp dive_return
+@curve: lda a_plo,x              ; flying a path
         sta ptr
         lda a_phi,x
         sta ptr+1
@@ -1999,6 +2560,7 @@ pass_gone:
         bcc fly_add
         cmp #OFF_TOP
         bcs fly_add
+dive_return:
         lda #ST_HOME
         sta a_state,x
         lda #OFF_TOP
@@ -2025,8 +2587,7 @@ fly_add:
         sta fl_y0,y
         clc
         adc #ALIEN_H-1
-        sta fl_y1,y
-        rts
+        bra fly_end
 :       lda a_x,x
         sec
         sbc #2
@@ -2040,7 +2601,10 @@ fly_add:
         sta fl_y0,y
         clc
         adc #BIG_H-1
-        sta fl_y1,y
+fly_end:sta fl_y1,y
+        cmp fly_bottom
+        bcc moved
+        sta fly_bottom
 moved:  rts
 
 ; Homing: at most HOME_DX cells and HOME_DY rows a step towards the seat.

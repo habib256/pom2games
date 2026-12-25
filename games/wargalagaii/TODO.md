@@ -17,8 +17,7 @@ Legend: `[lib]` = to add or change in `dev/lib` (shared, with its test in
 `dev/tests` and its line in the lib's README); `[game]` = specific to the
 game, in `wargalagaii/src` or `tools`.
 
-What is done (lots 0 to 11, bug hunts, requests from 2026-10-23 to
-2026-10-30): see [CHANGELOG.md](CHANGELOG.md).
+See [CHANGELOG.md](CHANGELOG.md) for completed work.
 
 ## Content
 
@@ -50,14 +49,16 @@ what the game has today and what is still missing.
       in 64-byte `aux_fetch` chunks between two levels; **missing**: one
       song only (no music of its own per pack or screen), paths copied once
       at boot, not per pack; LZ4FH serves only the title picture (not
-      needed so far: aux `$0200-$1FDF` and `$BB00-$BFFF` are still free).
-- [ ] Boss: composite sprite (32×24 or larger), weak points, rosette fire
-      (angle table, like the TMS Galaga super boss). **Exists**: one boss
-      drawing, 24 × 28 cells two-tone, moving a cell every 8 steps, a
-      single core (cells 9-14) that takes hits while the claws swallow
-      shots, a rosette of 5 bombs (dx −2..2) and an aimed bomb; **missing**:
-      several weak points destroyed one by one, a rosette from an angle
-      table, a different boss (or tint) for levels 25, 50, 75 and 100.
+      needed so far: aux `$0200-$0FFF` and `$BB00-$BFFF` are still free).
+- [x] Boss weak points. Two independently destructible guns flank the core
+      and contribute two bombs each to the spread. Practice any boss from
+      the menu with 1–4. The HUD shows the core HP and both gun bars.
+- [x] Each of the four bosses has a distinct 24 × 28 drawing and colour.
+      The title presents the same sprites in practice key order.
+- [x] Each boss has its own spread and a nine-step warning. MOTH and
+      DOOM alternate directions. All four keep an aimed shot between waves.
+- [x] Four quick kills trigger NOVA. Clear incoming bombs and give the
+      player a temporary automatic fan, preserving all purchased upgrades.
 - [ ] Hurry-up: a ship that passes if the level drags. **Exists**: after
       1,800 steps (60 s) on a normal or big level, a saucer crosses the
       top, out of reach, and drops a bomb drifting toward the ship every
@@ -65,7 +66,7 @@ what the game has today and what is still missing.
       `docs/warblade-reference.md`); none on bonus, kamikaze or boss
       levels.
 - **Accepted if**: an autopilot (`tools/autopilot.py`, model) finishes
-  levels 1, 25 and 100; bench of the worst level within the budget
+  level 1 and all four bosses, with the worst level within the budget
   (`make test-long` checks the first part since lot 6; the budget: see the
   Lot 6 deviations).
 - [ ] Shop after each pack if ≥ 50 credits: ~12 items (speed, extra shot,
@@ -101,10 +102,8 @@ what the game has today and what is still missing.
 
 ### Waves
 
-- [ ] Stretches without enemies: since 2026-10-30 an empty field brings the
-      next wave within `ENTRY_FIRST` steps. Remaining: the teleport
-      (`TELEPORT_T`, 60 steps, 2 s) and the wait for falling bonuses
-      (objects still falling hold the end of the level).
+- [x] FREEZE lets waves in when there is no target. The level banner now
+      overlaps the last drops, and the next wave launches after the banner.
 
 ## Deviations to validate
 
@@ -117,15 +116,11 @@ what the game has today and what is still missing.
     card 96, PT3 50 Hz 206, 25 Hz 140; level 100 — 56 / 182 / 113; level 1
     (entry waves) — 78 / 114 / 104. A commercial PT3 module (50 Hz) would
     play at half tempo: set `MUS_HZ = 50` back to play one.
-  - Worst level **over budget**: "cheater" bench (10 triple shots,
-    autofire) up to 13 % late frames without a card; with the card up to
-    30 % on a single start, ~23 % summed over the starts of
-    `tests/test_long.py` (2026-10-30); peaks at 36,000 render cycles
-    (divers in EOR). The game speed stays exact (logic by pairs of
-    refreshes), only smoothness drops.
-    `test-long` thresholds: 15 % / 28 % (the scene is chaotic, so each
-    scene is played from several starts and summed).
-  - 16 stars instead of 24, 7 divers at most, sway every 3 steps.
+  - Check level 97 with ten shots and a Mockingboard on real hardware.
+    In emulation, the three starts in `tests/test_long.py` measure 1.2%
+    late frames without the card and 3.7% with it. All six stress cases
+    pass the 5% limit. The formation moves one row every 3 to 10 steps
+    or every 18 steps on stages with seven divers.
 
 ### Lot 7
 
@@ -149,40 +144,38 @@ what the game has today and what is still missing.
 - **Deviations to validate**:
   - Title in HGR (no DHGR, decision 1) and menu text in English, like the
     game.
-  - The demo has no hand-scripted inputs: it is the autopilot (always
-    firing; levels 1, 3, 4, 8 and 25, no GAME OVER).
-  - ESC in the game goes back to the title (no pause); a record can be
-    made there.
+  - The demo follows the autopilot through levels 1, 3, 4, 8 and 25.
+    It holds centre on level 8 to avoid diverting into Meteor Storm.
+  - ESC in the game goes back to the title, where a record can be made.
+    P or button 1 pauses play.
   - `HIGHSCORES` is read once, rewritten after a record, or when leaving
-    the title if the joystick changed (not on each press of J).
+    the title if the controls or difficulty changed.
 
 ### Lot 10
 
-- Deviations: the boss moves slowly (a cell every 8 steps: each move costs
-  ~5,600 cycles); the demo lasts 2,550 steps.
+- The boss moves a cell every four to sixteen steps. The demo lasts 2,319 steps.
 
 ### Lot 11
 
 - Deviations to validate: no gems and no Gem Drop; 250 bill → 200 coin;
-  point prizes divided (6-digit score); EXTRA covers 0-94 % (the wiki says
+  point prizes reduced in the original six-digit version, EXTRA covers 0-94 % (the wiki says
   nothing about 76-94); percentage shown at the top, not under the gauge;
   no Random bonus; 3 sizes × 2 frames of rocks, orange, instead of 49
   drawings.
 
 ### Modes and white shots
 
-- Deviations to validate: a single record table for all modes (Warblade
-  has one per mode); the mode is not shown in the game; disks already
-  played start again with EASY only.
+- The HUD now shows the mode during ordinary play. All modes still share
+  one record table. EASY is the default and M selects all four modes.
 
 ## Performance and lib
 
 ### Lot 2 — remaining
 
 - **Remaining / to watch**:
-  - Entry phase: up to ~16 aliens fly; in NTSC 3 late frames (out of
-    ~1,600) when a wave arrives while the previous one settles, the game
-    speed staying exact (foreseen by the README). PAL: none.
+  - When the next wave arrives while the previous one settles, up to ~16
+    aliens fly. The //e cadence test measured one late frame in NTSC
+    and one in PAL over 3,200 refreshes (2026-12-26).
   - The worst case with 10 shots (28,000 + logic 3,400) exceeds the 28,060
     that keep 6,000 cycles for the music under IRQ (lot 4). Leads: skip
     the empty byte columns according to the shift, cheaper stars (~2,300
@@ -192,8 +185,8 @@ what the game has today and what is still missing.
 
 ## Memory
 
-- Remaining reserves: ZP `$B9-$CF`, `$F0-$FF`; `TXT6` (~77) and `TXT7`
-  (120); aux `$0200-$1FDF`, `$BB00-$BFFF`, aux language card, ends of the
+- Remaining reserves include ZP `$CF`, `$F0-$FF`, `TXT6` (51 bytes),
+  aux `$0200-$0FFF`, `$BB00-$BFFF`, aux language card and the ends of the
   `WG2.AUX` zones (see README, Memory).
 
 ## To check on hardware
@@ -259,6 +252,6 @@ Remaining:
 4. 140 KB disk.
 5. Without a Mockingboard: sound effects in the game, music outside the
    game only.
-6. Few drawings (6 small, 2 big, 1 boss) × 4 precomputed HGR tints; other
-   drawings later.
+6. Four precomputed HGR tints for six small and two big aliens. Four boss
+   designs, one for each quarter of the game.
 7. No mouse as an input; on //c, its firmware serves only as the VBL clock.

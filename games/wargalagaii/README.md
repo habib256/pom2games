@@ -1,11 +1,192 @@
 # WARGALAGA II
 
-**Lot 10, l'allure de Warblade (2026-10-30)** : le terrain est encadré de
-deux murs texturés (roche bleue, chair orange, cristal violet, mousse verte :
-un par quart de partie), le HUD loge dans les murs (vies, armure, jauges S
-et B, T, lettres EXTRA à gauche ; multiplicateur et minuteries x2/x5, tir
-auto, bouclier, gel en barres qui se vident, rang et marques à droite ;
-score, HI et crédits en haut). Les formations ont des formes (bloc, briques,
+**Pour commencer** — Au titre, **M** permet de choisir immédiatement
+EASY, NORMAL, HARD ou ACE. **Entrée** lance la partie. En vol, **A**
+active ou coupe le tir continu. Après GAME OVER, **R** relance dans le
+même mode, une fois vos initiales saisies si vous battez un record.
+
+**En vol** — Les premiers escadrons arrivent par paires, se croisent
+puis remontent en formation. Vos lasers sont longs et droits. Les bombes
+ont une tête large et une courte traînée, visible même à travers un tir.
+Un éclat confirme un impact qui entame le blindage ou le cœur. À la destruction, un anneau
+orange se déploie puis se fragmente.
+
+<table><tr>
+<td><img src="screenshots/entry.png" width="380" alt="Deuxième escadrille en virage au niveau 1"></td>
+<td><img src="screenshots/barrage.png" width="380" alt="Lasers, bombes, explosions et objets du niveau 97"></td>
+</tr></table>
+
+**Fin de vague** — Une fois la formation en place, les plongées se
+rapprochent. Après quelques secondes, certains ennemis tirent vers
+votre position. Les derniers survivants, jusqu’à trois, piquent ensemble
+en visant votre couloir et ses voisins. Esquivez après leur départ, car
+leurs destinations sont fixées au lancement.
+
+**NOVA** — Abattez quatre ennemis au tir en laissant au plus 45 pas entre
+deux destructions, soit 1,5 seconde en NTSC. Le bandeau indique la série.
+Au quatrième, les bombes en vol disparaissent, même si l’une d’elles
+allait vous toucher. **Maintenez le tir** pour lancer des éventails de
+trois projectiles avec dix places en vol, dans tous les modes.
+
+Une montée sonore annonce **NOVA**. Le panneau gauche affiche son nom
+et le compte à rebours. La rafale dure
+90 pas de combat, soit 3 secondes en NTSC ou 3,6 en PAL. La téléportation
+suspend le décompte. Les ennemis abattus pendant la rafale ne la prolongent
+pas. Vous retrouvez ensuite votre arme et votre capacité de tir, y compris
+les améliorations ramassées entre-temps. Perdre une vie coupe la série.
+
+<table><tr>
+<td><img src="screenshots/nova-launch.png" width="380" alt="NOVA au premier niveau, tir en éventail et débris"></td>
+<td><img src="screenshots/nova.png" width="380" alt="NOVA et alerte de salve face au crâne du niveau 100"></td>
+</tr></table>
+
+**Score** — Les deuxième, troisième et quatrième destructions d’une
+série rapportent respectivement 100, 200 et 300 points de plus. Un petit
+ennemi abattu en vol à partir de la ligne 128 vaut 300 points au lieu de
+100. Le multiplicateur s’applique aussi à ces primes. En fin de partie,
+chaque crédit restant vaut 10 points, chaque rang 10 000 et chaque niveau
+bonus parfait 5 000.
+
+Le score et les records vont jusqu’à **99 999 999**. Le jeu sait lire un
+ancien fichier `HIGHSCORES` de 64 octets sur la disquette de jeu. Il
+conserve les noms, niveaux et réglages et écrit le nouveau format de
+67 octets à la prochaine sauvegarde. Une disquette neuve contient les
+huit scores de départ.
+
+**[Écouter la musique de combat](art/combat.mp3)** — Sur Mockingboard,
+la nouvelle partition d’*Ion Run* passe d’une ambiance à l’autre au
+prochain temps, en 0,4 seconde au maximum à **150 BPM**. La basse saute
+d’une octave à l’autre sous une mélodie ponctuée d’arpèges, de roulements
+et de doubles frappes de grosse caisse, dans l’esprit des puces YM de
+l’Atari ST. La première puce AY joue la musique et la seconde les bruitages.
+
+Les 40 mesures du thème principal durent 64 secondes. Chacun des quatre
+boss a deux phrases qui alternent. Quand le cœur tombe à 20 points, la
+batterie se resserre. NOVA, les plongeons kamikazes, Meteor Storm, les
+niveaux bonus, la pause, la perte d’une vie et la victoire modifient aussi
+la musique. Chaque thème garde sa place dans son propre cycle de phrases.
+Tout est chargé au démarrage.
+
+L’extrait de 64 secondes simule une partie sur le synthétiseur AY de POM2.
+On entend NOVA à 5,6 s, RAY à 20,8 s, CLAW à 34,4 s, MOTH à 40,8 s et
+DOOM à 50,4 s. [La première version du thème](art/ion-run.mp3) reste
+disponible pour comparaison. Le haut-parleur seul joue une adaptation à
+deux voix hors combat et les bruitages en vol.
+
+**Guide des bonus** — Au titre, **B** feuillette les 35 objets.
+Consultez les [armes et protections](screenshots/bonus.png),
+[crédits, points et mini-jeux](screenshots/bonus-2.png) et
+[médailles et lettres](screenshots/bonus-3.png). **Échap** revient au menu.
+Le guide utilise les dessins et les noms du jeu.
+
+La [planche des sprites en jeu](screenshots/fleet.png) réunit le vaisseau,
+son bouclier, la soucoupe, les six petites espèces et les 35 bonus.
+Le [bestiaire](screenshots/bestiary.png) montre les poses et les couleurs
+des ennemis de la disquette. Les [sources graphiques](art/README.md)
+expliquent le passage de la planche ImageGen aux sprites Apple II.
+
+**Quatre boss** — Au titre,
+choisissez un adversaire avec les touches **1 à 4**, de gauche à droite.
+La raie bleue défend le niveau 25, le crabe orange le 50, le papillon
+violet le 75 et le crâne vert le 100. Les canons latéraux et le cœur
+restent aux mêmes emplacements sur les quatre dessins.
+
+![Les quatre adversaires dans l’ordre des touches de raccourci](screenshots/title.png)
+
+Deux flèches encadrent le nom du boss neuf pas avant chaque salve.
+Le cœur blanc vise la position du vaisseau au moment du tir. Décalez-vous
+après le départ pour quitter sa trajectoire. Les canons disposent
+de dix emplacements pour deux salves complètes, en plus des deux tirs
+visés du cœur et du projectile de l’escorte.
+
+| Touche | Niveau | Boss | Attaque initiale | Dès la moitié des points de vie |
+|---|---:|---|---|---|
+| 1 | 25 | RAY | Les extrémités ouvrent un éventail. | La vitesse de balayage double. |
+| 2 | 50 | CLAW | Les tirs intérieurs se croisent. | Les deux paires de tirs se rabattent vers le centre. |
+| 3 | 75 | MOTH | Les tirs balaient un côté puis l’autre. | Deux renforts traversent le terrain une salve sur deux si les places sont libres. |
+| 4 | 100 | DOOM | La salve s’écarte puis se referme. | Le crâne descend de huit lignes, double sa vitesse et tire un barrage vertical. |
+
+**Visée et panneaux de bord (2026-12-25)** — Quand plusieurs tirs sont
+déjà à l’écran, la prochaine salve reste centrée sur le vaisseau. Avec
+une seule place libre, même le canon double tire droit devant le nez.
+Avec deux places, le canon triple tire deux projectiles parallèles.
+Avec trois places, il retrouve son tir en éventail. Si toute la réserve
+est occupée, une pression brève reste valable pendant les trois pas suivants.
+
+![Une vie gagnée au niveau 97, annoncée en bas à droite](screenshots/rails.png)
+
+Les captures des niveaux 97 et 100 illustrent des situations préparées
+en émulation avec les bonus actifs.
+
+Le panneau droit indique le dernier objet ramassé pendant 45 pas,
+soit 1,5 seconde en NTSC. **LIFE +1** annonce une vie gagnée,
+**GUN X2** un canon double. Le casque réapparaît ensuite.
+
+À gauche, **S** mesure la vitesse et **B** le nombre de tirs simultanés
+en plus des cinq de départ. Chacune des cinq graduations correspond à
+une amélioration. **T** indique la durée de base des bonus en secondes
+NTSC. **GUN1, GUN2 ou GUN3** indique l’arme équipée. Un voyant vert s’allume
+en face de chaque lettre **EXTRA** obtenue.
+
+À droite, les barres sous le multiplicateur, **AF** (tir automatique),
+**SH** (bouclier) et **FZ** (gel) se vident avec le temps. Dans les
+90 derniers pas, chacune affiche **3S, 2S, 1S** entre deux flèches orange.
+Le décompte suit le temps du jeu, à 30 pas par seconde en NTSC et 25 en
+PAL. **RK** donne le rang au-dessus des six marques. La capture vient
+d’une partie de test avec plusieurs améliorations actives.
+
+Un chasseur à gauche et un casque à droite identifient chaque série de
+25 niveaux. Les insignes passent du bleu à l’orange, puis au violet
+et au vert. La [planche ImageGen](art/panels.png) et sa
+[consigne](art/README.md) sont dans le dépôt. À la compilation,
+`tools/walls.py` convertit les huit motifs en 2 048 octets HGR.
+Le jeu met à jour chaque minuterie sur quatre caractères. Les
+[mesures de cadence](CHANGELOG.md) sont effectuées en émulation Apple //e.
+
+**Entraînement contre les boss (2026-12-25)** — Au menu, appuyez sur
+**1, 2, 3 ou 4** pour affronter directement le boss du niveau **25, 50,
+75 ou 100** dans le mode choisi. Vous partez avec trois vies et le
+vaisseau de base. Victoire, défaite ou Échap vous ramènent au titre.
+Après une défaite, **R** permet de rejouer le même duel. Seules les parties normales comptent pour les records.
+
+Visez le cœur blanc pour en finir vite, ou détruisez un canon latéral pour
+vous ménager un passage. Chaque canon encaisse six impacts, rapporte
+500 points avant multiplicateur et retire deux bombes aux salves
+suivantes. Le cœur conserve son tir dirigé entre deux salves. Le coup
+qui détruit le cœur élimine aussi les bombes encore en vol. Cinq séries
+d’explosions partent du centre et gagnent les ailes.
+
+Le bandeau affiche le niveau et la difficulté. Contre un boss, les deux
+jauges encadrent les points de vie du cœur. Sur cette
+[capture du niveau 25](screenshots/boss-practice.png), le canon droit
+vient de tomber. Il reste trois bombes par salve et 60 points à enlever
+au cœur.
+
+**Visée et esquive (2026-12-25)** — Utilisez **Z / X** pour vous décaler
+d’une cellule par pas, même avec la vitesse au maximum. Au joystick,
+inclinez le manche à mi-course pour affiner la visée, puis à fond pour
+traverser l’écran. Les deux vitesses fonctionnent aussi dans Meteor Storm.
+
+Le vaisseau reste visible quand il est invulnérable. L’arc vert clignote
+pendant les 30 derniers pas de protection, soit une seconde en NTSC.
+Une bombe qui passe dans le creux au-dessus d’une aile vous frôle sans
+vous toucher.
+
+**Tir et rythme** — **A** verrouille le tir dans les quatre modes. Un
+**A** apparaît alors près des crédits. Le tir repart tous les dix pas,
+comme avec le bouton maintenu en EASY. AUTO FIRE et NOVA ramènent ce
+délai à quatre pas. Dans Meteor Storm, le bouton garde la commande de
+vitesse. **P** ou le **bouton 1** permettent de mettre en pause et de
+reprendre la partie.
+
+Le gel laisse arriver la vague suivante dès qu’il ne reste plus de cible à
+portée. À la fin du niveau, les bombes disparaissent et les minuteries des
+bonus s’arrêtent pendant la téléportation. Vous pouvez encore vous déplacer
+pour attraper les derniers objets. L’annonce du niveau suivant dure au
+moins une seconde en NTSC et la première paire part dès la fin de l’annonce.
+
+**Lot 10, l'allure de Warblade (2026-10-30)** — Les formations ont
+plusieurs formes (bloc, briques,
 pyramide, losange, V, ailes, damier…) avec des rangées en quinconce et deux
 espèces d'aliens bicolores ; le boss, deux fois plus grand, glisse d'une
 cellule à la fois ; en fin de partie, l'écran **GAME BONUSES** paie les
@@ -13,10 +194,7 @@ crédits restants, le rang et les niveaux bonus parfaits. Inspiré des
 captures du site officiel de Warblade, sans en reprendre ni dessins ni
 niveaux.
 
-<table><tr>
-<td><img src="screenshots/title.png" width="380" alt="WARGALAGA II : l'écran titre et son menu"></td>
-<td><img src="screenshots/demo.png" width="380" alt="Niveau 6 : un losange de deux espèces entre les murs de roche"></td>
-</tr></table>
+![Les deux espèces du niveau 6 entre les panneaux bleus](screenshots/demo.png)
 
 <table><tr>
 <td><img src="screenshots/big.png" width="380" alt="Niveau 3 : les gros aliens au-dessus d'une pyramide en quinconce"></td>
@@ -35,18 +213,17 @@ démarrage ProDOS, horloge
 VBL, étoiles, vaisseau et tirs, jusqu'à 40 aliens qui entrent en vagues, se posent
 en formation qui respire, plongent et bombardent ; collisions, explosions,
 vies, armure, score et HUD, GAME OVER, à 30 i/s ; son (musique PT3 et
-bruitages sur Mockingboard, bruitages au haut-parleur, S coupe la musique) ; 32 bonus
+bruitages sur Mockingboard, bruitages au haut-parleur, S coupe la musique) ; 35 objets
 qui tombent (une silhouette pleine par famille, signe découpé : tuiles, gemmes,
-canon et ses tirs, [aperçu](screenshots/bonus.png) ; au ramassage, son nom
-au milieu du terrain et un son, bonus ou malus), jauges S/B/T, armes double et triple, tir automatique, ×2/×5,
+canon et ses tirs, [aperçu](screenshots/bonus.png), avec une indication
+sur le panneau droit et un son à la collecte), jauges S/B/T, armes double et triple, tir automatique, ×2/×5,
 bouclier, gel ; 100 niveaux en paquets, boss, soucoupe ; boutique et rangs ;
 sous-jeux Meteor Storm (à la Warblade : l'icône termine le niveau, jauge de vitesse
 à côté du vaisseau, barre de distance, rochers de trois tailles, prime au pourcentage,
 [aperçu](screenshots/storm.png)) et Memory Station ; écran titre (image LZ4FH,
 menu, aide), **mode démo** qui rejoue une partie de l'autopilote, records
-`HIGHSCORES` avec initiales, choix clavier / manette retenu ; **modes EASY, NORMAL, HARD, ACE** :
-on commence en EASY, battre le boss du niveau 25 dans le mode le plus dur ouvert ouvre le suivant
-(retenus dans `HIGHSCORES`) ; tirs et bombes blancs (les étoiles sont colorées). Plan et état :
+`HIGHSCORES` avec initiales, choix des commandes et de la difficulté
+mémorisés. EASY est le réglage initial. Plan et état :
 [`TODO.md`](TODO.md) ; référence du jeu modèle :
 [`docs/warblade-reference.md`](docs/warblade-reference.md).
 
@@ -120,19 +297,24 @@ est remise à **plus tard** ; elle prendrait aux `$2000-$5FFF` à la réserve.
 Couleurs HGR : les sprites colorés se déplacent par pas de 2 points (la
 couleur dépend de la parité de colonne) ; sept prédécalages couvrent un
 groupe de 14 points (2 octets), chacun avec le bon bit de palette par octet
-(note `x = 14*n` de `dev/lib/hgrc`). Le fond est noir avec des étoiles :
-pas de sauvegarde du fond sous les sprites. La formation posée est tracée en
-`STA` et effacée en zéros ; ce qui vole (plongeurs, tirs) est tracé et
-effacé en `EOR`, dans l'ordre inverse du tracé, ce qui rend la formation
-dessous intacte sans la redessiner (lot 2, `src/render.s`).
+(note `x = 14*n` de `dev/lib/hgrc`). Sur le fond étoilé, le jeu dessine
+les rangs en `STA` et les efface en écrivant des zéros. Les plongeurs et
+les lasers utilisent `EOR` au dessin et à l’effacement. Les bombes passent
+en dernier avec `ORA`. Chaque page conserve les quatre octets recouverts
+par chaque bombe et les restaure dans l’ordre inverse, y compris si deux
+bombes traversent le même laser.
 
 ### Aliens : peu de dessins, plusieurs couleurs
 
-Au départ **6 dessins de petits aliens, 2 de gros aliens (niveau 3 de chaque
-paquet, porteurs des marques de rang) et 1 boss**, chacun en **4 teintes** :
-les 25 paquets de 4 niveaux prennent le dessin `n mod 6` et la teinte
-`n div 6` (24 combinaisons ; le boss garde sa teinte par niveau 25/50/75/100).
-D'autres dessins plus tard.
+Les 25 paquets de quatre niveaux combinent **six dessins de petits aliens**
+et **deux de gros aliens** avec quatre teintes. Les gros aliens du troisième
+niveau de chaque paquet portent les marques de rang.
+
+Les [treize ennemis](art/bestiary-hgr.png) reprennent les silhouettes de
+la [planche ImageGen](art/bestiary-v2.png) cellule par cellule. Les quatre
+boss mesurent 24 cellules sur 28 lignes. Chacun occupe une page de 256 octets
+en mémoire auxiliaire. Au début du combat, le 65C02 prépare les six
+décalages supplémentaires dans les tampons utilisés par le jeu.
 
 En HGR, une teinte n'est pas un attribut : un point coloré est un point
 allumé sur une colonne paire ou impaire, et le bit 7 de chaque octet choisit
@@ -145,12 +327,11 @@ disponible pour les reflets ; un même octet ne peut mélanger les deux
 groupes. Les teintes sont **précalculées**, pas appliquées au dessin par un
 `AND` (+3 cycles par octet, ~90 par alien, ~9 % du rendu des aliens).
 
-Coût des tables : petit alien 14×10, 3 octets × 10 lignes × 7 phases ×
-2 images d'animation = **420 octets** par dessin et par teinte ; 6 × 4 =
-10 Ko. Gros alien 21×16 : 4 × 16 × 7 × 2 = 896 octets, 2 × 4 = 7 Ko.
-Tout est rangé en mémoire aux ; seul le jeu du paquet courant (un petit,
-un gros, ~1,3 Ko) est copié en `$1700-$1C0F` (`LOWBSS`) à chaque téléportation, avec le
-vaisseau, les tirs et les bonus (~1,5 Ko).
+Pour chaque dessin et chaque teinte, les sept décalages et deux images
+d’animation occupent **336 octets** pour un petit alien (3 octets × 8 lignes)
+et **896 octets** pour un gros (4 octets × 16 lignes). Les tables du paquet
+courant sont copiées depuis la mémoire auxiliaire dans `LOWBSS` et dans
+la seconde moitié de `iobuf` pour la deuxième espèce.
 
 ### Cadence
 
@@ -166,17 +347,22 @@ sous IRQ. Répartition visée (NTSC) :
 |---|---:|
 | Logique : formation, plongées, tirs, collisions, bonus | ~5 000 |
 | Vaisseau + ~10 tirs + ~6 objets qui tombent | ~3 000 |
-| Étoiles (~24, 1 octet chacune, effacer + poser) | ~1 500 |
+| Étoiles (10, 1 octet chacune, effacer + poser) | ~1 500 |
 | HUD : un chiffre au plus par image (`hgr_hud8` : 6 033 pour 5 chiffres) | ~1 000 |
 | Aliens : ~18 qui bougent à ~1 000 | ~17 500 |
 | **Total** | **~28 000** |
 
-La formation « respire » par petits pas : une rangée bouge par image, les
-autres restent en place (règle « ne redessiner que ce qui change »). Plus
-de ~18 aliens en mouvement (boss, vagues kamikaze) : on passe en 3
-rafraîchissements par image (20 i/s, 45 090 cycles utiles) **sans changer la
-vitesse du jeu**, car la logique avance d'un pas fixe par paire de
-rafraîchissements, comptés par l'horloge (VBL), pas par image dessinée.
+Une rangée oscille tous les trois pas. Avec au moins cinq ennemis en vol
+ou en train d’exploser, le délai peut atteindre dix pas. Les niveaux à
+sept plongeurs passent à un intervalle fixe de 18 pas. L’escorte des
+boss se décale entre deux mouvements du boss. Le rythme reste identique
+avec ou sans carte son.
+
+Sur l’Apple //e émulé en NTSC, le test intensif du niveau 97 avec
+Mockingboard relève **66 images en retard sur 1 765** (3,7 %) sur trois
+départs. Sans carte, il en relève 21 sur 1 788 (1,2 %). Une image en retard
+attend un rafraîchissement supplémentaire. La logique avance toujours
+d’un pas par paire de rafraîchissements.
 
 L'horloge vient du VBL : scrutation de `RDVBLBAR` (`$C019`, bit 7 à 0
 pendant le VBL) sur //e (`apple2frame`). Le //c n'a pas de VBL lisible de
@@ -201,13 +387,16 @@ machine**).
 
 - Avec carte (`src/sound.s`) : musique **PT3** sur la première puce AY —
   module écrit par `tools/pt3.py` (morceau original de `tools/sound.py`),
-  joué par le lecteur de Vince Weaver (`dev/lib/apple2/pt3/`, 0BSD) ; lecteur
-  et morceau en **mémoire aux à `$2000`**, appelés par l'interruption du
-  timer 1 de la VIA à 25 Hz (`MUS_HZ`, tempo indépendant des images et du
-  PAL) via des trampolines à `$1FE0` ; bruitages sur la seconde puce.
-  Pendant la lecture ou l'écriture de `HIGHSCORES`, ProDOS masque les
-  interruptions (~0,8 s, moteur compris) : la puce de musique se tait avant
-  (`mus_hush`), plutôt qu'une note tenue.
+  joué par le lecteur de Vince Weaver (`dev/lib/apple2/pt3/`, 0BSD). La partition
+  réside en mémoire auxiliaire à `$1000` et le lecteur à `$2000`. L’interruption du
+  timer 1 de la VIA appelle le lecteur à 25 Hz via les trampolines à `$1FE0`.
+  Le tempo reste indépendant des images et du standard vidéo.
+  La lecture initiale de `HIGHSCORES` a lieu avant le démarrage du lecteur.
+  Lors d’une sauvegarde, le pilote Disk II de ProDOS masque les interruptions.
+  Le lecteur PT3 suspend alors sa progression et l’enveloppe matérielle de
+  l’AY fait décroître le son pendant environ 1,2 seconde. La lecture reprend
+  au même endroit dès la fin de l’écriture. Une écriture longue peut donc
+  laisser un court silence. **S** conserve son effet pendant cette opération.
 - Sans carte : haut-parleur. **En jeu, bruitages seulement**, non
   bloquants, joués **dans l'attente du VBL** avant la bascule (le temps
   libre de l'image, jamais plus) ; **musique seulement hors jeu** (titre,
@@ -223,9 +412,12 @@ au mieux un très court échantillon hors jeu (un mot au titre).
 
 | Clavier | Manette | Effet |
 |---|---|---|
-| ← → (ou J / L) | X | déplacer le vaisseau |
-| Pomme ouverte, ESPACE | bouton 0 | tirer (tir automatique si acheté) |
-| Pomme fermée | bouton 1 | démo : revenir au titre |
+| ← → (ou J / L) | manche à fond | se déplacer à la vitesse de la jauge S, de 2 à 6 cellules par pas |
+| Z / X | manche à mi-course | viser ou esquiver, une cellule par pas |
+| Pomme ouverte, ESPACE | bouton 0 | tirer, maintenir pour le tir continu en EASY, avec AUTO FIRE ou pendant NOVA |
+| A | | activer ou couper le tir continu dans tous les modes |
+| R | | après GAME OVER, rejouer la partie ou le duel d’entraînement |
+| P, Pomme fermée | bouton 1 | en jeu et dans Meteor Storm, mettre en pause ou reprendre. En démo, revenir au titre |
 | ↑ ↓ ← → RETURN (ou ESPACE), ESC | Y, bouton 0 | boutique (← ↑ monter, → ↓ descendre, ESC : sortir) |
 | ↑ ↓ ← → (ou I K J L), RETURN (ou ESPACE), ESC | X, Y, bouton 0 | Memory Station (retourner une carte, ESC : sortir) |
 | Pomme ouverte, ESPACE tenus | bouton 0 tenu | Meteor Storm : accélérer (relâcher : ralentir) |
@@ -233,13 +425,15 @@ au mieux un très court échantillon hors jeu (un mot au titre).
 | S | | musique coupée / remise (en jeu et au titre) ; les bruitages restent |
 | TAB | | en jeu : clavier ↔ manette (le centre est la position de repos du manche au début de la partie ou au TAB, zone morte autour) |
 | RETURN, ESPACE | bouton 0 | titre : jouer |
+| B | | au titre, feuilleter les trois pages de bonus |
+| 1 / 2 / 3 / 4 | | menu du titre, entraînement contre le boss 25 / 50 / 75 / 100 |
 | J (ou TAB), H | | titre : clavier ↔ manette (retenu dans `HIGHSCORES`), aide |
-| M | | titre : le mode suivant parmi ceux ouverts (EASY, NORMAL, HARD, ACE) |
+| M | | au titre, choisir EASY, NORMAL, HARD ou ACE |
 | lettres, chiffres, `.`, ← ou DELETE, RETURN | Y, bouton 0 | initiales d'un record (3 caractères) |
 
 Titre : le menu reste ~10 s, puis les records ~8 s, puis le **mode démo**
 (niveaux 1, 3, 4, 8 puis 25 : petits, gros, kamikaze, bonus et boss,
-~100 s en NTSC, ~120 s en PAL, « DEMO » au milieu) ; une
+environ 77 s en NTSC et 93 s en PAL, « DEMO » au milieu). Une
 touche ou un bouton revient au titre. GAME OVER : le titre après le tir ou
 ~8 s, avec la saisie des initiales si le score entre dans les 8 records.
 
@@ -249,49 +443,55 @@ Sur //e, les touches tenues se lisent : `$C010` bit 7 (une touche est
 enfoncée) et les boutons/pommes `$C061/$C062` en continu, donc gauche/droite
 se tiennent sans attendre l'auto-répétition. La manette est lue pendant
 l'attente du VBL (temps de lecture des paddles jusqu'à ~3 ms, compté comme
-dans `chromabreak/src/timing.s`). Manette : port jeu du //e, prise DB-9 du
-//c.
+dans `chromabreak/src/timing.s`). Même si l’image est en retard, le //e
+tente de lire le manche avant la bascule. Si le temps manque, il conserve
+la dernière position. Relâchez le manche au démarrage ou en appuyant sur
+TAB pour régler le centre. La première moitié de la course utile de chaque
+côté donne le déplacement fin, la seconde utilise la jauge S. Branchez
+la manette sur le port jeu du //e ou sur la prise DB-9 du //c.
 
 ## Mémoire
 
-Carte après la réorganisation du 2026-10-30 (`src/game.cfg`, `build/game.map`) :
-la RAM principale `$6000-$BDE4` garde **~1,9 Ko libres** (13 octets avant).
+La carte mémoire (`src/game.cfg`, `build/game.map`) garde **203 octets libres**
+en RAM principale entre `$6000` et `$BDE4`.
 
 | Zone | Usage |
 |---|---|
-| `$0050-$00CF` | page zéro du jeu et de cc65 ; depuis le 10-30 aussi les variables les plus lues (entrées, `aux_fetch`, bruitages, 24 octets de l'état : niveau, vies, vaisseau…) : un octet et un cycle de moins à chaque accès. Libres : `$B9-$CF` |
+| `$0050-$00CF` | Page zéro du jeu et de cc65, avec les variables les plus lues (entrées, `aux_fetch`, bruitages, niveau, vies, vaisseau, NOVA…). L’octet `$CF` reste libre |
 | `$00D0-$00EF` | page zéro du lecteur PT3 (gardée entre deux ticks) ; `$F0-$FF` libres |
 | `$0200-$03CF` | zone `LOW2` : trajectoires de plongée (`FLIGHT`), Meteor Storm (`STORM2`), calibrage de la manette, copiés de `WG2.AUX` au démarrage ; `$03D0-$03FF` : vecteurs ProDOS |
-| `$0400-$07FF` | page texte 1, jamais affichée en jeu : les fiches de dessin de `render.s` (`TXT0-7`, 8 fenêtres de 120 octets entre les trous des cartes `$x78-$x7F`, `$xF8-$xFF`) ; `fail` efface l'écran texte avant d'écrire |
+| `$0400-$07FF` | La page texte 1 héberge les fiches de dessin de `render.s` et les limites de collision (`TXT7`). Les huit fenêtres de 120 octets évitent les trous des cartes `$x78-$x7F` et `$xF8-$xFF`. |
 | `$0800-$0FFF` | Meteor Storm (`storm.s`), lecteur et script de la démo (`LOWM`), copiés de `WG2.AUX` |
 | `$1000-$12FF` | tables de lignes `hgr_lo`, `hgr_hi`, `hgr_hi2` (segment `ROWS`) |
 | `$1300-$16FF` | tampon ProDOS (`IOBUF` : démarrage, `HIGHSCORES`) |
-| `$1700-$1C0F` | `LOWBSS` : sprites prédécalés du paquet courant, records ; **au démarrage** le code qui ne sert qu'une fois (`BOOT` : vérifications, chargement de `WG2.AUX`, trampolines, tables de lignes, messages d'erreur), que `WG2.SYS` y copie |
+| `$1700-$1C12` | `LOWBSS` : sprites prédécalés du paquet courant, records ; **au démarrage** le code qui ne sert qu'une fois (`BOOT` : vérifications, chargement de `WG2.AUX`, trampolines, tables de lignes, messages d'erreur), que `WG2.SYS` y copie |
 | `$1C40-$1FDF` | données résidentes (`HIDATA` : icônes…) ; `$1FE0-$1FFF` trampolines vers l'aux |
 | `$2000-$3FFF`, `$4000-$5FFF` | pages HGR 1 et 2 (la 2 : tampon de lecture de `WG2.AUX`, puis overlays boutique / titre) |
-| `$6000-$6280` | `timing.s` en premier : ses boucles d'attente ne changent pas d'adresse (une page franchie = un cycle de plus par tour ; `.assert`) |
-| `$6281-$BDE4` | code, données, BSS du jeu |
+| `$6000-$627D` | Le démarrage précède `timing.s` afin que ses boucles d’attente gardent une adresse fixe. |
+| `$627E-$BDE4` | Code, données et BSS du jeu |
 | `$BDE5-$BEFF` | sauvegarde de la page zéro par le crt0 (dans la page de la pile C : pas de code C) ; `$BF00` page globale ProDOS |
-| aux `$2000-$2B55` | lecteur PT3 et morceau (face à la page HGR 1 : jamais d'adresse de code principal, un `until` de test ne s'arrête pas dans l'interruption) ; trampolines en aux `$1FE0` |
+| aux `$1000-$1BAE` | Partition PT3 de 2 991 octets. Les trampolines restent en aux `$1FE0` |
+| aux `$2000-$2A0B` | Lecteur PT3 et tables de progression des 14 thèmes |
 | aux `$3000-…` | dessins × teintes des paquets (copie par `AUXMOVE` entre deux niveaux) |
 | aux `$7000-$8FFF` | overlay : boutique, Memory Station, écran titre (copié en `$4000`) |
 | aux `$9000-$BAFF` | Meteor Storm et démo (`$9000`), données résidentes (`$9800`), fiches de niveau (`$9C00`), murs (`$A200`), boss (`$AA00`), rochers (`$B100`), textes des ramassages (`$B600`), `LOW2` (`$B900`) |
 
-Réserves encore libres (données seulement, par `AUXMOVE`) : aux `$0200-$1FDF`
-(~7,5 Ko), aux `$BB00-$BFFF` (1,25 Ko), la carte langage aux (16 Ko, `/RAM`
-étant réclamé ; il faudrait `ALTZP`, donc couper les interruptions pendant
-l'accès), et les fins de zones de `WG2.AUX` (~1,2 Ko après le lecteur PT3,
-~1,9 Ko après l'overlay).
+Les réserves en mémoire auxiliaire comprennent `$0200-$0FFF` (3,5 Ko),
+`$BB00-$BFFF` (1,25 Ko) et la carte langage auxiliaire (16 Ko, accès
+avec `ALTZP` et interruptions coupées). Il reste 1 073 octets entre la
+partition et les trampolines, 1 524 après les tables et 329 après
+l’overlay. La disquette utilise 178 blocs sur 280.
 
 ## Disquette
 
 `dist/WARGALAGAII.po`, volume `/WARGALAGAII` (11 caractères, nom ProDOS
 valide). `WARGALAGA.SYSTEM` ferait 16 caractères, un de trop : l'amorce
 s'appelle `WG2.SYSTEM`, le programme `WG2.SYS` (même schéma que
-`CHROMA.SYSTEM` / `CHROMA.SYS`), plus `HIGHSCORES` (64 octets, format dans
-`tools/records.py` : 8 records, la manette choisie ; recréé s'il manque, une
-disquette protégée donne seulement un message) et les données aux
-(`WG2.AUX` : paquets, PT3, overlay, tempête et démo).
+`CHROMA.SYSTEM` / `CHROMA.SYS`), plus les données auxiliaires
+`WG2.AUX` et le fichier de records `HIGHSCORES` de 67 octets.
+Le format décrit dans `tools/records.py` conserve huit scores, les
+commandes et le mode choisis. Le jeu recrée un fichier manquant et
+signale une disquette protégée en écriture.
 
 Auteur : VERHILLE Arnaud. Licence : [GPL-3.0](../../LICENSE). Warblade est une
 œuvre d'Edgar M. Vigdal (EMV Software) ; rien n'en est repris.

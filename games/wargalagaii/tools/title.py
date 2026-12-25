@@ -3,8 +3,8 @@
 
 The top of the title screen: WARGALAGA in big letters (the game's font, a
 font dot = 2 cells x 3 rows, orange / white / blue bands), II below it
-(green / white / violet), a line of text, a row of the game's small aliens
-in their four tints, a few stars. Rows PANEL_TOP..191 stay black: front.s
+(green / white / violet), the four bosses in practice order, a line of
+text and a few stars. Rows PANEL_TOP..191 stay black: front.s
 writes the menu, the high scores and the help there.
 
 Cells are two dots wide, as in tools/sprites.py; each byte's palette bit is
@@ -80,15 +80,18 @@ def build():
     white1, white0 = ('W', 1), ('W', 0)
     word = 'WARGALAGA'
     big_text(page, word, (140 - 14 * len(word)) // 2, 4, (orange, white1, blue))
-    big_text(page, 'II', (140 - 28) // 2, 32, (green, white0, violet))
-    small_text(page, SUBTITLE, 60)
-    for j in range(9):                       # 2-byte aligned: one palette each
-        design, tint = j % len(sprites.SMALL), j % 4
-        frame = sprites.SMALL[design][1 + j % 2]
-        for r, row in enumerate(sprites.tinted(sprites.two_tone(frame), tint)):
+    big_text(page, 'II', (140 - 28) // 2, 35, (green, white0, violet))
+    for j, (palette, drawing) in enumerate(sprites.boss_drawings()):
+        x = (2, 30, 86, 114)[j]
+        for r, row in enumerate(drawing):
             for c, kind in enumerate(row):
                 if kind != '.':
-                    page.cell(74 + r, 7 + 14 * j + c, kind, sprites.TINTS[tint][0])
+                    page.cell(30 + r, x + c, kind, palette)
+        for r, row in enumerate(fonts.glyph(str(j + 1))):
+            for c in range(7):
+                if row >> c & 1:
+                    page.dot(62 + r, 2 * x + 21 + c, 0)
+    small_text(page, SUBTITLE, 77)
     rng = random.Random(1983)
     for _ in range(40):                      # stars on bytes left black
         y, x = rng.randrange(0, PANEL_TOP - 4), rng.randrange(0, 280)

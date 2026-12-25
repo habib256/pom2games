@@ -63,19 +63,34 @@ def quantise(start, points):
 ENTRY_START = (40, -20)
 ENTRY = fly(ENTRY_START, 75, [(26, 4, 0), (36, 4, -330), (10, 4, 0)])
 
-# Authored WGII entry scripts: a readable arc, a wide sweep, the original
-# loop, and an S bend. Same start; all end above the ship before homing.
-# These are original curves inspired by Warblade's scripted squadrons.
+# Two curved arcs per route. Keep the two mirrored leaders distinct even at
+# a crossover: identical X and Y would XOR both silhouettes out of the picture.
+def entrance(*arcs):
+    points = []
+    x, y = ENTRY_START
+    for steps, x1, y1, x2, y2, x3, y3 in arcs:
+        for i in range(1, steps + 1):
+            t = i / steps
+            u = 1 - t
+            px = u**3*x + 3*u*u*t*x1 + 3*u*t*t*x2 + t**3*x3
+            py = u**3*y + 3*u*u*t*y1 + 3*u*t*t*y2 + t**3*y3
+            if round(px * SX / 2) == 52:
+                px = 127.5 if px < 130 else 132.5
+            points.append((px, py))
+        x, y = x3, y3
+    return points
+
+
 ENTRIES = [
-    [(40 + 100 * t, -20 + 95 * t + 18 * math.sin(math.pi * t))
-     for t in (k / 56 for k in range(1, 57))],
-    fly(ENTRY_START, 30, [(22, 3, 0), (28, 3, 150), (12, 3, 0)]),
+    # Cross like scissors, dive towards the shoulders and bank back in.
+    entrance((27, 38, 38, 208, 55, 207, 100), (21, 206, 145, 95, 108, 90, 62)),
+    # Two outward hooks, a low pass, then a nearly vertical climb.
+    entrance((29, 0, 42, 23, 122, 70, 122), (18, 110, 122, 124, 80, 84, 48)),
     ENTRY,
-    [(40 + 100 * t + 20 * math.sin(2 * math.pi * t),
-      -20 + 95 * t + 40 * math.sin(math.pi * t))
-     for t in (k / 64 for k in range(1, 65))],
+    # A double crossing for the third squadron.
+    entrance((24, 38, 38, 201, 12, 186, 73), (26, 179, 127, 35, 112, 47, 55)),
 ]
-STAGE_ROUTES = (0, 1, 2, 0, 1, 3, 2, 3)
+STAGE_ROUTES = (0, 3, 1, 0, 2, 1, 3, 2)
 
 
 def entries():
@@ -150,6 +165,7 @@ def main():
     _, entry, dives = data()
     for points in ENTRIES:
         assert all(0 <= x <= 266 and -20 <= y < 160 for x, y in points)
+        assert all(round(x * SX / 2) != 52 for x, _ in points), 'mirrored sprites cancel at centre'
         assert len(points) < 256
     for d in dives:                        # a dive must leave the screen
         assert sum(decode(b)[1] for b in d[:-1]) >= 192 - 20, 'dive too short'

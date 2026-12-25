@@ -17,6 +17,7 @@ AUXMEM_CHUNK_NATIVE = 1          ; its own zero-page loop, not the ROM's AUXMOVE
 .import timing_init, timing_close, timing_present, _a2_vbl_scan
 .import timing_refreshes, joy_x, joy_mode
 .import __TRAMP_LOAD__, __TRAMP_RUN__, __TRAMP_SIZE__, __AUXM_LAST__
+.import __SCORE_START__, __SCORE_LAST__
 .export _main, _game_shutdown
 ; Test hooks (a2test reads them through build/game.lbl).
 .export game_tick, frame_count, step_count, ship_c, shot_y, shot_c, star_y
@@ -25,7 +26,7 @@ AUXMEM_CHUNK_NATIVE = 1          ; its own zero-page loop, not the ROM's AUXMOVE
 .export a_timer, e_y, e_c, lives, armour, ship_state, invul_t, game_over, score, nohit
 .export sound_frame, sound_done
 .export msg_drawn, hud_seen, page, credits, fire_held, shot_dx, obj_y, obj_k, obj_kind
-.export s_level, t_level, weapon, autofire_t, mult_t, shield_t, freeze_t, mult, auto_cnt
+.export s_level, t_level, weapon, autofire_t, mult_t, shield_t, freeze_t, mult, auto_cnt, fire_buf
 .export extra_bits, marks, mark_dark, subgame, pick_msg, pick_t
 .export level, loop, phase, clear_t, level_t, lkind, bonus_kills, w_kills
 .export dive_gap, max_divers, fire_gap, bomb_dy, kami_dy, start_level, cur_alien, pack_loaded
@@ -38,9 +39,11 @@ AUXMEM_CHUNK_NATIVE = 1          ; its own zero-page loop, not the ROM's AUXMOVE
 .export m_round, m_pairs, m_first, m_card, m_up, mem_screen, mem_loop, mem_deal, mem_turn
 .export mem_sec, mem_cx, mem_cy, station_exit
 .export mode, front_skip, front_run, front_main, fr_panel, fr_pos, fr_name, rec_buf, rec_state, rec_save, rec_err
-.export demo, demo_input, demo_end, demo_script, over_wait
+.export demo, demo_input, demo_end, demo_script, over_wait, paused
 .import __DUET_LOAD__, __DUET_SIZE__
 .export a_big, a_hp, cur_big, e_dx, boss_hp, boss_x, boss_dir, boss_boom, boss_gap, boss_t, boss_mv, hurry, h_x, h_dir, h_t, spk_period, audio_slot, music_on, snd_ev
+.export boss_wave, chain, nova_t, boss_y, boss_half, trigger, retry
+.export hit_t, hit_col, hit_y
 .export shots_erase, aliens_pass, form_draw, movers_draw, stars_draw, hud_draw
 .export alien_sta, alien_sta_done, alien_eor, alien_eor_done, alien_clr, alien_clr_done
 
@@ -56,7 +59,7 @@ MAX_SHOTS  = 10                 ; shot slots; shot_limit = jauge B
 SHOT_LIMIT = 5                  ; jauge B at start
 SHOT_DY    = 8
 SHOT_Y0    = SHIP_Y - 6
-NSTARS     = 16                 ; (24 until lot 6: ~1 100 cycles a frame back)
+NSTARS     = 10                 ; reserve the hottest frames for combat
 
 ROWS       = 5                  ; formation: 5 rows of 8
 COLS       = 8
@@ -69,7 +72,9 @@ DESIGN2    = 28                 ; the second species' first table entry
 FORM_Y0    = 20
 FORM_DY    = 14
 SWAY_MAX   = 12
-SWAY_EVERY = 3                  ; steps per row move (2 until lot 6: frame budget)
+SWAY_EVERY = 3                  ; steps per row when the field is quiet
+SWAY_BUSY  = 10                 ; formation holds longer during a mass attack
+SWAY_FLY   = 5                  ; airborne ships or explosions
 ST_DEAD    = 0                  ; alien states
 ST_ENTER   = 1
 ST_DIVE    = 2
@@ -87,7 +92,7 @@ MAX_DIVERS = 6
 OFF_TOP    = 240                ; row 240 = -16: above the screen
 ESCAPE_Y   = 224                ; rows 192..223: out through the bottom
 PATH_END   = $80
-E_SHOTS    = 6                  ; enemy bombs
+E_SHOTS    = 13                 ; 2 spreads + 2 aimed + 1 escort
 BOMB_DY    = 4
 FIRE_GAP   = 12                 ; steps between two bomb attempts
 FIRE_MAX_Y = 150                ; an alien lower than this does not fire
@@ -101,7 +106,7 @@ SHIP_HIT_Y0 = SHIP_Y + 2
 SHIP_HIT_Y1 = SHIP_Y + 9
 OVER_WAIT  = 60                 ; frames of GAME OVER before fire counts
 OVER_END   = 240                ; frames of GAME OVER: the title (lot 9)
-HUD_KEYS   = 21                 ; bytes of state the HUD shows (render.s hud_keys)
+HUD_KEYS   = 28                 ; bytes of state the HUD shows (render.s hud_keys)
 HUD_N      = 128                ; HUD characters (tools/hud.py)
 ; Lot 5: falling objects, gauges, timed bonuses (tools/model.py).
 N_OBJ      = 6
@@ -114,6 +119,8 @@ B_MAX      = 10
 T_MIN      = 3
 T_MAX      = 9
 AUTO_GAP   = 4                  ; autofire: a volley every 4 steps, held
+EASY_GAP   = 10                 ; EASY or latched fire: slower repeat without the bonus
+FIRE_BUFFER = 3                 ; extra steps a tap waits for a free shot
 EXTRA_ALL  = $1F
 ; Lot 6: levels (tools/model.py: level_kind, level_params).
 ST_PASS    = 6                  ; flies past and escapes (bonus levels)
@@ -136,12 +143,14 @@ BIG_HI     = FIELD_CELLS - 9    ; last cell of a big alien (box x-2.., 4 bytes)
 BOSS_Y     = 24                 ; the boss (lot 10c): 24 cells x 28 rows,
 BOSS_CORE0 = 9                  ; core 9..14, a cell every BOSS_STEP steps
 BOSS_CORE1 = 14
+GUN_HP     = 6                  ; each side gun feeds two shots in the spread
+GUN_WIDTH  = 6                  ; boss cells 0..5 and 18..23
 BOSS_MAX_X = 80                  ; (cells 1..80: its STA margin, 9 bytes)
 BOSS_X0    = BOSS_MAX_X / 2
 BOSS_STEP  = 8
-BOSS_AUX   = $AA00               ; its 7 shifts in WG2.AUX (tools/sprites.py)
+BOSS_AUX   = $AA00               ; one page per boss in WG2.AUX (tools/sprites.py)
 BOSS_BOOM_T = 40
-TELEPORT_T = 60
+TELEPORT_T = 30                 ; minimum, overlaps the last drops
 SEED       = $AD3C
 
 KEY_ESC   = $1B
@@ -169,8 +178,8 @@ prng_hi: .res 1
 ; (2026-10-30) the busiest variables outside the game state, here: a byte
 ; and a cycle less at each use; declared before any code that uses them.
 zp_hot:                         ; zeroed by _main (crt0 zeroes the BSS only)
-dir_key:     .res 1             ; last direction key: 0, 1 right, $FF left
-move_dir:    .res 1
+dir_key:     .res 1             ; last direction key, same codes as move_dir
+move_dir:    .res 1             ; +/-1 gauge speed, +/-2 one cell
 fire_req:    .res 1
 button:      .res 1             ; open apple / button 0, previous state
 over_wait:   .res 1             ; frames since GAME OVER
@@ -206,6 +215,8 @@ game_over:   .res 1
 s_level:     .res 1             ; jauge S: speed = s_level + 1 cells
 t_level:     .res 1             ; jauge T: timed bonuses last 10 * t s
 weapon:      .res 1             ; 0 single, 1 double, 2 triple
+chain:       .res 1             ; NOVA_KILLS while powered up
+nova_t:      .res 1             ; steps left to chain kills or use NOVA
 mult:        .res 1             ; score multiplier
 marks:       .res 1             ; rank marks (lot 7)
 mark_dark:   .res 1
@@ -235,6 +246,9 @@ steps:       .res 1
 quit:        .res 1
 ; The game state from here to game_vars_end: zeroed by game_init.
 game_vars:
+paused:      .res 1             ; P or closed apple / button 1
+pause_key:   .res 1             ; ignore P repeats until release
+pause_btn:   .res 1             ; last button 1 state (bit 7)
 shot_y:      .res MAX_SHOTS     ; top row, 0 = free
 shot_c:      .res MAX_SHOTS
 star_y:      .res NSTARS
@@ -254,15 +268,19 @@ entry_t:     .res 1             ; steps to the next pair
 form_off:    .res 1
 form_dir:    .res 1             ; 1 or $FF
 sway_row:    .res 1
-sway_t:      .res 1             ; rows move on every other step
+sway_t:      .res 1             ; steps since the last row moved
 dive_t:      .res 1
 a_timer:     .res NALIENS       ; explosion steps left
+bomb_count:  .res 1             ; only boss levels use the extra slots
 e_y:         .res E_SHOTS       ; bombs: top row, 0 = free
 e_c:         .res E_SHOTS       ; cell
 fire_t:      .res 1
-score:       .res 3             ; BCD, low byte first
+score:       .res 4             ; BCD, low byte first
 credits:     .res 2             ; BCD, 4 digits (coins)
-fly_list:    .res NALIENS       ; visible flying aliens (this step)
+; Collision lists expire at logic_done. The renderer can then use the
+; same two 40-byte workspaces to queue the two groups of sprites.
+fly_list = move_list
+fl_y1 = form_list
 shot_dx:     .res MAX_SHOTS     ; cells a step (triple weapon: -1 / +1)
 obj_y:       .res N_OBJ         ; falling objects: top row, 0 = free
 obj_k:       .res N_OBJ         ; column: cells 7k..7k+6, bytes 2k..2k+1
@@ -274,17 +292,23 @@ freeze_t:    .res 2
 lv_rec:      .res 14            ; the level's record (aux lv_recs, LV_REC)
 row_sh:      .res ROWS          ; lot 10b: each row's stagger (cells)
 row_base:    .res ROWS          ; and first table entry (0 or DESIGN2)
-auto_cnt:    .res 1
+auto_cnt:    .res 1             ; steps since last volley, capped at EASY_GAP
+fire_buf:    .res 1             ; one pending tap, expires at zero
 extra_bits:  .res 1             ; letters E X T R A collected (bits 0-4)
-pick_t:      .res 1             ; >0: named mid-field (render.s msg_draw)
+pick_t:      .res 1             ; >0: named on the right rail (render.s)
+hit_t:       .res 1             ; most recent hit on armour
+hit_col:     .res 1
+hit_y:       .res 1
 perfects:    .res 1             ; bonus levels all shot (lot 10: GAME BONUSES)
 pts_lo:      .res 1             ; add_points scratch
 pts_hi:      .res 1
 pts_top:     .res 1
+.pushseg
+.segment "TXT7"                  ; rebuilt every step, avoids the slot holes
 fl_x0:       .res NALIENS       ; fly_list boxes: cells, rows
 fl_x1:       .res NALIENS
 fl_y0:       .res NALIENS
-fl_y1:       .res NALIENS
+.popseg
 clear_t:     .res 1
 level_t:     .res 2             ; steps into the level (hurry-up, lot 6)
 bonus_kills: .res 1
@@ -297,12 +321,23 @@ kami_dy:     .res 1
 a_big:       .res NALIENS       ; big alien (level 3 of a pack)
 a_hp:        .res NALIENS       ; hits left
 e_dx:        .res E_SHOTS       ; bombs: cells a step sideways (the boss)
+e_den:       .res E_SHOTS       ; aimed shots: flight duration, 0 for fixed dx
+e_err:       .res E_SHOTS
+e_run:       .res E_SHOTS
+boss_action: .res 1             ; $FF first phase, then boss index 0..3
+boss_half:   .res 1
+boss_y:      .res 1
+trigger:     .res 1             ; latched keyboard fire
+trigger_key: .res 1
+retry:       .res 1
 boss_hp:     .res 1             ; 0: no boss
+boss_gun:    .res 2             ; left and right gun hit points
 boss_dir:    .res 1             ; 1 or $FF
 boss_boom:   .res 1             ; steps of its explosion left
 boss_gap:    .res 1
 boss_t:      .res 1
 boss_mv:     .res 1             ; steps to the next leap
+boss_wave:   .res 1             ; next volley, alternates 0 / 1
 hurry:       .res 1             ; the hurry-up saucer is out
 h_x:         .res 1
 h_dir:       .res 1             ; 1 or $FF
@@ -310,6 +345,7 @@ h_t:         .res 1             ; steps to its next bomb
 b_y:         .res 1             ; bomb arguments
 b_c:         .res 1
 b_dx:        .res 1
+fly_bottom:  .res 1             ; skip the list for shots below every target
 nfly:        .res 1
 ; Lot 8: the sub-games (tools/model.py).
 m_speed:     .res 1             ; storm: 0..M_SPEED_MAX
@@ -330,7 +366,7 @@ m_n:         .res 1             ; cards on the grid
 m_card:      .res MEM_CELLS     ; kind of each card, row-major
 m_up:        .res MEM_CELLS     ; face up
 game_vars_end:
-hi_score:    .res 3             ; HI (BCD): the best record, then the score
+hi_score:    .res 4             ; HI (BCD): the best record, then the score
                                 ; (not in game_vars: game_init would clear it)
 .data
 pack_loaded: .byte $FF          ; WG2.AUX table in cur_alien ($FF: none)
@@ -338,7 +374,8 @@ pack_loaded: .byte $FF          ; WG2.AUX table in cur_alien ($FF: none)
 nohit:       .res 1             ; tests: shots hit nothing (the bench)
 noshop:      .res 1             ; tests: the shop closes at once
 .data
-start_level: .byte 0            ; tests and the pilot: the first level
+start_level: .byte 0            ; first level (boss practice, tests)
+practice:    .byte 0            ; isolated boss fight, no record
 front_skip:  .byte 0            ; tests: no title, the game at once (SEED)
 mode:        .byte 0            ; model.MODES: $FF EASY, 0 NORMAL, 1 HARD, 2 ACE
                                 ; (front.s: from HIGHSCORES; tests: NORMAL)
@@ -399,9 +436,10 @@ _main:
         bit $C054
         jsr game_init
         jsr render_init
-        jsr sound_init           ; before the //c clock (Mockingboard 4c)
-        jsr timing_init
-        lda #1                   ; page 1 shown, page 2 drawn first
+        lda front_skip           ; normal boot starts the clocks at the title,
+        beq :+                   ; once the disk has finished reading records
+        jsr start_clocks
+:       lda #1                   ; page 1 shown, page 2 drawn first
         jsr select_page
         lda #1
         sta steps
@@ -441,6 +479,11 @@ to_front:
         bcs done
         jmp game_tick
 playing:
+        lda paused               ; keep presenting pages and polling controls
+        beq :+
+        stz fire_req             ; no taps saved up during the pause
+        bra render_frame
+:
         ldx steps
         beq render_frame
 :       phx
@@ -453,6 +496,7 @@ playing:
         beq render_frame
         jsr shop_run
 render_frame:
+        jsr music_select
         jsr pack_check
         jsr render
         lda page
@@ -489,7 +533,7 @@ STORM_AUX = $B100               ; lot 11: the small and big rocks,
 LOW2_AUX = $B900                ; (the pickup texts at $B600: game.cfg AUXPK)
 LOW2_LEN = __LOW2_LAST__ - __LOW2_START__
 AUX_ALL = LOW2_AUX + $200 - AUX_BASE
-.assert BOSS_AUX + 7 * BOSS_SHIFT <= STORM_AUX, error, "the boss runs into the rocks"
+.assert BOSS_AUX + 4 * $100 <= STORM_AUX, error, "the bosses run into the rocks"
 .assert STORM_AUX + ALIEN_TABLE + BIG_TABLE <= PICK_AUX, error, "the rocks run into the texts"
 .assert __AUXPK_LAST__ <= LOW2_AUX, error, "the texts run into LOW2"
 .assert LOW2_LEN <= $200, error, "LOW2: WG2.AUX keeps $200 for it"
@@ -500,6 +544,7 @@ AUX_ALL = LOW2_AUX + $200 - AUX_BASE
 .assert __LOWBSS_RUN__ + __LOWBSS_SIZE__ <= __LOWHI_START__, error, "LOWBSS runs into LOWHI"
 .assert __BOOTM_START__ = __LOWBSS_RUN__ && __BOOTM_LAST__ <= __LOWBSS_RUN__ + __LOWBSS_SIZE__, error, "the boot code is not where LOWBSS is"
 .assert __AUXM_LAST__ <= AUX_PACKS, error, "the PT3 player runs into the packs"
+.assert __SCORE_START__ = AUX_BASE && __SCORE_LAST__ <= __TRAMP_RUN__, error, "score layout"
 .assert SHOP_AUX + OVL_LEN <= LOW_AUX, error, "the overlay runs into the storm"
 
 .assert AUX_PACKS + AUX_SIZE <= SHOP_AUX, error, "the packs run into the shop"
@@ -529,8 +574,8 @@ auxmem_dst = $42                 ; on AUXMOVE's scratch (free at boot)
         sta pa_max+1
         jsr prodos_load_aux
         bcs aux_fail
-        lda pf_got               ; the whole file? (the packs, padding, then
-        cmp #<AUX_ALL            ; the PT3 player and song at aux $6000)
+        lda pf_got               ; the whole file, starting with the score?
+        cmp #<AUX_ALL
         bne aux_fail
         lda pf_got+1
         cmp #>AUX_ALL
@@ -553,7 +598,10 @@ aux_fail:
 ; The level's pack table aux -> cur_alien, when it changed (between two
 ; levels: no alien of the old pack is drawn any more).
 pack_check:
-        ldx level
+        lda level
+        lsr
+        lsr
+        tax
         lda lv_combo,x
         ldy storm                ; Meteor Storm: the rock (lot 8)
         beq :+
@@ -606,7 +654,10 @@ pc_second:
         ldx #>ALIEN_TABLE
         stx af_len+1
         jsr aux_fetch
-        ldx level                ; and the pack's big alien
+        lda level                ; and the pack's big alien
+        lsr
+        lsr
+        tax
         lda lv_big,x
         tax
         lda big_aux_lo,x
@@ -640,7 +691,7 @@ af_here:
 ; page 2 ($4000; up to its speaker player: not the title's part), the
 ; screen, then the rules on leaving (logic.s); Memory Station may lead to
 ; the shop. Then a fresh game screen.
-SHOP_AUX = $7000                 ; (WG2.AUX: PT3 at $2000, packs at $3000, the
+SHOP_AUX = $7000                 ; (WG2.AUX: song at $1000, player at $2000,
 SHOP_LEN = __DUET_LOAD__ + __DUET_SIZE__ - $4000 ; overlay, storm and demo
 OVL_LEN  = __SHOPM_LAST__ - $4000 ; at $9000)
 LOW_AUX  = $9000
@@ -653,6 +704,8 @@ WALL_AUX = $A200                 ; the walls' textures (tools/walls.py)
 WALL_TILE = 512                  ; WALL_H rows of 8 bytes, one a quarter
 WALL_H   = 64
 shop_run:
+        lda #CUE_REST
+        sta music_request
         ldx #<SHOP_LEN
         ldy #>SHOP_LEN
         jsr ovl_load
@@ -697,6 +750,7 @@ ovl_load:
 ; record?). Then a new game, or the demo: level 1, SEED, its script (demo.s),
 ; the shop and the station closed at once. C = 1: ESC, back to ProDOS.
 front_run:
+        stz music_request        ; return to the main theme
         pha
         ldx #<OVL_LEN
         ldy #>OVL_LEN
@@ -704,7 +758,7 @@ front_run:
         pla
         jsr front_main
         pha
-        ldx #2                   ; HI: the best record (entry 0's score)
+        ldx #3                   ; HI: the best record (entry 0's score)
 :       lda rec_buf+6,x
         sta hi_score,x
         dex
@@ -840,6 +894,12 @@ game_init:
         ldy #<(game_vars_end-game_vars)
         jsr zero_block
         stz over_wait
+        stz dir_key
+        stz space_held
+        stz fire_req
+        lda $C062
+        and #$80
+        sta pause_btn
         lda #(SHIP_MAX/2)
         sta ship_c
         lda #SHOT_LIMIT
@@ -874,9 +934,19 @@ game_init:
 ; a shot; the direction holds while any key is down ($C010 bit 7), so a
 ; shot fired with SPACE does not stop the ship. Open apple / button 0 fires
 ; on press. TAB switches keyboard / joystick (as J on the title).
+; P or closed apple / button 1 pauses and resumes on a fresh press.
 read_input:
+        lda $C062
+        and #$80
+        cmp pause_btn
+        sta pause_btn
+        beq :+
+        bit pause_btn
+        bpl :+
+        jsr toggle_pause
+:
         lda $C000
-        bpl no_key
+        jpl no_key
         bit $C010
         and #$7F
         cmp #'a'
@@ -886,8 +956,34 @@ read_input:
         bne :+
         sta quit
         rts
-:       stz space_held           ; another key: SPACE is no longer down
-        cmp #KEY_LEFT
+:       cmp #' '
+        jeq space
+        stz space_held           ; another key: SPACE is no longer down
+        cmp #'P'
+        bne :+
+        lda pause_key
+        jne buttons
+        inc pause_key
+        jsr toggle_pause
+        jmp buttons
+:
+        cmp #'R'
+        bne :+
+        ldx game_over
+        jeq buttons
+        sta retry
+        sta quit
+        rts
+:       cmp #'A'
+        bne :+
+        lda trigger_key
+        bne buttons
+        inc trigger_key
+        lda trigger
+        eor #1
+        sta trigger
+        bra buttons
+:       cmp #KEY_LEFT
         beq left
         cmp #'J'
         beq left
@@ -895,8 +991,10 @@ read_input:
         beq right
         cmp #'L'
         beq right
-        cmp #' '
-        beq space
+        cmp #'Z'
+        beq fine_left
+        cmp #'X'
+        beq fine_right
         cmp #'S'
         bne :+
         jsr sound_toggle
@@ -908,18 +1006,29 @@ read_input:
         sta joy_mode
         jsr joy_calib
         bra buttons
+fine_left:
+        lda #$FE
+        bra set_dir
+fine_right:
+        lda #2
+        bra set_dir
 left:   lda #$FF
-        bra :+
+        bra set_dir
 right:  lda #1
-:       sta dir_key
+set_dir:
+        sta dir_key
         bra buttons
-space:  sta fire_req
+space:  ldx space_held           ; keyboard repeat must not outrun autofire
+        bne buttons
+        sta fire_req
         sta space_held
         bra buttons
 no_key: bit $C010                ; any key still down?
         bmi buttons
         stz dir_key
         stz space_held
+        stz pause_key
+        stz trigger_key
 buttons:
         lda $C061
         and #$80
@@ -934,26 +1043,50 @@ buttons:
         sta fire_held
         lda joy_mode
         beq keyboard
-        lda #$FF                 ; stick: left / dead zone / right
         ldx joy_x                ; (0..165 count, timing.s)
         cpx joy_lo
-        bcc :+
-        lda #1
-        cpx joy_hi
-        bcs :+
+        bcs joy_rest
+        lda #$FF
+        cpx joy_fast_lo
+        bcc joy_move
+        dec a                    ; inner half of travel: one cell left
+        bra joy_move
+joy_rest:
         lda #0
-:       sta move_dir
+        cpx joy_hi
+        bcc joy_move
+        lda #1
+        cpx joy_fast_hi
+        bcs joy_move
+        inc a                    ; one cell right
+joy_move:
+        sta move_dir
         rts
 keyboard:
         lda dir_key
         sta move_dir
         rts
 
+toggle_pause:
+        lda game_over
+        bne :+
+        lda paused
+        eor #1
+        sta paused
+        stz dir_key
+        stz space_held
+        stz pairs
+        lda #1                   ; resume with one step even after a late flip
+        sta steps
+:       rts
+
 ; The stick's centre is where it rests at the start of a game (or TAB): a
 ; ROM read (11 cycles a count, x 5/8 = the 17 of timing.s), kept 50..115,
 ; then JOY_DEAD each side moves nothing (2026-10-30: a stick off centre
-; drifted with fixed thirds). In LOW2 (main RAM is full).
+; drifted with fixed thirds). Split the remaining throw on EACH side in
+; half, so even a stick resting near either limit can reach full speed.
 JOY_DEAD = 40
+JOY_MAX = 165
 .pushseg
 .segment "STORM2"
 joy_calib:
@@ -976,14 +1109,24 @@ joy_calib:
 :       cmp #116
         bcc :+
         lda #115
-:       sec
+:       sta joy_x                ; no stale direction on the calibration frame
+        sec
         sbc #JOY_DEAD
         sta joy_lo
         adc #2*JOY_DEAD-1        ; (carry set)
         sta joy_hi
+        clc
+        adc #JOY_MAX
+        ror                      ; (joy_hi + JOY_MAX) / 2, including carry
+        sta joy_fast_hi
+        lda joy_lo
+        lsr
+        sta joy_fast_lo
         rts
 joy_lo: .byte 83-JOY_DEAD
 joy_hi: .byte 83+JOY_DEAD
+joy_fast_lo: .byte (83-JOY_DEAD)/2
+joy_fast_hi: .byte (83+JOY_DEAD+JOY_MAX)/2
 .popseg
 
 .include "logic.s"
@@ -998,9 +1141,9 @@ msg_aux:  .byte "WG2.AUX: LOAD ERROR.", $0D, 0
 aux_name:  .byte 7, "WG2.AUX"
 .popseg
 .rodata
-; The boss's 7 shifts (lot 10c): aux BOSS_AUX -> iobuf (0-3) and cur_big
-; (4-6), on a boss level, once (pack_check and render_init forget them:
-; their loads and the walls' tile overwrite them).
+; Four unshifted pictures in AUX. Expand the selected one once on entry,
+; in the same seven slots as before (iobuf 0..3, cur_big 4..6).
+.assert BOSS_SHIFT < 256 && BOSS_H .mod 4 = 0, error, "boss shift loop"
 boss_check:
         lda lkind
         cmp #LK_BOSS
@@ -1012,24 +1155,65 @@ boss_check:
         sta af_dst
         lda #>iobuf
         sta af_dst+1
-        lda #<(4 * BOSS_SHIFT)
+        lda #BOSS_SHIFT
         sta af_len
-        lda #>(4 * BOSS_SHIFT)
-        sta af_len+1
+        stz af_len+1
+        lda level                ; zero based: 24, 49, 74, 99 -> 0..3
+        .repeat 5
+        lsr
+        .endrepeat
+        clc
+        adc #>BOSS_AUX
+        tay
         lda #<BOSS_AUX
-        ldy #>BOSS_AUX
         jsr aux_fetch
-        lda #<cur_big
-        sta af_dst
-        lda #>cur_big
-        sta af_dst+1
-        lda #<(3 * BOSS_SHIFT)
-        sta af_len
-        lda #>(3 * BOSS_SHIFT)
-        sta af_len+1
-        lda #<(BOSS_AUX + 4 * BOSS_SHIFT)
-        ldy #>(BOSS_AUX + 4 * BOSS_SHIFT)
-        jmp aux_fetch
+        stz tmp
+        lda level                ; first two use blue/orange, last two violet/green
+        cmp #50
+        bcs :+
+        lda #$80
+        sta tmp
+:       ldx #0
+bc_shift:
+        lda boss_lo,x
+        sta src
+        lda boss_hi,x
+        sta src+1
+        ; Cell shift s starts at dot 2*s mod 7. Adding four cells
+        ; advances by one dot: 0 -> 4 -> 1 -> 5 -> 2 -> 6 -> 3.
+        txa
+        clc
+        adc #4
+        cmp #7
+        bcc :+
+        sbc #7
+:       tax
+        lda boss_lo,x
+        sta dst
+        lda boss_hi,x
+        sta dst+1
+        phx
+        ldy #0
+bc_rows:
+        jsr _a2_vbl_scan
+        ldx #4*BOSS_W
+        clc                      ; empty right margin clears carry each row
+bc_byte:
+        lda (src),y
+        rol
+        cmp #$80                 ; next carry = old bit 6, discard old palette
+        and #$7F
+        beq :+
+        ora tmp                  ; black bytes stay zero
+:       sta (dst),y
+        iny
+        dex
+        bne bc_byte
+        cpy #BOSS_SHIFT
+        bne bc_rows
+        plx
+        cpx #3
+        bne bc_shift
 bc_done:
         rts
 
@@ -1076,7 +1260,7 @@ star_speed:
         .byte 1 + I .mod 3
 .endrepeat
 ; Formation geometry: cell of column j at sway 0, row of each alien, its
-; slot row; the formation row each screen row belongs to ($FF: none).
+; slot row.
 slot_dx:
 .repeat COLS, J
         .byte FORM_X0 + FORM_DX * J
@@ -1089,38 +1273,37 @@ form_y:
 .repeat ROWS, R
         .byte FORM_Y0 + FORM_DY * R
 .endrepeat
-frow:
-.repeat 256, L
-.if L >= FORM_Y0 && L < FORM_Y0 + ROWS * FORM_DY
-        .byte (L - FORM_Y0) / FORM_DY
-.else
-        .byte $FF
-.endif
-.endrepeat
-; Font: Beautiful Boot $20-$5F, then the HUD's own glyphs ($60-$63), so
+; Font: Beautiful Boot $20-$5F, then the HUD's own glyphs, so
 ; that glyph C is at bbfont + (C - $20) * 8 for all of them.
 BBFONT_FIRST = $20
 BBFONT_LAST  = $5F
 .include "bbfont.inc"
 GLYPH_SHIP  = $60
 GLYPH_SHIELD = $61
-GLYPH_FULL  = $62
-GLYPH_EMPTY = $63
+GLYPH_TIP_ON  = $62             ; fifth and final tick of S and B
+GLYPH_TIP_OFF = $63
 GLYPH_BAR2  = $64               ; the walls' bars (lot 10): two half segments,
 GLYPH_BAR1  = $65               ; the left one, none (tools/hud.py)
 GLYPH_BAR0  = $66
+GLYPH_SLOT  = $67               ; empty rank mark or EXTRA slot
+GLYPH_LIT   = $68               ; collected EXTRA letter, green in column 2
+GLYPH_WARN_L = $69              ; amber in column 36
+GLYPH_WARN_R = $6A              ; amber in column 39
         .byte $08,$08,$1C,$3E,$7F,$5D,$14,$00   ; ship (lives)
-        .byte $1C,$22,$41,$49,$41,$22,$1C,$00   ; shield (armour)
-        .byte $00,$3E,$3E,$3E,$3E,$3E,$00,$00   ; bar segment, full
-        .byte $00,$3E,$22,$22,$22,$3E,$00,$00   ; bar segment, empty
-        .byte $00,$77,$77,$77,$77,$77,$00,$00   ; two half segments
-        .byte $00,$07,$07,$07,$07,$77,$00,$00   ; the left one (dot pairs:
-        .byte $00,$00,$00,$00,$00,$77,$00,$00   ; none           white)
-.assert * = bbfont + ($67 - $20) * 8, error, "HUD glyphs follow bbfont"
+        .byte $3E,$36,$36,$36,$36,$1C,$08,$00   ; shield (armour)
+        .byte $00,$06,$06,$06,$06,$06,$00,$00   ; one tick, full
+        .byte $00,$00,$00,$00,$00,$06,$00,$00   ; one tick, empty
+        .byte $00,$36,$36,$36,$36,$36,$00,$00   ; two white ticks
+        .byte $00,$06,$06,$06,$06,$36,$00,$00   ; one lit
+        .byte $00,$00,$00,$00,$00,$36,$00,$00   ; baseline only
+        .byte $00,$00,$00,$0C,$0C,$00,$00,$00   ; empty slot
+        .byte $00,$08,$2A,$2A,$2A,$08,$00,$00   ; acquired
+        .byte $00,$82,$8A,$AA,$8A,$82,$00,$00   ; right-facing
+        .byte $00,$90,$94,$95,$94,$90,$00,$00   ; left-facing
+.assert * = bbfont + ($6B - $20) * 8, error, "HUD glyphs follow bbfont"
 ; HUD (lot 10: row 0 and the walls): tools/hud.py.
 .include "hud.inc"
 msg_over: .byte " GAME OVER  "
-extra_letters: .byte "EXTRA"
 ; Lot 5 tables. A kill's drop: drop_table[rand & 63] (weights: model.py).
 .include "bonus.inc"
 .assert LV_REC = 14, error, "lv_rec: 14 bytes a level record"
@@ -1132,8 +1315,7 @@ kami_top: .byte $00, $00, $00, $01, $03
 ; rock.
 is_flying: .byte 0, 1, 1, 1, 0, 0, 1, 1, 1
 ; Weapons: volleys of (cell offset, dx) (single, double, triple).
-wpn_first: .byte 0, 1, 3
-wpn_count: .byte 1, 2, 3
+wpn_last:  .byte 0, 2, 5         ; last index for the number of free slots
 wpn_cell:  .byte 3,  1, 5,  3, 1, 5
 wpn_dx:    .byte 0,  0, 0,  0, $FF, 1
 k7:
@@ -1141,7 +1323,7 @@ k7:
         .byte 7 * L
 .endrepeat
 div7:
-.repeat 140, L
+.repeat 112, L
         .byte L / 7
 .endrepeat
 ; Timed bonuses: 300 steps a T level (10 s at 30 steps a second).
@@ -1159,7 +1341,7 @@ dur_hi:
 ; col_of: cell offset from column 0 -> column, $FF in the gap.
 SHOT_BAND0 = FORM_Y0 - SHOT_H + 1
 shot_frow:
-.repeat 256, L
+.repeat SHOT_Y0+1, L
   .if L >= SHOT_BAND0 && (L - SHOT_BAND0) .mod FORM_DY < SHOT_H + ALIEN_H - 1 && (L - SHOT_BAND0) / FORM_DY < ROWS
         .byte (L - SHOT_BAND0) / FORM_DY
   .else

@@ -40,20 +40,24 @@ drop_table:
         .byte 5,5,5,6,6,6,7,7,8,8,8,9,9,10,10,11
         .byte 11,12,13,13,13,14,15,16,17,18,19,19,20,21,21,22
         .byte 22,22,23,24,25,26,27,28,29,30,30,30,30,31,31,31
-; levels: kind (0 normal, 1 big, 2 bonus, 3 kamikaze, 4 boss), then the
-; loop-0 parameters: dive gap, max divers, fire gap, bomb dy, kamikaze dy
+; One pair of sprite indices per four-level pack.
 lv_combo:
-        .byte 0,0,0,0,4,4,4,4,8,8,8,8,12,12,12,12,16,16,16,16
-        .byte 20,20,20,20,1,1,1,1,5,5,5,5,9,9,9,9,13,13,13,13
-        .byte 17,17,17,17,21,21,21,21,2,2,2,2,6,6,6,6,10,10,10,10
-        .byte 14,14,14,14,18,18,18,18,22,22,22,22,3,3,3,3,7,7,7,7
-        .byte 11,11,11,11,15,15,15,15,19,19,19,19,23,23,23,23,0,0,0,0
+        .byte 3,7,10,12,18,21,2,6,11,13,19,20,1,5,8,14,16,23,0,4,9,15,17,22,21
 lv_big:
-        .byte 0,0,0,0,4,4,4,4,0,0,0,0,4,4,4,4,0,0,0,0
-        .byte 4,4,4,4,1,1,1,1,5,5,5,5,1,1,1,1,5,5,5,5
-        .byte 1,1,1,1,5,5,5,5,2,2,2,2,6,6,6,6,2,2,2,2
-        .byte 6,6,6,6,2,2,2,2,6,6,6,6,3,3,3,3,7,7,7,7
-        .byte 3,3,3,3,7,7,7,7,3,3,3,3,7,7,7,7,0,0,0,0
+        .byte 3,4,3,4,3,4,2,5,2,5,2,5,1,6,1,6,1,6,0,7,0,7,0,7,3
+gun_dx:                         ; two spreads of four shots per boss
+        .byte 0,0,255,1,0,0,255,1
+        .byte 1,255,0,0,1,255,0,0
+        .byte 1,1,1,1,255,255,255,255
+        .byte 1,255,255,1,0,0,1,255
+        .byte 1,255,1,255, 0,0,0,0   ; phase two: CLAW, DOOM
+burst_x:
+        .byte 255,22,255,22,255,9,21,9,0,18,0,18,2,9,16,9,6,12,6,12
+burst_y:
+        .byte 11,11,57,57,32,12,32,54,20,20,45,45,32,20,32,44,26,26,38,38
+NOVA_KILLS = 4
+NOVA_WINDOW = 45
+NOVA_TIME = 90
 LV_KIND = 0
 LV_DIVE = 1
 LV_DIVERS = 2
@@ -226,6 +230,50 @@ MEM_PRIZE = $025000
 mem_cols: .byte 3,5,5,7
 mem_rows: .byte 3,3,5,5
 mem_kinds: .byte K_C50,K_C100,K_C200,K_S,K_B,K_T,K_LIFE,K_ARMOUR,K_W2,K_W3,K_E,K_X,K_LT,K_R,K_A,K_X2
+rail_text:
+        .byte "+10 CRED"
+        .byte "+50 CRED"
+        .byte "+100CRED"
+        .byte "+200CRED"
+        .byte "SPD  +1 "
+        .byte "SHOT +1 "
+        .byte "TIME+10S"
+        .byte "GUN  X1 "
+        .byte "GUN  X2 "
+        .byte "GUN  X3 "
+        .byte "AUTOFIRE"
+        .byte "HULL +1 "
+        .byte "LIFE +1 "
+        .byte "BAD LUCK"
+        .byte "GET  E  "
+        .byte "GET  X  "
+        .byte "GET  T  "
+        .byte "GET  R  "
+        .byte "GET  A  "
+        .byte "PTS  X2 "
+        .byte "PTS  X5 "
+        .byte "SHLD ON "
+        .byte "ICE  ON "
+        .byte "MARK 1  "
+        .byte "MARK 2  "
+        .byte "MARK 3  "
+        .byte "MARK 4  "
+        .byte "MARK 5  "
+        .byte "MARK 6  "
+        .byte "DARKMARK"
+        .byte "ROCKRUN "
+        .byte "MEM GAME"
+        .byte "+1K PTS "
+        .byte "+5K PTS "
+        .byte "+10KPTS "
+        .byte "FULL+PTS"
+        .byte "SPD  -1 "
+        .byte "SHOT -1 "
+        .byte "LOSTITEM"
+        .byte "MEGA+PTS"
+        .byte "XTRE+PTS"
+        .byte "SUPR+PTS"
+        .byte "EXTR+PTS"
 PICK_T = 45
 PM_POINTS = 35
 PM_LESS_SPEED = 36
@@ -235,7 +283,7 @@ PM_MEGA = 39
 NPICK = 43
 .pushseg
 .segment "PICK"
-PICK_AUX:      ; (aux memory: render.s fetches a text, pick_fetch)
+PICK_AUX:      ; (aux memory: title guide, pick_fetch)
 pick_0: .byte "+10 CREDITS "
 pick_1: .byte "+50 CREDITS "
 pick_2: .byte "+100 CREDITS"

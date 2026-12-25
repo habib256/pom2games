@@ -34,9 +34,6 @@ shop_screen:
         bne :-
         stz sh_cur
         jsr sh_init_stick
-        stz sh_ev
-        lda #DUET_EVENT_SLICES
-        sta sh_sl
         lda #$80                 ; a key cuts the slice short
         sta DUET_KEYS
 sh_redraw:
@@ -109,11 +106,8 @@ sh_duet:
         bne sh_ticked
         lda #DUET_EVENT_SLICES   ; the next event, the tune looping
         sta sh_sl
-        inc sh_ev
-        lda sh_ev
-        cmp #DUET_EVENTS
-        bcc sh_ticked
-        stz sh_ev
+        .assert DUET_EVENTS = 256, error, "speaker song must wrap at 256"
+        inc sh_ev                ; wraps naturally after the eighth phrase
 sh_ticked:
         rts
 
