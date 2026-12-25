@@ -2,13 +2,9 @@
 ; Inputs: dhgr_addr in main RAM, dhgr_pattern[aux even/main even/aux odd/main odd].
 ; Main code/ZP/stack, ROM visible, ALTZP/80STORE/RAMRD/RAMWRT off.
 ; Writes 40 bytes in each bank, preserves holes and display. IRQ I preserved.
-; A/X/Y, ptr1 low destroyed; non-reentrant; about 700 masked cycles a row.
-; A row never crosses a page and its offset in the page is at most $D0, so
-; the kernel stores through five page-aligned operands (offsets 0, 8, 16, 24
-; and 32), Y walking the row's 40 bytes two by two: one pass per pattern byte,
-; five cycles a byte. Only the page byte of those operands is patched, while
-; RAMWRT is main (under RAMWRTON the write would reach the auxiliary copy
-; of this code).
+; A/X/Y, ptr1 destroyed. Non-reentrant. Patch the five page bytes while
+; main writes are selected. Y walks offsets 0..7, each applied to five
+; eight-byte blocks. A row starts at or below $D0 and fits on one page.
 .include "dhgr_pixel_address.inc"
 .include "apple2.inc"
 .export _dhgr_clear_row_asm, _dhgr_clear_rows_asm
@@ -32,7 +28,7 @@ _dhgr_clear_row_asm:
         lda _dhgr_addr
         sta ptr1
         lda _dhgr_addr+1
-; A = row page byte, ptr1 low = row offset. No high-byte scratch needed.
+; A = row page byte, ptr1 low = row offset.
 clear_row:
         sta store+2
         sta store+5
@@ -42,33 +38,27 @@ clear_row:
         php
         sei
         sta RAMWRTON
-        lda _dhgr_pattern
-        ldy ptr1
-        jsr fill_half
-        lda _dhgr_pattern+2
-        ldy ptr1
-        iny
-        jsr fill_half
+        ldx #0
+        jsr fill_bank
         sta RAMWRTOFF
-        lda _dhgr_pattern+1
-        ldy ptr1
-        jsr fill_half
-        lda _dhgr_pattern+3
-        ldy ptr1
-        iny
-        jsr fill_half
         plp
-        rts
-; Bytes Y, Y+2, ... Y+38 of the row take A (Y = row offset, or one more).
-fill_half:
-        ldx #4                  ; four turns, independent of row/column parity
+        ldx #1
+fill_bank:
+        ; Toggle A between the two patterns for this bank. Zero page
+        ; remains accessible even while writes target auxiliary RAM.
+        lda _dhgr_pattern+2,x
+        eor _dhgr_pattern,x
+        sta ptr1+1
+        lda _dhgr_pattern,x
+        ldy ptr1
+        ldx #8
 store:  sta $FF00,y
         sta $FF08,y
         sta $FF10,y
         sta $FF18,y
         sta $FF20,y
         iny
-        iny
+        eor ptr1+1
         dex
         bne store
         rts

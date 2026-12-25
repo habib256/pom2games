@@ -20,7 +20,7 @@
 .include "apple2.inc"
 ; DHGR_SPR_CANVAS = 1: the canvas is the program's symbol dhgr_spr_canvas
 ; (the buffer it always gives dhgr_spr_init), assembled into the operands:
-; no dhgr_cv_patch and no patch tables (-104 bytes, ~26 cycles an update).
+; omit dhgr_cv_patch and its tables entirely.
 .ifndef DHGR_SPR_CANVAS
 DHGR_SPR_CANVAS = 0
 .endif
@@ -40,7 +40,7 @@ DHGR_SPR_CANVAS = 0
 
 .bss
 spr_row: .res 1
-left:   .res 1                  ; rows still to write
+left = ptr2+1                   ; rows left, untouched by pack and overlay
 _dhgr_spr_goff: .res 1          ; 2 * first group: the row's first bank offset
 _dhgr_spr_gend: .res 1          ; 2 * (last group + 1)
 
@@ -72,8 +72,8 @@ b_row:   ldy spr_row
         bpl :+
         jsr _dhgr_spr_ovr_jmp   ; (dhgr_spr_overlay.s: spr_ovhook; X kept)
 :       ldy _dhgr_spr_goff
-        sty tmp4
 b_group:
+        sty tmp4
 c1:     ldy CV(1),x             ; n1
         lda t4,y
 c0:     ora CV(0),x
@@ -119,7 +119,6 @@ s_a1:   sta $FFFF,y             ; aux odd
         tax
         iny
         iny
-        sty tmp4
         cpy _dhgr_spr_gend
         bne b_group
 b_rowend:
@@ -139,47 +138,42 @@ dhgr_cv_patch:
         lda _dhgr_cv_buf+1
         cmp c0+2
         beq @done
-@do:    ldx #PATCHES - 1
-@op:    lda patch_lo,x
-        sta ptr1
-        lda patch_hi,x
-        sta ptr1+1
-        lda patch_off,x
+@do:    ldy #7
+@op:    tya
         clc
         adc _dhgr_cv_buf
-        ldy #0
-        sta (ptr1),y
+        ldx fill_off,y
+        sta cv_seq+1,x
+        sta ptr1
         lda _dhgr_cv_buf+1
         adc #0
-        iny
-        sta (ptr1),y
-        dex
-        bpl @op                 ; (c0, entry 0, last)
+        sta cv_seq+2,x
+        ldx pack_off,y
+        bmi @next               ; fill has an eighth byte, pack has seven
+        sta b_group+2,x
+        lda ptr1
+        sta b_group+1,x
+        cpy #3
+        bne @next
+        sta c3b+1               ; n3 is used by both middle output bytes
+        lda c3+2
+        sta c3b+2
+@next:  dey
+        bpl @op                 ; c0 remains the last operand patched
 @done:  rts
-
 .endif
 
 dhgr_spr_segment "RODATA"
 .if !DHGR_SPR_CANVAS
-; Parallel arrays keep one index per operand (c0 is patched last).
-patch_lo:
-        .lobytes c0+1,c1+1,c2+1,c3+1,c3b+1,c4+1,c5+1,c6+1
+; One address calculation per canvas offset, shared by fill and pack.
+fill_off:
 .repeat 8, J
-        .byte <(cv_seq + 1 + 3 * J)
+        .byte 3 * (7 - J)
 .endrepeat
-patch_hi:
-        .hibytes c0+1,c1+1,c2+1,c3+1,c3b+1,c4+1,c5+1,c6+1
-.repeat 8, J
-        .byte >(cv_seq + 1 + 3 * J)
-.endrepeat
-patch_off:
-        .byte 0,1,2,3,3,4,5,6
-.repeat 8, J
-        .byte 7 - J
-.endrepeat
-PATCHES = * - patch_off
-.assert patch_hi-patch_lo = PATCHES, error, "low patch table length"
-.assert patch_off-patch_hi = PATCHES, error, "high patch table length"
+pack_off:
+        .byte c0-b_group,c1-b_group,c2-b_group,c3-b_group
+        .byte c4-b_group,c5-b_group,c6-b_group,$FF
+.assert c4-b_group < 128, error, "pack offsets must fit a positive byte"
 .endif
 t4:
 .repeat 16, N

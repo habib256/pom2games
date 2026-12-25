@@ -11,6 +11,8 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import shlex
+import shutil
 import statistics
 import subprocess
 import sys
@@ -165,28 +167,20 @@ def game_budgets(work, include):
     # cadence, counters, vblank and the no-floating-bus fallback. The frame
     # measurements use their supported II+ / a2run configuration.
     report = {}
+    (work / 'dev').symlink_to(DEV, target_is_directory=True)
     for name, game in (('cutrope', ROOT / 'games/cutrope'),
-                       ('catapult', DEV.parent / 'demos/catapult')):
-        target = work / name
-        target.mkdir()
-        includes = [include, game / 'src']+[DEV / 'lib' / part
-                                          for part in ('apple2', 'hgr', 'font', 'math', 'physics')]
-        arguments = [str(arg) for path in includes for arg in ('-I', path)]
-        obj, binary, labels = (target / (name+suffix) for suffix in ('.o', '.bin', '.lbl'))
-        subprocess.run(['ca65', '-t', 'none', '-g', *arguments, '-o', str(obj),
-                        str(game / 'src' / (name+'.s'))], check=True)
-        subprocess.run(['ld65', '-C', str(DEV / 'cc65/apple2_hgr.cfg'), '-Ln', str(labels),
-                        '-o', str(binary), str(obj)], check=True)
-        disk = target / (name.upper()+'.dsk')
-        subprocess.run([sys.executable, str(DEV / 'tools/dos33.py'), '--master',
-                        str(DEV / 'tools/dos33_system.bin'), '--out', str(disk),
-                        '--bas', f'HELLO={game}/src/hello.bas',
-                        '--bin', f'{name.upper()}={binary}@0x6000'], check=True, capture_output=True)
+                       ('catapult', ROOT / 'demos/catapult')):
+        # Use the clients' build rules, including the mouse object, level
+        # files and sector patches needed by the current CUTROPE disk.
+        target = work / game.relative_to(ROOT)
+        shutil.copytree(game, target, ignore=shutil.ignore_patterns('build', '__pycache__'))
+        subprocess.run(['make', '-s', '-C', target, 'all',
+                        'CA65=ca65 -I ' + shlex.quote(str(include))], check=True)
+        binary = target / 'build' / (name + '.bin')
         spec = importlib.util.spec_from_file_location('integrate_all_'+name,
-                                                     game / 'tests' / ('test_'+name+'_disk.py'))
+                                                     target / 'tests' / ('test_'+name+'_disk.py'))
         test = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(test)
-        test.DISK, test.LBL = disk, labels
         turns, original = [], test.frame_turns
 
         def frame_turns(*args, **kwargs):
@@ -207,14 +201,33 @@ def game_budgets(work, include):
 
 def bounds(include, iie):
     report = {}
-    for count, high, pinned, mode, wall in ((1, False, True, 'all', False), (51, False, True, 'all', False), (51, True, True, 'all', True), (4, False, False, 'all', False), (4, False, True, 'direct', False), (4, False, True, 'mixed', False), (4, False, True, 'exported', False)):
+    profiles = (
+        # count, wide Y, pinned, caller, wall, gravity
+        (1, False, True, 'all', False, 48),
+        (51, False, True, 'all', False, 48),
+        (51, True, True, 'all', True, 48),
+        (4, False, False, 'all', False, 48),
+        (4, False, True, 'direct', False, 48),
+        (4, False, True, 'mixed', False, 48),
+        (4, False, True, 'exported', False, 48),
+        (4, True, False, 'all', False, 0),
+        (4, True, False, 'all', False, 48),
+        (4, True, False, 'all', False, -48),
+        (4, True, False, 'all', False, 0x1af),
+    )
+    for count, high, pinned, mode, wall, gravity in profiles:
         for mixed in (False, True):
             name = f'n{count}_high{int(high)}_pin{int(pinned)}_{mode}_pattern{int(mixed)}'
+            if high and not pinned:
+                name += f'_gravity{gravity}'
             p = Points(count, y_high=high, pins=pinned)
             p.x = [((8 if wall else 64) + i * 4) * 256 + 128 for i in range(count)]
             p.y = [(300 if high else 64) * 256 + i * 128 for i in range(count)]
             p.ox = [x - (1024 if i & 1 else -1024) for i, x in enumerate(p.x)]
             p.oy = [y - (-1024 if i & 1 else 1024) for i, y in enumerate(p.y)]
+            if high and not pinned:
+                # Carries, borrows and signed wrap before the velocity clamp.
+                p.oy = [y - d for y, d in zip(p.y, (225, -1, 32767, -32768))]
             initial = p.soa_bytes()
             names = ('xf', 'xl', 'xh', 'yf', 'yh', 'yu', 'oxf', 'oxl', 'oxh', 'oyf', 'oyh', 'oyu') if high else ('xf', 'xl', 'xh', 'yf', 'yh', 'oxf', 'oxl', 'oxh', 'oyf', 'oyh')
             fields = [f'vl_{a}+{i}' for a in names for i in range(count)]
@@ -225,7 +238,7 @@ def bounds(include, iie):
             source = f'''MUL_TABLES=$0800
 .include "math.inc"
 VL_NPOINTS={count}
-VL_GRAVITY=$30
+VL_GRAVITY={gravity}
 VL_VMAX_X=$100
 VL_VMAX_Y=$200
 ''' + ('VL_PIN=1\n' if pinned else '') + ('VL_Y_HIGH=1\n' if high else '') + ('VL_INTEGRATE_LEFTWALL=$1000\n' if wall else '') + '''.include "verlet.inc"
@@ -245,7 +258,9 @@ start:
  lda #165
  ldx #0
  ldy #195
+measure_start:
  jsr ''' + ('vl_integrate' if mode == 'direct' else 'vl_integrate_all') + '''
+measure_done:
  sta returned_a
  stx returned_x
  sty returned_y
@@ -267,7 +282,7 @@ fail: jmp fail
 ''' if mode == 'mixed' else '.export vl_integrate\n' if mode == 'exported' else '') + '''kernel_start:
 .include "verlet.asm"
 kernel_end:
-.export start,done,vl_xf,kernel_start,kernel_end
+.export start,done,vl_xf,kernel_start,kernel_end,measure_start,measure_done
 .exportzp input_class,vl_val,vl_vx,vl_w0,vl_w1,vl_w2,returned_a,returned_x,returned_y,returned_flags
 ''' + ('.export vl_pin\n' if pinned else '')
             with tempfile.TemporaryDirectory(prefix='integrate-bounds-') as d:
@@ -278,7 +293,8 @@ kernel_end:
                 disk = a2test.build_disk(work, 'TEST', binary) if iie else None
                 steps = a2test.bin_steps(binary)
                 for value in (0, 1, 128, 255):
-                    steps += [labels.poke('input_class', value), f'go:{labels["start"]:04X}', labels.until('done'), labels.peek('vl_xf', len(initial))]
+                    steps += [labels.poke('input_class', value), f'go:{labels["start"]:04X}', labels.until('measure_start'),
+                              labels.until('measure_done'), labels.until('done'), labels.peek('vl_xf', len(initial))]
                     if pinned:
                         steps += [labels.peek('vl_pin', count)]
                     steps += [labels.peek('vl_val', 7), labels.peek('returned_a', 4)]
@@ -291,14 +307,16 @@ kernel_end:
                     if pinned:
                         points.pin = [value ^ (i * 73 & 255 if mixed else 0) for i in range(count)]
                     if mode == 'direct':
-                        points.integrate(0, 48, 256, 512, 4096 if wall else None)
+                        points.integrate(0, gravity, 256, 512, 4096 if wall else None)
                     else:
-                        points.integrate_all(48, 256, 512, 4096 if wall else None)
+                        points.integrate_all(gravity, 256, 512, 4096 if wall else None)
                     expected = points.soa_bytes() + (bytes(points.pin) if pinned else b'')
                     actual = actuals[at * size:(at + 1) * size]
                     assert actual[:len(expected)] == expected, (name, value)
                     assert actual[-3] == (0 if mode == 'direct' else 255), (name, value, 'X')
-                report[name] = {'cases': 4, 'state_and_register_sha256': digest.hexdigest(), 'binary_sha256': hashlib.sha256(binary.read_bytes()).hexdigest(), 'kernel_bytes': labels['kernel_end'] - labels['kernel_start']}
+                assert len(result.cycles) == 12
+                costs = [result.cycles[i+1] - result.cycles[i] for i in range(0, 12, 3)]
+                report[name] = {'cases': 4, 'cycles': costs, 'state_and_register_sha256': digest.hexdigest(), 'binary_sha256': hashlib.sha256(binary.read_bytes()).hexdigest(), 'kernel_bytes': labels['kernel_end'] - labels['kernel_start']}
             print(name, 'model and register/stack bounds exact;', report[name]['kernel_bytes'], 'B', flush=True)
     return report
 

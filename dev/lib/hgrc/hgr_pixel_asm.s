@@ -2,67 +2,43 @@
 ; hgr_pixel_asm.s — single white pixel set/clear: x 0..279, y 0..191, others
 ; ignored. col7/mask7 LUTs + the scanline table, NO per-pixel division; the
 ; three lazy tables are built on first use (their guards return at once).
-.export _hgr_plot, _hgr_unplot, _hgr_plot_asm, _hgr_unplot_asm
-.exportzp _hgr_p_x, _hgr_p_y
+.include "hgr_prepare.inc"
+.export hgr_pixarg, hgr_pixsetup
+.exportzp _hgr_p_x
 .import _hgr_col7, _hgr_mask7, _hgr_rowhi, _hgr_rowlo
-.import _hgr_build_rows, _hgr_build_columns, _hgr_build_masks, incsp2
-.importzp sp, ptr1
+.import _hgr_build_rows, _hgr_build_columns, _hgr_build_masks
+.importzp sp, ptr1, tmp2
+py = tmp2                      ; never overwritten by the table builders
 
 .segment "ZEROPAGE"
 _hgr_p_x:     .res 2        ; pixel x (0..279)
-_hgr_p_y:     .res 1        ; pixel y (0..191)
 
 .segment "CODE"
-; void hgr_plot(unsigned x, unsigned char y) — set (OR in) one white pixel.
-_hgr_plot:
-        jsr hgr_pixarg
-        bcs @out
-        ora (ptr1),y
-        sta (ptr1),y
-@out:   jmp incsp2
-
-; void hgr_unplot(unsigned x, unsigned char y) — clear (AND off) one pixel.
-_hgr_unplot:
-        jsr hgr_pixarg
-        bcs @out
-        eor #$ff
-        and (ptr1),y
-        sta (ptr1),y
-@out:   jmp incsp2
-
-; C arguments (y in A, x on the C stack, left there) -> C=1 off-screen, else
-; C=0 and hgr_pixsetup's Y=col, A=mask, ptr1=scanline, tables built.
+; Enter with A=y<192 and C=0, x on the C stack.
+; Return C=1 off-screen, otherwise Y=col, A=mask, ptr1=scanline.
+; Keep x low in X. Only a cold call needs to save and reload it.
 hgr_pixarg:
-        cmp #192
-        bcs @rts
-        sta _hgr_p_y
-        ldy #1
+        sta py
+        ldy #0
+        lda (sp),y
+        tax
+        iny
         lda (sp),y
         sta _hgr_p_x+1
-        tax
-        dey
-        lda (sp),y
-        sta _hgr_p_x
-        cpx #1
-        bcc @in
-        bne @rts                ; C=1
-        cmp #24                 ; 256..279
-        bcs @rts
-@in:    jsr _hgr_build_rows
-        jsr _hgr_build_columns
-        jsr _hgr_build_masks
-        clc                         ; setup only loads/stores: keeps C=0
-        jmp hgr_pixsetup
-@rts:   rts
-
+        beq @in                 ; C=0 from the public y check
+        cmp #1
+        bne pixel_return        ; C=1
+        cpx #24
+        bcs pixel_return
+@in:    hgr_prepare_tables hgr_masks_ready, _hgr_build_masks, _hgr_p_x
+        ldy py
+; Y=scanline, X=low byte of x. Also used by the native entries.
 hgr_pixsetup:
-        ldy _hgr_p_y
         lda _hgr_rowlo,y
         sta ptr1
         lda _hgr_rowhi,y
         sta ptr1+1
         ; Resolve the row first so Y can hold the final column directly.
-        ldx _hgr_p_x        ; x low (0..255, or 0..23 when high is 1)
         lda _hgr_p_x+1      ; x high byte
         bne @hi
         ldy _hgr_col7,x
@@ -71,19 +47,5 @@ hgr_pixsetup:
 @hi:
         ldy _hgr_col7+256,x
         lda _hgr_mask7+256,x
-        rts
-
-; --- _hgr_plot_asm : set (OR in) one white pixel ----------------------------
-_hgr_plot_asm:
-        jsr hgr_pixsetup    ; Y=col, A=mask, ptr1=scanline base
-        ora (ptr1),y
-        sta (ptr1),y
-        rts
-
-; --- _hgr_unplot_asm : clear (AND off) one pixel ----------------------------
-_hgr_unplot_asm:
-        jsr hgr_pixsetup
-        eor #$ff             ; ~mask
-        and (ptr1),y
-        sta (ptr1),y
+pixel_return:
         rts

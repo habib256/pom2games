@@ -7,18 +7,24 @@
 
 .segment "CODE"
 ; void hgr_flip_rows(void): move the 192 scanline high bytes to the other
-; HGR page. $20..$3F EOR $60 = $40..$5F and back. Eight rows per iteration:
-; removes 7/8 of loop overhead without changing table ABI, RAM or ZP.
+; HGR page. $20..$3F EOR $60 = $40..$5F and back. The two groups
+; of eight in each block of 16 have identical high bytes. So do the
+; three screen thirds. Flip each of the 32 distinct bytes just once.
 _hgr_flip_rows:
-        ldx     #23
+        ldx     #55             ; 48..55, 32..39, 16..23, 0..7
 @lp:    lda     _hgr_rowhi,x
         eor     #$60
-        sta     _hgr_rowhi,x
-        .repeat 7, block
-        lda     _hgr_rowhi+24*(block+1),x
-        eor     #$60
-        sta     _hgr_rowhi+24*(block+1),x
+        .repeat 3, third
+        sta     _hgr_rowhi+64*third,x
+        sta     _hgr_rowhi+64*third+8,x
         .endrepeat
         dex
+        txa
+        and     #8
+        beq     @lp
+        txa
+        sec
+        sbc     #8              ; skip the duplicate group
+        tax
         bpl     @lp
         rts

@@ -6,6 +6,7 @@
 .import _hgr_build_rows, _hgr_build_columns, _hgr_build_masks, _hgr_pixrect_asm, incsp4
 .importzp sp, tmp4, _hgr_r_x, _hgr_r_xr, _hgr_r_y0, _hgr_r_rows, _hgr_r_mode
 .include "hgr_clip_axes.inc"
+.include "hgr_prepare.inc"
 .code
 _hgr_fill_pixrect:
         ldx #1
@@ -15,9 +16,7 @@ _hgr_clear_pixrect:
 begin:
         stx _hgr_r_mode
         sta _hgr_r_rows
-        jsr _hgr_build_rows
-        jsr _hgr_build_columns
-        jsr _hgr_build_masks
+        hgr_prepare_tables hgr_masks_ready, _hgr_build_masks
         lda _hgr_r_rows
         beq outside
         ldy #0
@@ -55,6 +54,5 @@ clip_right:
         sta _hgr_r_xr+1
 right_ready:
         jsr _hgr_pixrect_asm
-        jmp incsp4
 outside:
         jmp incsp4

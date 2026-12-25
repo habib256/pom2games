@@ -2,19 +2,19 @@
 ; Empty with HGRC_X7_FOLDED: hgr_columns.s then builds this table too.
 .include "hgr_x7_table.inc"
 .if !HGRC_X7_FOLDED
-; No inputs. Clobbers A/X/Y and ptr1 only; not reentrant.
+; No inputs. Clobbers A/Y only; not reentrant.
         hgr_x7_begin _hgr_build_phases, _hgr_phase7
-        ldx #40
+        ldy #70
+        sec
 @group:
-        ldy #6
+        lda #6
 @pixel:
-        tya                     ; phase equals the position within this group
-        sta (ptr1),y
-        dey
+        hgr_x7_store_quarters _hgr_phase7
+        sbc #1
         bpl @pixel
-        hgr_x7_next_column
-        dex
+        cpy #0
         bne @group
         inc ready
         rts
+.export hgr_phases_ready := ready
 .endif

@@ -10,7 +10,7 @@ spr_pgbase:.res 1
 .rodata
 spr_bits:.byte 1,2,4,8,16,32,64,128
 .code
-; X=id, A=visibility, preserves X, destroys Y/flags.
+; X=id, A=visibility, preserves X. When visible Y=2*id for coordinate loads.
 spr_visible:
         lda _spr_active,x
         beq no
@@ -47,8 +47,8 @@ spr_changed:
         lda _spr_drawn,y
         cmp tmp1
         bne yes
-        lda tmp1
-        beq no
+        lsr                     ; equal visibility and drawn flags are 0 or 1
+        bcc no
         lda _spr_py,y
         cmp _spr_y,x
         bne yes
@@ -63,8 +63,7 @@ spr_changed:
         bne yes
         lda _spr_px+1,y
         cmp _spr_x+1,x
-        bne yes
-        jmp no
+        beq no
 yes:
         lda #1
         rts

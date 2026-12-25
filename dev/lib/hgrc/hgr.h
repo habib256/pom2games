@@ -59,7 +59,7 @@ unsigned char HGR_FASTCALL hgr_tile_restore(const hgr_tilemap_t *ctx,
  *                              already think in 7-px columns
  *
  * Sprite blit (HIRES):
- *   hgr_blit            — pixel-precise position, ANY width  <- pick this
+ *   hgr_blit            — pixel-precise position, 1..255 pixels per row
  *   hgr_blit7           — 7-px column snap, BYTE-aligned src <- only when
  *                              you control the sprite layout and want max speed
  *
@@ -191,9 +191,10 @@ void hgr_unplot(unsigned x, unsigned char y);
  *   HGR_CLEAR - clear the pixels (erase a known shape);
  *   HGR_XOR   - toggle the pixels: blit once to draw, blit AGAIN at the same
  *                spot to erase. Synchronize visible writes to avoid flicker.
- * Clipped to the screen on the right/bottom (keep x >= 0; off-screen-left is not
- * supported). HIRES is 7px/byte so this walks pixel by pixel; for solid blocks
- * hgr_fill_pixrect is far faster. Example (an 8x8 ball):
+ * Zero dimensions or an off-screen origin draw nothing. Right/bottom clipping
+ * preserves the original row stride. Each affected HGR byte is written once,
+ * preserving its palette bit. Use hgr_fill_pixrect for solid blocks.
+ * To draw an 8x8 ball, use
  *   static const unsigned char ball[8] = {0x3C,0x7E,0xFF,0xFF,0xFF,0xFF,0x7E,0x3C};
  *   hgr_blit(px, py, 8, 8, ball, HGR_XOR); */
 #define HGR_SET    0u
@@ -204,19 +205,15 @@ void hgr_blit(unsigned x, unsigned char y, unsigned char w, unsigned char h,
 
 /* FAST byte-aligned blit for big solid sprites. The bitmap is pre-packed in the
  * framebuffer's 7px/byte layout (byte j, bit k = pixel j*7+k, bit 0 = leftmost,
- * bit 7 = 0), so whole bytes are SET/CLEAR/XOR'd in directly — ~7x fewer ops
- * than hgr_blit. Cost: the sprite snaps to a 7px column grid (x floored to
- * x/7), so move it in steps of 7 to keep XOR-erase aligned. `wbytes` = source
- * bytes per row = ceil(width/7). Same SET/CLEAR/XOR modes. Use this for a large
- * ball / paddle / tile; use hgr_blit when you need 1px positioning or
- * transparency at an arbitrary x. */
+ * bit 7 = 0). SET/CLEAR/XOR operate directly on whole bytes. The left edge
+ * snaps to column x/7. Right/bottom clipping preserves the original source
+ * stride of wbytes = ceil(width/7). Use hgr_blit for 1px positioning. */
 void hgr_blit7(unsigned x, unsigned char y, unsigned char wbytes,
                     unsigned char h, const unsigned char *src, unsigned char mode);
 
 /* --- Pre-shifted sprite engine (the "Buzzard Bait" method) -----------------
- * hgr_blit  is pixel-precise but walks pixel-by-pixel (slow).
- * hgr_blit7 is byte-fast but snaps x to a 7px column grid (jumpy).
- * hgr_sprite gives BOTH: byte-aligned blit speed AND 1px-precise x.
+ * hgr_blit packs the pixels at draw time. hgr_blit7 takes prepacked bytes.
+ * hgr_sprite uses prepacked bytes at every pixel position.
  *
  * The trick (lifted from Sirius' 1983 arcade engine, see
  * POM1's sketchs/hgr/a2port_buzzard_bait/DISASSEMBLY.md S3): the sprite is baked

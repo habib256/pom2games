@@ -79,10 +79,9 @@ def negative_controls(work, executable, before, source, rom):
     mutations = (
         ('duplicate_live_irq', 1, '        sta (ptr1),y',
          '        sta (ptr1),y\n        sta (ptr1),y'),
-        ('wrong_source_carry', 0, '        sec\n        sbc _hgr_g_y',
-         '        clc\n        sbc _hgr_g_y'),
-        ('wrong_end', 0, '        cpx tmp1', '        cpx #8'),
-        ('palette', 0, '        and #$7F', '        and #$FF'),
+        ('wrong_source_row', 0, '        ldy #0\n@rowloop:', '        ldy #1\n@rowloop:'),
+        ('wrong_end', 0, '        cpy #8', '        cpy #7'),
+        ('palette', 0, '        lsr a\n        beq @right', '        sec\n        ror a\n        beq @right'),
         ('bank', 0, '_hgr_blit_glyph8:\n', '_hgr_blit_glyph8:\n        sta $C005\n'),
         ('stack', 0, '_hgr_blit_glyph8:\n', '_hgr_blit_glyph8:\n        sta $01F7\n'),
         ('fake_irq_entry', 0, '_hgr_blit_glyph8:\n', '_hgr_blit_glyph8:\n        jmp $0901\n'),

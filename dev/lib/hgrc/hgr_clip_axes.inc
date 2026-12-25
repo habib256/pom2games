@@ -28,10 +28,26 @@ y_clipped:
 ; Return the sorted, clipped endpoints, or branch to reject. When width
 ; is below 256, consumers use only the low byte of the right endpoint.
 .macro hgr_clip_x width, left, right, reject
-        .local x_ordered, swap, left_ready, clip, ready
+        .local sort_low, x_ordered, swap, left_ready, clip, ready
+        .if width < 256
+        ; Only a zero high byte can be visible. With one wide endpoint,
+        ; the other is the minimum and the maximum must clip.
+        ora right+1
+        beq sort_low
+        ldx left+1
+        beq left_ready
+        ldx right+1
+        bne reject
+        stx left+1
+        lda right
+        sta left
+        jmp left_ready
+        .else
         cmp right+1
         bcc x_ordered
         bne swap
+        .endif
+sort_low:
         lda left
         cmp right
         bcc x_ordered
@@ -41,35 +57,37 @@ swap:
         lda right
         sta left
         stx right
+        .if width >= 256
         ldx left+1
         lda right+1
         sta left+1
         stx right+1
+        .endif
 x_ordered:
-        lda left+1
         .if width < 256
-        bne reject
+        lda right
+        cmp #<width
+        bcc ready               ; both sorted endpoints are visible
+left_ready:
         .else
-        cmp #(>width)+1
-        bcs reject
+        lda left+1
         cmp #>width
-        bne left_ready
+        bcc left_ready
+        bne reject
         .endif
         lda left
         cmp #<width
         bcs reject
+        .if width >= 256
 left_ready:
         lda right+1
-        .if width < 256
-        bne clip
-        .else
         cmp #>width
         bcc ready
         bne clip
-        .endif
         lda right
         cmp #<width
         bcc ready
+        .endif
 clip:
         lda #<(width-1)
         sta right

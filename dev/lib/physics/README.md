@@ -517,6 +517,44 @@ CATAPULT's flying median falls from 10,294 to 10,204 cycles. A synthetic
 state, registers, scratch, IRQ mask and stack on both CPUs, with count and
 configuration boundary cases; it supports reference-source reports.
 
+The current integrator finishes Y before X. The fractional velocity
+stays in Y while the subtraction propagates the borrow. A gravity
+constant in 0..255 then needs only a conditional increment of the
+high byte. X velocity reaches `vl_add_xv` in `vl_val`, with the same
+copy in `vl_vx` on return. With no left wall the integrator falls through
+to the shared X addition. No scratch, stack or table space was added.
+
+| Call on either CPU | Previous cycles | Current cycles | Code bytes saved |
+| --- | ---: | ---: | ---: |
+| One free point, direct call with pins enabled | 310 | 288 | 15 |
+| Four free points, no pins | 1,245 | 1,157 | 15 |
+| 51 free points, pins enabled | 16,078 | 14,926 | 15 |
+| 51 free points, wide Y and left wall | 18,947 | 17,918 | 12 |
+| Same wide case, all points pinned | 625 | 625 | 12 |
+| Four wide points, gravity −48 | 1,331 | 1,264 | 13 |
+
+These costs include JSR and RTS. `test_verlet_integrate_all.py` compares
+262,144 pin combinations and 88 boundary calls per CPU, including
+signed wraparound and fractional carries. Use `--reference PATH` for
+a saved `verlet.asm`, `--iie` for the 65C02 and `--out PATH` for the
+cycle arrays and state digests. The optional `--bench` builds private
+copies with each client's Makefile, including CUTROPE's AppleMouse
+object and level sectors.
+
+In `vl_damp`, OR with $7F converts a negative high byte to $FF while
+retaining its sign bit. The other path loads zero. This removes two
+code bytes and saves two cycles for nonnegative inputs or four for
+negative inputs. `test_verlet_helpers.py --only shifts --bench` checks
+all 65,536 inputs for each count from 0 to 8, including both neighbours
+of the documented 1..7 range.
+
+On the same II+ disk fixtures the 22-link stress median falls from
+69,248 to 68,694 cycles. The worst tick across the six sampled levels
+falls from 30,748 to 30,564. The frozen-state median rises from 3,677
+to 3,684 and its worst tick rises from 24,501 to 24,519. CATAPULT's
+flying median falls from 10,158 to 10,117.5 and its worst tick from
+43,860 to 43,726. Six of 2,598 ticks exceed three refreshes in both builds.
+
 With `VL_PIN`, `vl_contact_all` skips pairs whose two points are pinned
 before entering the contact helper. It reloads both pins for every pair,
 since an earlier collision can wake either point. This adds ten code bytes

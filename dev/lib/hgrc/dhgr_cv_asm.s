@@ -76,13 +76,14 @@ dhgr_spr_segment "CODE"
 cv_begin:
         lda _dhgr_cv_w
         sta f_adv+1
+        ldx _dhgr_cv_h
         lda #0
         tay
+        clc                     ; every piece fits in 255 bytes
 :       sta cv_rowoff,y
-        clc
         adc _dhgr_cv_w
         iny
-        cpy _dhgr_cv_h
+        dex
         bne :-
         rts
 

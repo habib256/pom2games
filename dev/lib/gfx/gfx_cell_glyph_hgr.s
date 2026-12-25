@@ -1,31 +1,33 @@
 ; VERHILLE Arnaud — GPL-3.0 (see LICENSE at repository root).
 .export _gfx_cell_glyph
 .import _hgr_puts8
-.importzp sp
+.importzp sp, ptr4
 .code
-; fastcall A=row; caller stack: column, character. Reserve three bytes;
-; frame becomes y, x low/high, character, NUL. The old arguments are reused.
+; A=row, C stack=column, character. Use one extra slot for y. The HGR
+; text path leaves ptr4 untouched throughout table setup and rendering,
+; so the temporary NUL-terminated string fits in this cc65 scratch word.
 _gfx_cell_glyph:
         asl a
         asl a
         asl a                   ; byte y = row * 8, including wrap
         tax
         lda sp
-        sec
-        sbc #3
-        sta sp
-        bcs :+
+        bne :+
         dec sp+1
-:       ldy #0
+:       dec sp
+        ldy #0
         txa
         sta (sp),y
-        ldy #3
+        sty ptr4+1
+        ldy #2
+        lda (sp),y
+        sta ptr4
+        dey
         lda (sp),y
         tax
         asl a
         asl a
         asl a
-        ldy #1
         sta (sp),y
         txa
         lsr a
@@ -35,25 +37,6 @@ _gfx_cell_glyph:
         lsr a                   ; full 16-bit x = column * 8
         iny
         sta (sp),y
-        ldy #4
-        lda (sp),y
-        dey
-        sta (sp),y
-        iny
-        lda #0
-        sta (sp),y
-        clc
-        lda sp
-        adc #3
-        ldx sp+1
-        bcc :+
-        inx
-:       jsr _hgr_puts8
-        ; The text entry consumed y/x; release the two-byte local string.
-        lda sp
-        clc
-        adc #2
-        sta sp
-        bcc :+
-        inc sp+1
-:       rts
+        lda #<ptr4
+        ldx #0
+        jmp _hgr_puts8          ; consumes all three argument bytes

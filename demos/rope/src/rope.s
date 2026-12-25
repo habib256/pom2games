@@ -396,7 +396,6 @@ weight_spr: .repeat 7, I                ; 5 pixels from bit I
 .include "verlet_hmap.asm"              ; lib/physics (physdefs.inc: verlet.inc)
 .include "verlet_con.asm"
 .include "verlet.asm"
-.include "mul.asm"
 .include "kbd.asm"
 .include "joy.asm"
 .include "hgr.asm"
@@ -409,6 +408,7 @@ clear_pages:
         HGR_CLEAR_LOOP 8
         JMP     vapor_mark_both         ; the marker on row 191 of both
 .include "vapor.asm"
+.include "mul.asm"                      ; keep the timed poll independent of mul_init size
 .include "exit.asm"
 .include "hgr_div7_ram.asm"
 .segment "RODATA"

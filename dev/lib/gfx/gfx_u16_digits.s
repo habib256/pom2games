@@ -21,7 +21,6 @@ _gfx_u16_digits:
         sed
         stz packed_bcd
         stz packed_bcd+1
-        stz packed_high
         ldx #16
 bit_loop:
         asl value_lo
@@ -32,9 +31,9 @@ bit_loop:
         lda packed_bcd+1
         adc packed_bcd+1
         sta packed_bcd+1
-        lda packed_high
-        adc packed_high
-        sta packed_high
+        ; The fifth digit is at most 6, so its binary and BCD values
+        ; coincide. Sixteen rotations also flush all initial scratch bits.
+        rol packed_high
         dex
         bne bit_loop
         cld

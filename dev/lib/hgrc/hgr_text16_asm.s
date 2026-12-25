@@ -6,29 +6,28 @@
 .export _hgr_blit_glyph, _hgr_puts_run
 .import _hgr_rowhi, _hgr_rowlo, glyph_addr, hgr_dbl_lo, hgr_dbl_hi
 .importzp _hgr_g_col, _hgr_g_glyph, _hgr_g_bit, _hgr_g_y, _hgr_t_bit, _hgr_t_col, _hgr_t_font, _hgr_t_n, _hgr_t_s, _hgr_z_ce, _hgr_z_co, _hgr_z_hi
-.importzp ptr1, ptr2, ptr3, ptr4, tmp1, tmp2, tmp3, tmp4
+.importzp ptr1, ptr2, ptr3, ptr4, tmp2, tmp3, tmp4
 ; The blitter makes no nested calls: phase and temporary masks can use
 ; cc65 scratch rather than additional private zero-page allocations.
-gr_or = tmp1                 ; byte to OR into the framebuffer (cell|hi)
 gbc_bit = tmp2               ; pen bit (shift count 0..6) * 16
-gbc_m0 = tmp3                ; shifted doubled mask, bits 0..7
+gbc_m0 = tmp3                ; shifted doubled mask, bits 0..6
 rowcnt = tmp4
 
 gbc_car0 = ptr3              ; carrier byte for cell at g_col + 0
 gbc_car1 = ptr3+1            ; carrier byte for cell at g_col + 1
 gbc_car2 = gbc_car0          ; the carriers repeat every two byte columns
 gbc_car3 = gbc_car1
-gbc_m1 = ptr4                ; byte 1 (bits 8..15)
-gbc_m2 = ptr4+1              ; bits 16..21, shifted to bits 14..21 for cell 2
+gbc_m1 = ptr4                ; bits 7..13 and carry
+gbc_m2 = ptr4+1              ; bits 14..21
 
 ; Apply the colour carrier and overlay the same bits on both scanlines.
 .macro overlay_glyph_pair carrier
         and carrier
         ora _hgr_z_hi
-        sta gr_or
+        tax
         ora (ptr1),y
         sta (ptr1),y
-        lda gr_or
+        txa
         ora (ptr2),y
         sta (ptr2),y
 .endmacro
@@ -63,61 +62,43 @@ _hgr_blit_glyph:
 @carriers:
         sta gbc_car0
         stx gbc_car1
-        lda #0
-        sta rowcnt
+        ldy #0
 @crow:
-        ldy rowcnt
         lda (_hgr_g_glyph),y
         bne @visible
-        jmp @c3sk              ; a blank source row touches neither scanline
+        jmp @next              ; a blank source row touches neither scanline
 @visible:
+        sty rowcnt
         tax
-        hgr_glyph_row_pair rowcnt
+        hgr_glyph_row_pair
         txa
         hgr_expand_glyph_row gbc_bit, gbc_m0, gbc_m1, gbc_m2
         ldy _hgr_g_col          ; walk the four destination columns once
-        ; --- Cell 0 (column g_col): doubled bits 0..6 = m0 & $7F ------------
         lda gbc_m0
-        and #$7F
         beq @c0sk
         overlay_glyph_pair gbc_car0
 @c0sk:
         iny
-        ; --- Cell 1 (column g_col+1): doubled bits 7..13 -------------------
-        ; bits 7..13 = ((m1 << 1) | (m0 >> 7)) & $7F
-        lda gbc_m0
-        asl a                  ; CF = m0 bit 7 (= doubled bit 7)
         lda gbc_m1
-        rol a                  ; A = (m1 << 1) | (m0 bit 7)
         and #$7F
         beq @c1sk
         overlay_glyph_pair gbc_car1
 @c1sk:
         iny
-        ; --- Cell 2 (column g_col+2): doubled bits 14..20 ------------------
-        ; Shift m1:m2 twice: m2 now holds doubled bits 14..21. Keep its
-        ; top bit for cell 3 while drawing the low seven bits in cell 2.
-        lda gbc_m1
-        asl a
-        rol gbc_m2
-        asl a
-        rol gbc_m2
         lda gbc_m2
         and #$7F
         beq @c2sk
         overlay_glyph_pair gbc_car2
 @c2sk:
-        iny
-        ; --- Cell 3 (column g_col+3): doubled bit 21 only, set iff bit = 6 -
-        ; Cell 2's shifts put doubled bit 21 in m2's sign bit.
         lda gbc_m2
-        bpl @c3sk
+        bpl @c3sk              ; only phase 6 can reach a fourth cell
+        iny
         lda #1
         overlay_glyph_pair gbc_car3
 @c3sk:
-        inc rowcnt
-        lda rowcnt
-        cmp #8
+        ldy rowcnt
+@next:  iny
+        cpy #8
         beq @cdone
         jmp @crow
 @cdone: rts

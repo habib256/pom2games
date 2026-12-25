@@ -1,17 +1,14 @@
 ; VERHILLE Arnaud — GPL-3.0 (see LICENSE at repository root).
 ; Mutable scanline addresses for the current HGR draw page.
 ; BSS defaults survive DOS CALL re-entry correctly. No C software stack.
-; Clobbers A/X/Y/tmp1 only; hgr_row relies on tmp2 being preserved.
-; HGRC_ROWLO_FIXED = 1: the low bytes do not depend on the page, so
-; _hgr_rowlo is hgr_fixed_rows.s's constant table (for a program that links
-; it anyway: -192 B of BSS, -5 B, 1,344 cycles less to build; a program
-; without it would load 192 B more).
+; Clobbers A/X/Y only. Upper bytes repeat every 64 lines, with the
+; corresponding low offsets increased by 40 and 80. HGRC_ROWLO_FIXED
+; uses the existing 192-byte fixed table and skips the low stores.
 .ifndef HGRC_ROWLO_FIXED
 HGRC_ROWLO_FIXED = 0
 .endif
 .export _hgr_build_rows, _hgr_rowlo, _hgr_rowhi
 .import _hgr_base
-.importzp tmp1
 
 .bss
 .if HGRC_ROWLO_FIXED
@@ -22,60 +19,52 @@ _hgr_rowlo: .res 192
 .endif
 _hgr_rowhi: .res 192
 ready:     .res 1
+.export hgr_rows_ready := ready
 
 .code
 _hgr_build_rows:
         lda ready
         bne done
-        lda _hgr_base
+        ldy _hgr_base
         bne base_set
-        lda #$20
-        sta _hgr_base
+        ldy #$20
+        sty _hgr_base
 base_set:
-        tay
         ldx #0
-        stx tmp1
+octet:
+        clc                     ; also clear the carry from SBC at a wrap
 row:
         tya
         sta _hgr_rowhi,x
+        sta _hgr_rowhi+64,x
+        sta _hgr_rowhi+128,x
 .if !HGRC_ROWLO_FIXED
-        lda tmp1
-        sta _hgr_rowlo,x
-.endif
-        iny
-        iny
-        iny
-        iny
-        inx
         txa
-        and #7
-        bne row
-        ; Next eight-line group: undo the high-byte line offset,
-        ; toggle low bit 7, and carry into the high byte on even groups.
-        tya
-        sec
-        sbc #32
-        tay
-        lda tmp1
-        eor #$80
-        sta tmp1
-        bmi group_set
-        iny
-group_set:
-        cpx #192
-        beq finish
-        txa
-        and #63
-        bne row
-        ; Next screen third starts at low byte 40 or 80.
-        lda tmp1
-        clc
+        and #8
+        beq :+
+        lda #$80
+:       sta _hgr_rowlo,x
         adc #40
-        sta tmp1
-        ldy _hgr_base
-        bne row                 ; base is always nonzero
-finish:
-        lda #1
-        sta ready
+        sta _hgr_rowlo+64,x
+        adc #40                 ; $80 + 40 leaves C clear
+        sta _hgr_rowlo+128,x
+.endif
+        tya
+        adc #4                  ; $20/$40 base plus a multiple of $0400
+        tay
+        inx
+        and #$1c                ; fine row wraps every eight scanlines
+        bne row
+        ; Each group of eight starts 128 bytes after the previous group.
+        tya
+        sbc #31                 ; C=0 from ADC #4, subtract 32
+        tay
+        txa
+        and #8
+        bne octet
+        iny
+        cpx #64
+        bne row                 ; comparison already cleared C
+        inc ready
 done:
         rts

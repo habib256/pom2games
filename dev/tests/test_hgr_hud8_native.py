@@ -76,7 +76,7 @@ def negative_controls(work, executable, before, source, rom):
         ('wrong_low_cancellation', 0, '        sec                     ; (rowlo+col+1)',
          '        clc                     ; (rowlo+col+1)'),
         ('missing_high_borrow', 0, '        sbc #0', '        nop\n        nop'),
-        ('wrong_source_offset', 0, '        ldy tmp1', '        ldy #0'),
+        ('wrong_source_offset', 0, '        ldy #0', '        ldy #2'),
         ('palette', 0, '        eor #$7f', '        eor #$ff'),
         ('bank', 0, '_hgr_hud8_cell_run:\n', '_hgr_hud8_cell_run:\n        sta $C005\n'),
         ('stack', 0, '_hgr_hud8_cell_run:\n', '_hgr_hud8_cell_run:\n        sta $01F7\n'),

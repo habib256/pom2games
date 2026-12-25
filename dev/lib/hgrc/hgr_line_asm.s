@@ -7,7 +7,9 @@
 ; gfx_line steps x when 2*err > -dy and y when 2*err < dx (both tests on the
 ; same err). Along the major axis the first test always holds when dx >= dy,
 ; the second when dy > dx, so only the minor step is decided, by the sign of
-; D = 2*minor - major - 1, += 2*minor per pixel and -= 2*major per minor step.
+; 2*minor - major - 1, adding 2*minor per pixel and subtracting 2*major
+; per minor step. All increments are even, so flooring the initial value
+; after division by two preserves its sign and every subsequent tie.
 ; The pixel moves incrementally: mask shift, row reloaded on y steps only.
 .export _hgr_line_asm, _hgr_l_x0, _hgr_l_x1, _hgr_l_y0, _hgr_l_y1
 .import _hgr_col7, _hgr_mask7, _hgr_rowlo, _hgr_rowhi
@@ -17,15 +19,15 @@ endcol = tmp2                   ; x-major: last pixel's column and mask
 endmask = tmp3
 sy = tmp4                      ; bit 7: y decreases; no nested calls
 d = ptr2
-flat = ptr3                     ; D increment, major step only
-minor = ptr4                    ; D increment, major and minor steps
+flat = ptr3                     ; x-major: dy
+sx = ptr3+1                    ; bit 7: x decreases
+dx = ptr4
+minor = ptr4                   ; replaces dx with dy - dx for x-major
 .bss
 _hgr_l_x0: .res 2
 _hgr_l_x1: .res 2
 _hgr_l_y0: .res 1
 _hgr_l_y1: .res 1
-dx: .res 2
-sx: .res 1                      ; bit 7: x decreases
 .code
 _hgr_line_asm:
         lda #0
@@ -64,17 +66,12 @@ _hgr_line_asm:
         lda _hgr_mask7+256,x
         sta mask
         ldy _hgr_col7+256,x
-        jmp @start_row
+        bne @start_row          ; high-x columns start at 36
 @start_low:
         lda _hgr_mask7,x
         sta mask
         ldy _hgr_col7,x
 @start_row:
-        ldx _hgr_l_y0
-        lda _hgr_rowlo,x
-        sta ptr1
-        lda _hgr_rowhi,x
-        sta ptr1+1
         lda dx+1
         bne @x_major
         lda dx
@@ -82,112 +79,72 @@ _hgr_line_asm:
         bcs @x_major
         jmp y_major
 @x_major:
-        ; flat = 2*dy, minor = 2*dy - 2*dx, D = 2*dy - dx - 1.
+        ; D = dy - floor(dx/2) - 1. Its nonnegative values are
+        ; always below dy <= 191, so their high byte is zero.
         lda tmp2
-        asl
         sta flat
-        lda #0
-        rol
-        sta flat+1
-        lda dx
-        asl
-        sta minor
         lda dx+1
-        rol
-        sta minor+1
+        lsr
+        lda dx
+        ror
+        eor #$ff
+        clc
+        adc flat
+        sta d
+        lda #$ff
+        adc #0
+        sta d+1
         sec
         lda flat
-        sbc minor
-        sta minor
-        lda flat+1
-        sbc minor+1
-        sta minor+1
-        clc                     ; D = flat - dx - 1
-        lda flat
         sbc dx
-        sta d
-        lda flat+1
+        sta minor
+        lda #0
         sbc dx+1
-        sta d+1
+        sta minor+1
         ; Last pixel.
-        stx tmp2                ; (dy no longer needed) y0 back in X below
         ldx _hgr_l_x1
         lda _hgr_l_x1+1
         beq @end_low
         lda _hgr_mask7+256,x
         sta endmask
         lda _hgr_col7+256,x
-        jmp @end_col
+        bne @end_col            ; high-x columns start at 36
 @end_low:
         lda _hgr_mask7,x
         sta endmask
         lda _hgr_col7,x
 @end_col:
-        ldx tmp2
         sta endcol
+        ldx _hgr_l_y0
+        lda _hgr_rowlo,x
+        sta ptr1
+        lda _hgr_rowhi,x
+        sta ptr1+1
         bit sx
         bpl x_right
         jmp x_left
 
-; x-major, increasing x. X = row, Y = column.
-x_right:
+; Two directions share the same source. Keep a separate shift instruction
+; in each loop so no per-pixel direction test is needed.
+.macro x_loop entry, right
+entry:
         lda mask
         ora (ptr1),y
         sta (ptr1),y
         cpy endcol
         beq @maybe_end
-@next:  lda d+1
-        bmi @flat
+@next:
+        ; Going right, CPY leaves carry clear before the final column.
+        ; Within it CMP does the same for every mask before the last.
+.if !right
         clc
+.endif
+        lda d+1
+        bmi @flat
         lda d
         adc minor
         sta d
-        lda d+1
-        adc minor+1
-        sta d+1
-        bit sy
-        bmi @up
-        inx
-        bne @row                ; always (row < 192)
-@up:    dex
-@row:   lda _hgr_rowlo,x
-        sta ptr1
-        lda _hgr_rowhi,x
-        sta ptr1+1
-        jmp @step
-@flat:  clc
-        lda d
-        adc flat
-        sta d
-        lda d+1
-        adc flat+1
-        sta d+1
-@step:  asl mask
-        bpl x_right
-        lda #1
-        sta mask
-        iny
-        bne x_right             ; always (column < 40)
-@maybe_end:
-        lda mask
-        cmp endmask
-        bne @next
-        rts
-
-; x-major, decreasing x.
-x_left:
-        lda mask
-        ora (ptr1),y
-        sta (ptr1),y
-        cpy endcol
-        beq @maybe_end
-@next:  lda d+1
-        bmi @flat
-        clc
-        lda d
-        adc minor
-        sta d
-        lda d+1
+        lda #0                  ; nonnegative D had high byte zero
         adc minor+1
         sta d+1
         bit sy
@@ -199,69 +156,62 @@ x_left:
         sta ptr1
         lda _hgr_rowhi,x
         sta ptr1+1
-        jmp @step
-@flat:  clc
-        lda d
+        bne @step               ; draw-page addresses are never in page 0
+@flat:  lda d
         adc flat
         sta d
-        lda d+1
-        adc flat+1
-        sta d+1
-@step:  lsr mask
-        bne x_left
+        bcc @step
+        inc d+1
+@step:
+.if right
+        asl mask
+        bpl entry
+        lda #1
+        sta mask
+        iny
+        bne entry
+.else
+        lsr mask
+        bne entry
         lda #$40
         sta mask
         dey
-        jmp x_left
+        jmp entry
+.endif
 @maybe_end:
         lda mask
         cmp endmask
         bne @next
         rts
+.endmacro
+        x_loop x_right, 1
+        x_loop x_left, 0
 
-; y-major (dy > dx, so dx < 192): flat = 2*dx, minor = 2*dx - 2*dy,
-; D = 2*dx - dy - 1. X = row, Y = column.
+; y-major: dx < dy <= 191. Keep the error just before adding dx in
+; [-dy,-1]. ADC carries exactly when x must move. SBC then subtracts
+; dy, restoring the negative bias without a separate sign byte.
 y_major:
-        lda dx
-        asl
-        sta flat
-        lda #0
-        rol
-        sta flat+1
-        lda tmp2
-        asl
-        sta minor
-        lda #0
-        rol
-        sta minor+1
-        sec
-        lda flat
-        sbc minor
-        sta minor
-        lda flat+1
-        sbc minor+1
-        sta minor+1
-        clc
-        lda flat
-        sbc tmp2
+        ldx _hgr_l_y0
+        lda tmp2                ; dy
+        lsr
+        eor #$ff
         sta d
-        lda flat+1
-        sbc #0
-        sta d+1
-@pixel: lda mask
+@row:   lda _hgr_rowlo,x
+        sta ptr1
+        lda _hgr_rowhi,x
+        sta ptr1+1
+        lda mask
         ora (ptr1),y
         sta (ptr1),y
         cpx _hgr_l_y1
         beq @done
-        lda d+1
-        bmi @flat
         clc
         lda d
-        adc minor
+        adc dx
         sta d
-        lda d+1
-        adc minor+1
-        sta d+1
+        bcc @y
+        sbc tmp2                ; C=1
+        sta d
         bit sx
         bmi @left
         asl mask
@@ -269,28 +219,16 @@ y_major:
         lda #1
         sta mask
         iny
-        bne @y                  ; always
+        bne @y
 @left:  lsr mask
         bne @y
         lda #$40
         sta mask
         dey
-        jmp @y
-@flat:  clc
-        lda d
-        adc flat
-        sta d
-        lda d+1
-        adc flat+1
-        sta d+1
 @y:     bit sy
         bmi @up
         inx
-        bne @row                ; always
+        bne @row
 @up:    dex
-@row:   lda _hgr_rowlo,x
-        sta ptr1
-        lda _hgr_rowhi,x
-        sta ptr1+1
-        jmp @pixel
+        jmp @row
 @done:  rts

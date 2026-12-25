@@ -8,28 +8,20 @@
 ; void dhgr_plot(unsigned x, unsigned char y, unsigned char set)
 _dhgr_plot:
         sta tmp3
+        ldy #0
+        lda (sp),y
         ldy #2
-        lda (sp),y
-        tax
-        dey
-        lda (sp),y
-        sta tmp1
-        dey
-        lda (sp),y
-        tay
-        lda tmp1
         jsr dhgr_locate
-        bcs @done
+        beq @done
         eor #$FF
         sta tmp1                ; bits kept
         lda tmp3
         beq @bits
         lda tmp2
 @bits:  sta tmp3                ; bits set
+        bcs @main               ; C still holds the bank
         php
         sei
-        txa
-        bne @main
         jsr aux_read
         and tmp1
         ora tmp3
@@ -42,7 +34,6 @@ _dhgr_plot:
         and tmp1
         ora tmp3
         sta (ptr1),y
-        plp
 @done:  lda sp
         clc
         adc #3

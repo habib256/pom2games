@@ -1,6 +1,8 @@
 ; VERHILLE Arnaud — GPL-3.0 (see LICENSE at repository root).
 ; hgr_puts8(unsigned x, byte y, string*), cc65 fastcall.
 ; A/X = string pointer, C stack = y, x low, x high.
+; The GFX glyph adapter passes a two-byte string in ptr4. Keep that
+; word intact through builders, glyph_addr and the entire string loop.
 ; Native white 8x8 text; retain lazy table builds even on rejected calls.
 .include "hgr_text_origin.inc"
 .export _hgr_puts8

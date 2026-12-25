@@ -2,7 +2,7 @@
 ; ============================================================================
 ; sqrt.asm -- integer square root from a seed table and the square tables
 ; ============================================================================
-;   sqrt_init   build sqrt_seed (after mul_init). ~24 000 cycles.
+;   sqrt_init   build sqrt_seed (after mul_init). ~20 000 cycles.
 ;   isqrt16     A = floor(sqrt(mul_x)), mul_x unsigned 16 bits. Keeps mul_x.
 ;               Clobbers X, Y. ~40 cycles + ~25 per step: one step for
 ;               most numbers, up to 15 below 256.
@@ -49,14 +49,16 @@ isqrt16:
         LDY     sqrt_seed,X
 .endif
 .if .referenced(isqrt16) .or .referenced(isqrt_from_y)
-isqrt_from_y:                           ; Y = r <= floor(sqrt(mul_x))
+; Private to both entries. Y is the floor root at a value 0..256 below
+; mul_x (the current page base at runtime, the previous one during init).
+isqrt_from_y:
 @step:  INY                             ; c = r + 1: c^2 <= mul_x ?
         BEQ     @over                   ; r = 255: undo wrap, already maximal
         TYA
         ASL     A
         TAX
-        BCS     @hi
         LDA     mul_x
+        BCS     @hi
         CMP     mul_sqr1_lo,X
         LDA     mul_x+1
         SBC     mul_sqr1_hi,X
@@ -64,12 +66,14 @@ isqrt_from_y:                           ; Y = r <= floor(sqrt(mul_x))
 @over:  DEY
 @done:  TYA
         RTS
-@hi:    LDA     mul_x
-        CMP     mul_sqr1_lo+256,X
+@hi:    CMP     mul_sqr1_lo+256,X
         LDA     mul_x+1
         SBC     mul_sqr1_hi+256,X
-        BCC     @over                   ; the low half's tail
-        BCS     @step
+        BCC     @over
+        ; Once c >= 128, the next square is 2*c+1 >= 257 further on.
+        ; It cannot also fall in this interval, even during table setup.
+        TYA
+        RTS
 .endif
 
 .endif  ; _SQRT_ASM_LOADED_

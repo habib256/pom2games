@@ -65,7 +65,6 @@ _hgr_ms_spr:   .res 2       ; -> hgr_mspr_t {data lo/hi, mask lo/hi, stride, h}
 _hgr_ms_under: .res 2       ; -> linear save-under buffer (stride*h bytes)
 ; asm-internal state (derived by ms_setup, persists across the row loop):
 ms_col:    .res 1            ; start byte column (x / 7)
-ms_yy = tmp1                 ; current scanline after phase arithmetic
 ms_w:      .res 1            ; bytes drawn per row (right-clipped)
 ms_h:      .res 1            ; rows remaining (bottom-clipped)
 ms_stride: .res 1            ; source bytes per row (uniform across phases)
@@ -77,9 +76,10 @@ ms_blk_hi = tmp3            ; high byte: full height moves to X before clearing
 ;   ptr2 = data row pointer  (phase-adjusted, advanced by stride per row)
 ;   ptr3 = mask row pointer  (phase-adjusted, advanced by stride per row)
 ;   ptr4 = under row pointer (advanced by stride per row)
-; tmp1 = phase during setup, then ms_yy. tmp3 = full height/product high,
-; then ms_page. tmp4 = under-only mode, then phase block. All table builders
-; preserve tmp3/tmp4; folded builders borrow tmp1 before phase is assigned.
+; tmp1 = phase during setup. X carries the scanline through all row loops.
+; tmp3 holds the full height, product high byte, then ms_page.
+; tmp4 holds the under-only mode, then the phase block. Table builders
+; preserve tmp3/tmp4. Folded builders borrow tmp1 before phase is assigned.
 ; Setup reads the stride directly from ms_stride; tmp2 remains untouched.
 
         .segment "CODE"
@@ -89,27 +89,22 @@ ms_blk_hi = tmp3            ; high byte: full height moves to X before clearing
 ; apply the phase offset to data+mask, clip, and point ptr4 at the under buffer.
 ms_setup:
         lda #0
-        sta ms_under_only
         beq ms_setup_common
 ms_setup_under:
         lda #1
-        sta ms_under_only
 ms_setup_common:
+        sta ms_under_only
         ; Raw callers may only have selected the draw page (row tables).
         ; Prepare optional x tables before using any shared scratch.
         hgr_sprite_column_phase _hgr_ms_x, ms_col, tmp1
-        ; Geometry is shared by all entries. Data/mask pointers are needed
-        ; only by drawing; ptr1 retains the descriptor until that branch.
-        lda _hgr_ms_spr
-        sta ptr1
-        lda _hgr_ms_spr+1
-        sta ptr1+1
+        ; The descriptor pointer already lives in zero page. Save and
+        ; restore need only its geometry. Drawing also loads data and mask.
         ldy #4
-        lda (ptr1),y              ; stride
+        lda (_hgr_ms_spr),y       ; stride
         sta ms_stride
         sta ms_w                  ; default w = stride
         iny
-        lda (ptr1),y              ; h
+        lda (_hgr_ms_spr),y       ; h
         sta ms_h                  ; default h
         sta tmp3                  ; tmp3 = full h (for the phase offset)
         hgr_clip_extent 40, ms_col, ms_stride, ms_w
@@ -117,28 +112,27 @@ ms_setup_common:
         lda ms_under_only
         bne @poff               ; save/restore never consume data or mask
         ldy #0
-        lda (ptr1),y              ; data low
+        lda (_hgr_ms_spr),y       ; data low
         sta ptr2
         iny
-        lda (ptr1),y              ; data high
+        lda (_hgr_ms_spr),y       ; data high
         sta ptr2+1
         iny
-        lda (ptr1),y              ; mask low
+        lda (_hgr_ms_spr),y       ; mask low
         sta ptr3
         iny
-        lda (ptr1),y              ; mask high
+        lda (_hgr_ms_spr),y       ; mask high
         sta ptr3+1
 
         ; Phase zero skips hint/product reads; both paths consume the hint
         ; through X=0 at @consume. Save/restore branches past that clear.
         ldx tmp1
         beq @consume
-        ldy _hgr_ms_block
-        lda #0
         ; phase block = h * stride via loop-add (h iterations, no multiply)
         ldx tmp3                  ; capture full h before reusing its scratch
+        lda #0
         sta ms_blk_hi
-        tya
+        lda _hgr_ms_block
         bne @product_ready
 @hloop:
         clc
@@ -174,14 +168,13 @@ ms_setup_common:
 @consume:
         stx _hgr_ms_block       ; phase zero or the completed loop leaves X=0
 @poff:
-        ; Phase arithmetic is finished: tmp3/tmp1 now hold page/current row.
+        ; Phase arithmetic is finished. Latch the page and start row.
         lda _hgr_base
         bne @latepage
         lda #$20
 @latepage:
         sta ms_page
-        lda _hgr_ms_y
-        sta ms_yy
+        ldx _hgr_ms_y
         ; ptr4 = under buffer
         lda _hgr_ms_under
         sta ptr4
@@ -189,21 +182,20 @@ ms_setup_common:
         sta ptr4+1
         rts
 
-; --- ms_rowbase : ptr1 = rowbase(ms_yy) + ms_col ------------------------------
+; --- ms_rowbase : ptr1 = rowbase(X) + ms_col ------------------------------
 ; Fixed offsets plus the draw base latched by setup; no mutable row reads.
 ms_rowbase:
-        ldy ms_yy
-        lda hgr_fixed_rowlo,y
+        lda hgr_fixed_rowlo,x
         clc
         adc ms_col
         sta ptr1
-        lda hgr_fixed_rowhi,y
+        lda hgr_fixed_rowhi,x
         ora ms_page
         ; Clipped column <=39 and row low <=$D0: low addition cannot carry.
         sta ptr1+1
         rts
 
-; --- ms_next_row : advance data/mask/under by stride, yy += 1, rows -= 1 ------
+; --- ms_next_row : advance data/mask/under by stride, X += 1, rows -= 1 ------
 ; Returns with Z clear while rows remain (callers loop on BNE). ~45 cycles.
 ; ms_rowbase leaves C=0: row low <=$D0 plus clipped column <=39.
 ; The byte loops (including unrolled widths) preserve it until this entry.
@@ -216,7 +208,7 @@ ms_next_row:
 ; Direct save/restore callers also arrive with C=0 from ms_rowbase.
 ms_next_under:
         hgr_add_stride ptr4, ms_stride
-        inc ms_yy
+        inx
         dec ms_h                ; Z = done (flags survive the RTS)
         rts
 

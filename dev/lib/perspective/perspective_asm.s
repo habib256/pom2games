@@ -36,6 +36,8 @@ _a2_perspective_project:
         sta ptr3+1
         ora ptr3
         beq @reject
+        ; Use tmp1..2 as a pointer only until screen_y has been read.
+        .assert tmp2 = tmp1 + 1, lderror, "cc65 tmp1/tmp2 must be consecutive"
         iny
         lda (ptr1),y
         sta tmp1
@@ -49,28 +51,25 @@ _a2_perspective_project:
         beq @reject
         cmp #193
         bcs @reject
-        sta tmp3
+        ; Carry is clear. rows-depth-1 borrows iff the depth is outside.
         ldy #0
-        lda (sp),y
-        cmp tmp3
-        bcs @reject
-        sta tmp4
+        sbc (sp),y
+        bcc @reject
         ldy #2
         lda (sp),y
-        cmp #1
-        bcc @xvalid
-        bne @reject
+        tax
+        beq @xvalid
+        cmp #2
+        bcs @reject
         dey
         lda (sp),y
         cmp #24
         bcs @reject
 @xvalid:
-        lda tmp1
-        sta ptr1
-        lda tmp2
-        sta ptr1+1
-        ldy tmp4
-        lda (ptr1),y
+        ldy #0
+        lda (sp),y
+        tay
+        lda (tmp1),y
         cmp #192
         bcc @screen_ok
 ; Central return keeps every validation branch within the relative range.
@@ -79,7 +78,7 @@ _a2_perspective_project:
         tax
         jmp incsp5
 @screen_ok:
-        sta tmp3
+        sta tmp4
         lda (ptr2),y
         sta tmp2
         tya
@@ -93,68 +92,60 @@ _a2_perspective_project:
         iny
         lda (ptr3),y
         sta ptr1+1
+        beq @input
         cmp #2
         bcs @reject
-        cmp #0
-        beq @input
         lda ptr1
         cmp #24
         bcs @reject
 @input:
+        ; X still holds x.high. Zero scale encodes the identity.
         ldy #1
         lda (sp),y
-        sta tmp1
-        lda tmp2
-        beq @identity
+        ldy tmp2
+        beq @sum
+        sta tmp3
         lda #0
-        ldx #8
+        ldy #8
 @multiply:
-        lsr tmp1
+        lsr tmp3
         bcc @halve
         clc
         adc tmp2
 @halve:
         ror a
-        dex
+        dey
         bne @multiply
-        sta tmp1
-        ldy #2
-        lda (sp),y
-        beq @sum
-        lda tmp1
+        ; A = high(x.low * scale). Add scale once for x >= 256.
+        dex
+        bmi @restore_high
         clc
         adc tmp2
-        sta tmp1
         bcc @sum
+@restore_high:
+        ; $ff -> 0 for x < 256, or 0 -> 1 on carry out.
         inx
-        bne @sum
-@identity:
-        ldy #2
-        lda (sp),y
-        tax
 @sum:
-        lda tmp1
         clc
         adc ptr1
-        sta tmp1
+        tay
         txa
         adc ptr1+1
-        cmp #2
-        bcs @reject
         tax
         beq @store
-        lda tmp1
-        cmp #24
+        cmp #2
+        bcs @reject
+        cpy #24
         bcs @reject
 @store:
+        tya
         ldy #0
-        lda tmp1
         sta (ptr4),y
         iny
         txa
         sta (ptr4),y
         iny
-        lda tmp3
+        lda tmp4
         sta (ptr4),y
         lda #1
         ldx #0

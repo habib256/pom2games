@@ -165,6 +165,38 @@ vl_integrate:
 .ifdef VL_PIN
 vl_integrate_free:                      ; integrate_all already checked the pin
 .endif
+        ; Finish Y first. The last clamp then leaves vx in vl_val for
+        ; vl_add_xv, with the usual copy in vl_vx for the caller.
+        SEC
+        LDA     vl_yf,X
+        SBC     vl_oyf,X
+        TAY                             ; keep low byte across the borrow
+        LDA     vl_yh,X
+        SBC     vl_oyh,X
+        STA     vl_val+1
+        TYA
+        CLC
+        ADC     #<VL_GRAVITY
+        STA     vl_val
+.if .const(VL_GRAVITY) .and (>VL_GRAVITY = 0)
+        BCC     :+                      ; fractional gravity, only carry remains
+        INC     vl_val+1
+:
+.else
+        LDA     vl_val+1
+        ADC     #>VL_GRAVITY
+        STA     vl_val+1
+.endif
+        JSR     vl_clamp_vy
+        LDA     vl_yf,X
+        STA     vl_oyf,X
+        LDA     vl_yh,X
+        STA     vl_oyh,X
+.ifdef VL_Y_HIGH
+        LDA     vl_yu,X
+        STA     vl_oyu,X
+.endif
+        JSR     vl_add_yv
         SEC
         LDA     vl_xf,X
         SBC     vl_oxf,X
@@ -177,40 +209,12 @@ vl_integrate_free:                      ; integrate_all already checked the pin
         STA     vl_vx
         LDA     vl_val+1
         STA     vl_vx+1
-        SEC
-        LDA     vl_yf,X
-        SBC     vl_oyf,X
-        STA     vl_val
-        LDA     vl_yh,X
-        SBC     vl_oyh,X
-        STA     vl_val+1
-        CLC
-        LDA     vl_val
-        ADC     #<VL_GRAVITY
-        STA     vl_val
-        LDA     vl_val+1
-        ADC     #>VL_GRAVITY
-        STA     vl_val+1
-        JSR     vl_clamp_vy             ; val = vy
         LDA     vl_xf,X
         STA     vl_oxf,X
         LDA     vl_xl,X
         STA     vl_oxl,X
         LDA     vl_xh,X
         STA     vl_oxh,X
-        LDA     vl_yf,X
-        STA     vl_oyf,X
-        LDA     vl_yh,X
-        STA     vl_oyh,X
-.ifdef VL_Y_HIGH
-        LDA     vl_yu,X
-        STA     vl_oyu,X
-.endif
-        JSR     vl_add_yv
-        LDA     vl_vx
-        STA     vl_val
-        LDA     vl_vx+1
-        STA     vl_val+1
 .ifdef VL_INTEGRATE_LEFTWALL
         .assert <VL_INTEGRATE_LEFTWALL = 0 .and VL_INTEGRATE_LEFTWALL < $10000, error, "VL_INTEGRATE_LEFTWALL: whole px < 256"
         JSR     vl_add_xv
@@ -227,9 +231,15 @@ vl_integrate_free:                      ; integrate_all already checked the pin
         STA     vl_oxf,X
         STA     vl_oxh,X
 @ok:    RTS
-.else
-        JMP     vl_add_xv
 .endif
+.endif
+
+; Without a left wall the integrator falls through to the shared add.
+.if .referenced(vl_add_xv) .or .referenced(vl_integrate) .or .referenced(vl_integrate_free)
+vl_add_xv:
+        _VL_OFFSET_SIGN vl_val+1, 1
+        _VL_APPLY_OFFSET ADC, vl_val, vl_val+1, vl_xf, vl_xl, vl_xh, 1
+        RTS
 .endif
 
 .ifref vl_clamp_vx
@@ -244,13 +254,6 @@ vl_clamp_vy = vl_clamp_vx
 .endif
 .if .referenced(vl_clamp_vy) .and (.not .defined(vl_clamp_vy))
 vl_clamp_vy: VL_CLAMP_VAL VL_VMAX_Y
-.endif
-
-.ifref vl_add_xv
-vl_add_xv:
-        _VL_OFFSET_SIGN vl_val+1, 1
-        _VL_APPLY_OFFSET ADC, vl_val, vl_val+1, vl_xf, vl_xl, vl_xh, 1
-        RTS
 .endif
 
 .ifref vl_sub_xv
@@ -372,10 +375,9 @@ vl_damp:
         STA     vl_w0
         LDA     vl_vt+1
         STA     vl_w1
+        ORA     #$7F                    ; negative high byte becomes $FF
+        BMI     @p
         LDA     #0
-        BIT     vl_vt+1
-        BPL     @p
-        LDA     #$FF
 @p:                                     ; sign-extended high byte stays in A
 @s:     ASL     vl_w0
         ROL     vl_w1

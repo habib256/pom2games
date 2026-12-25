@@ -13,134 +13,109 @@ gr_setL = ptr3+1            ; left byte: OR mask
 gr_keepR = ptr4             ; right byte: AND mask
 gr_setR = ptr4+1            ; right byte: OR mask
 
-.segment "ZEROPAGE"
-gr_setF:  .res 1             ; full bytes: stored directly ($7F fill / $00 erase)
+gr_setF = ptr2             ; interior bytes ($7F fill / $00 erase)
+gr_start = ptr2+1          ; V/N select the partial group of four bytes
+gr_end = tmp1              ; exclusive end row
 
-.segment "CODE"
+; Return the one-bit mask in A and save the byte column.
+.macro edge position, column
+        ldx position
+        lda position+1
+        bne :+
+        ldy _hgr_col7,x
+        lda _hgr_mask7,x
+        bne :++                 ; all masks are nonzero
+:       ldy _hgr_col7+256,x
+        lda _hgr_mask7+256,x
+:       sty column
+.endmacro
+
+.code
 _hgr_pixrect_asm:
-        ; --- left edge: gr_colL = col7[x], leftMask (bits x%7..6) -> tmp1 ----
-        lda _hgr_r_x+1
-        bne @xhi
-        ldx _hgr_r_x
-        lda _hgr_col7,x
-        sta gr_colL
-        lda _hgr_mask7,x
-        jmp @xmask
-@xhi:
-        ldx _hgr_r_x
-        lda _hgr_col7+256,x
-        sta gr_colL
-        lda _hgr_mask7+256,x
-@xmask:
-        sec                  ; A = 1<<bitL ; leftMask = (~(A-1)) & $7F
+        edge _hgr_r_x, gr_colL
+        sec
         sbc #1
-        eor #$7f             ; A-1 is already in 0..63
-        sta tmp1             ; tmp1 = leftMask
-        ; --- right edge: gr_colR = col7[xr], rightMask (bits 0..xr%7) -> tmp2 -
-        lda _hgr_r_xr+1
-        bne @rhi
-        ldx _hgr_r_xr
-        lda _hgr_col7,x
-        sta gr_colR
-        lda _hgr_mask7,x
-        jmp @rmask
-@rhi:
-        ldx _hgr_r_xr
-        lda _hgr_col7+256,x
-        sta gr_colR
-        lda _hgr_mask7+256,x
-@rmask:
-        asl a                ; A = 1<<bitR ; rightMask = ((A<<1)-1) & $7F
-        sbc #0               ; ASL cleared C: subtract one, result in 1..127
-        sta tmp2             ; tmp2 = rightMask
-        ; --- build keep/set from leftMask/rightMask + mode ------------------
-        lda gr_colR
-        cmp gr_colL          ; C=1 (ordered edges); mask setup preserves it
-        bne @multi
-        ; single byte: combined mask = leftMask & rightMask
-        lda tmp1
-        and tmp2
-        sta tmp1             ; tmp1 = combined mask
-@multi:
-        ; Share mask preparation with single-byte rectangles. Their right
-        ; edge values are unused; no second rendering path is needed.
-        lda _hgr_r_mode
-        bne @multi_set
-        ; clear: keep = ~mask & $7F (drop palette too), set/full = 0
-        lda tmp1
-        eor #$7f
-        sta gr_keepL
-        lda tmp2
-        eor #$7f
-        sta gr_keepR
-        lda #0
+        eor #$7f                ; left edge covers bitL..6
         sta gr_setL
-        sta gr_setF
+        edge _hgr_r_xr, gr_colR
+        asl
+        sbc #0                  ; C=0: right edge covers 0..bitR
         sta gr_setR
-        jmp @fill
-@multi_set:
-        lda #$7f             ; fill: clear palette + OR edge masks, full = $7F
-        sta gr_keepL
-        sta gr_keepR
-        sta gr_setF
-        lda tmp1
-        sta gr_setL
-        lda tmp2
-        sta gr_setR
-@fill:
-        lda _hgr_r_y0
-        sta tmp1             ; current scanline
-        lda _hgr_r_rows
-        sta tmp2             ; rows remaining
-        ; Full bytes between the edges: pairs in ptr2, odd one in ptr2+1.
-        ; A single-byte rectangle uses neither. C=1 from the edge comparison.
-        lda gr_colR
+        tya
+        sec
         sbc gr_colL
-        beq @prow
-        sbc #1               ; C = 1: colR - colL - 1
+        bne @multi
+        lda gr_setL
+        and gr_setR             ; both edges fall in the same HGR byte
+        sta gr_setL
+        bne @masks              ; ordered endpoints overlap
+@multi:
+        ; d = right - left. For (d-1) interior bytes, select 0..3
+        ; initial stores before the four-store loop. BIT reads d bits
+        ; 1 and 0 as N and V, independent of the fill byte in A.
         lsr
-        sta ptr2
-        lda #0
-        rol
-        sta ptr2+1
+        ror
+        ror
+        sta gr_start
+@masks:
+        ; Both modes clear the selected bits and palette, then OR the
+        ; requested white or black pixels. Other edge pixels survive.
+        lda gr_setL
+        eor #$7f
+        sta gr_keepL
+        lda gr_setR
+        eor #$7f
+        sta gr_keepR
+        lda _hgr_r_mode
+        bne :+
+        sta gr_setL             ; erase keeps the same edges, ORs zero
+        sta gr_setR
+        beq :++
+:       lda #$7f
+:       sta gr_setF
+        lda _hgr_r_y0
+        tax
+        clc
+        adc _hgr_r_rows
+        sta gr_end
+        ldy gr_colL             ; one-byte rows keep Y for the whole column
 @prow:
-        ldy tmp1
-        lda _hgr_rowlo,y
+        lda _hgr_rowlo,x
         sta ptr1
-        lda _hgr_rowhi,y
+        lda _hgr_rowhi,x
         sta ptr1+1
-        ; left (or single) byte: (byte & keepL) | setL
-        ldy gr_colL
         lda (ptr1),y
         and gr_keepL
         ora gr_setL
         sta (ptr1),y
-        ; single-byte rectangle? then this row is done
-        cpy gr_colR          ; Y is still the left byte column
+        cpy gr_colR
         beq @prowend
-        ; full bytes colL+1 .. colR-1: pairs, then the odd one (A holds setF)
         iny
-        ldx ptr2
-        beq @podd            ; adjacent edges have no pair between them
         lda gr_setF
-@pfull: sta (ptr1),y         ; 21 cycles for two bytes
+        bit gr_start
+        bmi @one_two
+        bvs @test               ; d mod 4 = 1: complete groups only
+        bvc @three
+@one_two:
+        bvs @two
+        bvc @one
+@four:  sta (ptr1),y
         iny
-        sta (ptr1),y
+@three: sta (ptr1),y
         iny
-        dex
-        bne @pfull           ; clipped columns stay in 0..39
-@podd:  ldx ptr2+1
-        beq @pright
-        lda gr_setF
-        sta (ptr1),y
+@two:   sta (ptr1),y
         iny
-@pright:
+@one:   sta (ptr1),y
+        iny
+@test:  cpy gr_colR
+        bne @four
         lda (ptr1),y
         and gr_keepR
         ora gr_setR
         sta (ptr1),y
+        ldy gr_colL
 @prowend:
-        inc tmp1             ; next scanline
-        dec tmp2
+        inx
+        cpx gr_end
         bne @prow
         rts

@@ -14,9 +14,8 @@ _dhgr_clear_rows:
         lda (sp),y
         cmp #192
         bcs reject
-        lda #192
-        sec
-        sbc (sp),y
+        lda #193
+        sbc (sp),y             ; C=0 from CMP, so A=192-y
         dey
         cmp (sp),y
         bcs clipped

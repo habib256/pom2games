@@ -233,6 +233,7 @@ test-hgr:
 	$(PYTHON) dev/tests/test_presentation_strategies.py
 	$(PYTHON) dev/tests/test_hgr.py
 	$(PYTHON) dev/tests/test_hgr_pixels.py
+	$(PYTHON) dev/tests/test_hgr_pixels.py --folded
 	$(PYTHON) dev/tests/test_hgr_color.py
 	$(PYTHON) dev/tests/test_hgr_rects.py
 	$(PYTHON) dev/tests/test_hgr_rect_cold.py
@@ -340,6 +341,8 @@ test-dhgr:
 	$(PYTHON) dev/tests/test_sprmask_bounds.py --iie
 	$(PYTHON) dev/tests/test_sprmask_setup.py --iie
 	$(PYTHON) dev/tests/test_hgr_color.py --iie
+	$(PYTHON) dev/tests/test_hgr_pixels.py --iie
+	$(PYTHON) dev/tests/test_hgr_pixels.py --iie --folded
 	$(PYTHON) dev/tests/test_hgr_text16.py --iie
 	$(PYTHON) dev/tests/test_hgr_text_cells.py --iie
 	$(PYTHON) dev/tests/test_hgr_signed.py --iie

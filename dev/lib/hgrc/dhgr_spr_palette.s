@@ -3,9 +3,9 @@
 ; tmp1 destroyed; non-reentrant.
 .include "dhgr_spr_segment.inc"
 .export _dhgr_spr_palette
-.import _dhgr_spr_dirty, _dhgr_spr_pal, dhgr_spr_slots
+.import _dhgr_spr_dirty, _dhgr_spr_pal
 .import popa
-.importzp ptr1, tmp1
+.importzp ptr1, tmp1, dhgr_spr_slots
 
 dhgr_spr_segment "CODE"
 

@@ -1,79 +1,71 @@
 ; VERHILLE Arnaud — GPL-3.0 (see LICENSE at repository root).
 ; Generic Bresenham; the same strict ties and axis shortcuts as gfx_line_ref.c.
-; Persistent state is private on the C stack, so gfx_plot may destroy every
-; cc65 scratch byte. The doubled error lives in scratch only between calls.
+; Persistent state uses the C frame and cc65's callee-saved register bank.
+; gfx_plot may destroy every scratch byte. Each iteration takes one major
+; step and at most one minor step. Axes keep the original argument order.
 .export _gfx_line
 .import _gfx_plot, _gfx_hline, _gfx_vline, _gfx_width, _gfx_height
-.import pusha, pushax, incsp5
-.importzp sp, tmp1, tmp2, tmp3, tmp4
+.import pushax, incsp5, addysp
+.include "gfx_registers.inc"
 .include "gfx_line_axes.inc"
 .code
+rejected:
+        jmp incsp5
+        gfx_line_spans horizontal, vertical
+
 _gfx_line:
-        gfx_line_classify tmp4, horizontal, vertical, diagonal
+        gfx_line_classify horizontal, vertical, diagonal
 diagonal:
-        lda tmp4
-        cmp _gfx_height
+        cpx _gfx_height
         bcs rejected
         ldy #2
         lda (sp),y
         cmp _gfx_height
         bcs rejected
         ldy #4
+check_x:
         lda (sp),y
         cmp _gfx_width+1
-        bcc x0_ready
+        bcc x_ready
         bne rejected
         dey
         lda (sp),y
         cmp _gfx_width
         bcs rejected
-x0_ready:
+x_ready:
+        cpy #2                  ; x0 used slots 3..4, x1 uses 0..1
+        ldy #1
+        bcs check_x
+accepted:
+        stx tmp4                ; only a valid diagonal needs y1 after dispatch
+
+; The twelve-byte frame holds six saved registers, sy, the major endpoint
+; and the deltas. Reuse the caller's y0/x0 slots after copying them into
+; the register bank. A steep line needs only y1 as its endpoint.
+sy      = 6                     ; +1 or -1
+finish  = 7
+dy      = 9
+dx      = 10
+err     = regbank               ; negative remainder, two bytes for x-major
+dir     = regbank+2             ; right/left = 0/1, minus two for steep
+py      = regbank+3
+px      = regbank+4
+
+        ; Compute both magnitudes before reserving any local storage.
+        ldy #0
+        sec
+        lda (sp),y
+        ldy #3
+        sbc (sp),y
+        sta tmp1
         ldy #1
         lda (sp),y
-        cmp _gfx_width+1
-        bcc accepted
-        bne rejected
-        dey
-        lda (sp),y
-        cmp _gfx_width
-        bcs rejected
-accepted:
-        jmp prepare
-rejected:
-        jmp incsp5
-        gfx_line_spans tmp4, horizontal, vertical
-
-; 13-byte frame: err(2), dx(2), -dy low, sx, sy, ye, xe(2), y, x(2).
-; Both endpoints have byte y coordinates, and axes were dispatched already:
-; -abs(dy) is nonzero with an implicit $ff high byte.
-prepare:
-        lda tmp4
-        jsr pusha
-        sec
-        lda sp
-        sbc #7
-        sta sp
-        bcs :+
-        dec sp+1
-:
-        ldy #11
-        lda (sp),y
-        sta tmp1
-        iny
-        lda (sp),y
+        ldy #4
+        sbc (sp),y
         sta tmp2
-        ldy #8
-        sec
-        lda (sp),y
-        sbc tmp1
-        sta tmp1
-        iny
-        lda (sp),y
-        sbc tmp2
-        sta tmp2
-        ldx #1
+        ldx #0
         bcs dx_ready
-        ldx #$ff
+        inx
         sec
         lda #0
         sbc tmp1
@@ -83,169 +75,163 @@ prepare:
         sta tmp2
 dx_ready:
         ldy #2
-        lda tmp1
-        sta (sp),y
-        iny
-        lda tmp2
-        sta (sp),y
-        ldy #5
-        txa
-        sta (sp),y
-        ldy #10
-        lda (sp),y
-        sta tmp1
-        ldy #7
         sec
-        lda (sp),y
-        sbc tmp1
-        ldx #1
+        lda tmp4
+        sbc (sp),y
+        ldy #1
         bcs dy_ready
-        ldx #$ff
+        ldy #$ff
         eor #$ff
         adc #1
 dy_ready:
-        eor #$ff                ; -abs(dy), nonzero because axes are handled
-        clc
-        adc #1
-        sta tmp1
+        sta tmp3
+        ora tmp1                ; both deltas are nonzero on a diagonal
+        cmp #2
+        bcs prepare
+        lda tmp2
+        bne prepare
+        ; Adjacent endpoints. Send x0 first and replace y0 with y1
+        ; before the backend can clobber scratch. x1 is already stacked.
         ldy #4
-        sta (sp),y
-        ldy #6
-        txa
-        sta (sp),y
-        ldy #2
-        clc
-        lda (sp),y
-        adc tmp1
-        sta tmp1
-        iny
-        lda (sp),y
-        adc #$ff
-        ldy #1
-        sta (sp),y
-        dey
-        lda tmp1
-        sta (sp),y
-plot:
-        ldy #12
         lda (sp),y
         tax
         dey
         lda (sp),y
         jsr pushax
-        ldy #12                ; y at 10, plus the pushed x word
+        ldy #4
+        lda (sp),y
+        tax
+        lda tmp4
+        sta (sp),y
+        txa
+        jsr _gfx_plot
+        ldy #2
         lda (sp),y
         jsr _gfx_plot
-        ldy #11
-        lda (sp),y
-        ldy #8
-        cmp (sp),y
-        bne advance
-        ldy #12
-        lda (sp),y
-        ldy #9
-        cmp (sp),y
-        bne advance
-        ldy #10
-        lda (sp),y
-        ldy #7
-        cmp (sp),y
-        bne advance
-        clc
+        ldy #3
+        jmp addysp
+
+prepare:
+        sec
         lda sp
-        adc #13
+        sbc #7
         sta sp
-        bcc :+
-        inc sp+1
-:       rts
-advance:
-        ldy #0
+        bcs :+
+        dec sp+1
+:       tya
+        ldy #sy
+        sta (sp),y
+        gfx_save_registers 6
+        ldy #dy
         lda (sp),y
-        asl
-        sta tmp1
-        iny
-        lda (sp),y
-        rol
-        sta tmp2
-        ; Strict e2 > -dy: signed (-dy - e2) < 0.
-        ldy #4
-        sec
-        lda (sp),y
-        sbc tmp1
-        lda #$ff
-        sbc tmp2
-        bvc :+
-        eor #$80
-:       bpl step_y
-        ldy #4
-        lda (sp),y
-        tax
-        ldy #0
-        clc
-        txa
-        adc (sp),y
+        sta py
+        lda tmp3
         sta (sp),y
         iny
         lda (sp),y
-        adc #$ff
-        sta (sp),y
-        ldy #5
-        lda (sp),y
-        bmi x_left
-        ldy #11
-        clc
-        lda (sp),y
-        adc #1
-        sta (sp),y
-        bcc step_y
-        iny
-        lda (sp),y
-        adc #0
-        sta (sp),y
-        jmp step_y
-x_left:
-        ldy #11
-        sec
-        lda (sp),y
-        sbc #1
-        sta (sp),y
-        bcs step_y
-        iny
-        lda (sp),y
-        sbc #0
-        sta (sp),y
-step_y:
-        ; Strict e2 < dx, using the same doubled error as the x decision.
-        ldy #2
-        sec
+        sta px
         lda tmp1
-        sbc (sp),y
+        sta (sp),y
         iny
+        lda (sp),y
+        sta px+1
         lda tmp2
+        sta (sp),y
+        bne shallow
+        lda tmp1
+        cmp tmp3
+        bcs shallow
+        dex
+        dex
+        ldy #finish
+        lda tmp4
+        sta (sp),y
+        lda tmp3
+        bcc initial_low         ; C=0 from dx < dy
+
+; Start at -floor(major/2)-1. Adding minor crosses zero on exactly
+; the original strict Bresenham test (2*minor - major - 1 >= 0).
+; On a crossing, subtract major to bring the error back to [-major,-1].
+shallow:
+        lda tmp2
+        lsr
+        eor #$ff
+        sta err+1
+        lda tmp1
+initial_low:
+        ror
+        eor #$ff
+        sta err
+        stx dir
+plot:
+        lda px
+        ldx px+1
+        jsr pushax
+        lda py
+        jsr _gfx_plot
+        ldx dir
+        bmi steep
+        ldy #finish
+        lda px
+        cmp (sp),y
+        bne advance
+        iny
+        lda px+1
+        cmp (sp),y
+        beq done
+advance:
+        ; dy fits one byte. Reaching zero in the high byte is exactly
+        ; the minor-axis step. INC keeps both carry and the new low byte.
+        lda err
+        ldy #dy
+        clc
+        adc (sp),y
+        sta err
+        bcc step_x
+        inc err+1
+        bne step_x
+        iny                     ; dx
         sbc (sp),y
-        bvc :+
-        eor #$80
-:       bpl next
-        ldy #2
-        lda (sp),y
-        sta tmp3
+        sta err
+        lda #0
         iny
-        lda (sp),y
-        tax
-        ldy #0
-        clc
-        lda (sp),y
-        adc tmp3
-        sta (sp),y
-        iny
-        txa
-        adc (sp),y
-        sta (sp),y
-        ldy #6
-        lda (sp),y
-        ldy #10
+        sbc (sp),y
+        sta err+1
+        bcc step_y              ; crossing remainder < dy <= dx
+done:
+        gfx_restore_registers 6
+        ldy #12
+        jmp addysp
+steep:
+        ldy #finish
+        lda py
+        cmp (sp),y
+        beq done
+        ; For steep lines dx < dy. Only a crossing advances both axes.
+        lda err
+        ldy #dx
         clc
         adc (sp),y
-        sta (sp),y
-next:
+        bcc store
+        dey                     ; dy
+        sbc (sp),y
+        inx
+        inx
+store:  sta err
+step_y: ldy #sy                 ; remainder is negative, C = 0
+        lda py
+        adc (sp),y
+        sta py
+step_x: txa
+        bmi plot
+        bne x_left
+        inc px
+        bne plot
+        inc px+1
+        jmp plot
+x_left:
+        lda px
+        bne :+
+        dec px+1
+:       dec px
         jmp plot

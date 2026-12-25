@@ -11,11 +11,11 @@ HGRC_ASM_SRCS := $(addprefix $(HGRC)/,hgr_mode_asm.s hgr_mode_clear_asm.s \
     hgr_lores_init_asm.s hgr_native_asm.s hgr_rows_asm.s hgr_clear_asm.s \
     hgr_text16_asm.s hgr_text8_asm.s hgr_text_params.s hgr_text_addr.s hgr_glyph_params.s hgr_utoa_asm.s \
     hgr_byte_rect_asm.s hgr_pixrect_asm.s hgr_pixrect_params.s hgr_fill_span.s hgr_cell_asm.s \
-    hgr_pixel_asm.s hgr_colorize_asm.s hgr_carrier_params.s \
-    hgr_bitmap_asm.s hgr_blit7_asm.s hgr_preshift_asm.s hgr_sprite_params.s \
+    hgr_pixel_asm.s hgr_pixel_raw.s hgr_plot.s hgr_unplot.s hgr_colorize_asm.s hgr_carrier_params.s \
+    hgr_bitmap_asm.s hgr_bitmap_mask.s hgr_blit7_asm.s hgr_blit7_xor.s hgr_preshift_asm.s hgr_sprite_params.s \
     hgr_glyph_shift.s)
 HGRC_CORE_SRCS := $(addprefix $(HGRC)/,hgr_state.c hgr_set_draw_page.s hgr_lores_state.s hgr_build_rows.s hgr_row.s hgr_show_page.s hgr_draw_page.s hgr_row_page.s hgr_fixed_rows.s hgr_tables.c hgr_columns.s hgr_masks.s hgr_phases.s) $(HGRC_ASM_SRCS)
-HGRC_PIXEL_SRCS := $(HGRC)/hgr_pixel_asm.s
+HGRC_PIXEL_SRCS := $(addprefix $(HGRC)/,hgr_pixel_asm.s hgr_pixel_raw.s hgr_plot.s hgr_unplot.s)
 HGRC_RECT_SRCS := $(addprefix $(HGRC)/,hgr_rect.s hgr_pixrect.s hgr_cell.s \
     hgr_colorize.s hgr_carrier.s)
 HGRC_TEXT_SRCS := $(addprefix $(HGRC)/,hgr_font.c hgr_text.s hgr_text8.s hgr_text_cells.s \
@@ -41,10 +41,12 @@ HGRC_GFX_TEXT_SRCS := $(addprefix $(GFX)/,gfx_cursor_state.s gfx_gotoxy.s gfx_pu
     gfx_cell_glyph_hgr.s gfx_cell_color_hgr.s \
     gfx_putu.s gfx_puti.s gfx_putx.s)
 HGRC_GENERIC_VECTOR_SRCS := $(GFX)/gfx_line.s $(GFX)/gfx_rect.s
+HGRC_DHGR_MONO_VECTOR_SRCS := $(GFX)/gfx_line_dhgr_mono.s $(GFX)/gfx_rect.s
+HGRC_DHGR_COLOR_VECTOR_SRCS := $(GFX)/gfx_line_dhgr_color.s $(GFX)/gfx_rect.s
 HGRC_VECTOR_SRCS := $(GFX)/gfx_line_hgr.s $(GFX)/gfx_rect.s
 HGRC_BACKEND_SRCS := $(addprefix $(GFX)/,gfx_backend_hgr.s gfx_backend_hgr_plot.s \
     gfx_backend_hgr_hline.s gfx_backend_hgr_vline.s gfx_backend_hgr_rect.s gfx_backend_hgr_clear.s)
-HGRC_GFX_SRCS := $(HGRC_VECTOR_SRCS) $(GFX)/gfx_circle.s $(GFX)/gfx_ellipse.s $(GFX)/gfx_ellipse_offset.s \
+HGRC_GFX_SRCS := $(HGRC_VECTOR_SRCS) $(GFX)/gfx_circle.s $(GFX)/gfx_ellipse.s $(GFX)/gfx_ellipse_offset.s $(GFX)/gfx_ellipse_scale.s \
     $(HGRC_BACKEND_SRCS)
 
 HGRC_ALL_SRCS := $(sort $(HGRC_CORE_SRCS) $(HGRC_PIXEL_SRCS) $(HGRC_RECT_SRCS) \

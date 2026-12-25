@@ -29,10 +29,8 @@ DOUBLE .set 1
 .endif
 
 .bss
-cur_eg0:  .res 1                ; excluded box (eg0 > eg1: none)
-cur_eg1:  .res 1
-cur_ey0:  .res 1
-cur_ey1:  .res 1
+ex0:    .res 1                  ; excluded byte interval [ex0,ex1)
+ex1:    .res 1                  ; 0 for standalone cursor calls
 obx = cur_obx                   ; on screen: bx, y, w, h (dhgr_spr_update.s,
 oy = cur_obx + 1                ; cleared by dhgr_spr_init; ow = 0: nothing)
 ow = cur_obx + 2
@@ -43,12 +41,10 @@ osave = cur_obx + 4             ; (contiguous: swapped with cur_bank)
 osave:  .res 2                  ; the half holding its saved bytes
 .endif
 nsave:  .res 2
-ub0:    .res 1                  ; union: bytes ub0..ub1-1, rows row..uy1-1
-ub1:    .res 1
+ub1:    .res 1                  ; exclusive end of the current row
 row:    .res 1
-uy1:    .res 1
-flags:  .res 1                  ; bit 7: row in old, bit 6: row in new
-xrow:   .res 1                  ; bit 7: row excluded
+uy1:    .res 1                  ; exclusive bottom of the union
+xrow:   .res 1                  ; first byte after the excluded span, or 0
 .if DOUBLE
 bank:   .res 1                  ; 0 or 6: this page's cur_bank entry
 usave:  .res 2                  ; cur_under during page 2's pass
@@ -106,62 +102,49 @@ pass:
 .else
 dhgr_spr_pass:
 .endif
-        ldx #3
-:       lda _dhgr_spr_ag0,x
-        sta cur_eg0,x
-        dex
-        bpl :-
-        lda ow
-        beq @old
-        ldx #3
-:       lda obx,x               ; (obx, oy, ow, oh)
-        sta tmp1,x
-        dex
-        bpl :-
+        lda _dhgr_spr_ag0
+        asl
+        asl
+        sta ex0
+        lda _dhgr_spr_ag1
+        asl
+        asl
+        clc
+        adc #4
+        sta ex1
+        .assert cur_obx = cur_nbx + 8, lderror, "cursor box layout"
+        ldx #8                  ; old box follows the eight wanted fields
         jsr inside
         bcc @pass
-@old:   lda cur_nw
-        beq @none
-        lda cur_nbx
-        sta tmp1
-        lda cur_ny
-        sta tmp2
-        lda cur_nw
-        sta tmp3
-        lda cur_nh
-        sta tmp4
+        ldx #0
         jsr inside
         bcc @pass
-@none:  lda #0                  ; nothing saved outside the area
+        lda #0                  ; nothing saved outside the area
         sta ow
         rts
 @pass:  jmp dhgr_cursor_core
 
-; Box tmp1..tmp4 (bx, y, w, h) inside the excluded box: C = 1.
-inside: lda tmp2
-        cmp cur_ey0
+; C set for a hidden box or one entirely inside the compositor area.
+inside: lda cur_nw,x
+        beq @yes
+        lda cur_ny,x
+        cmp _dhgr_spr_ay0
         bcc @no
         clc
-        adc tmp4
-        sbc #0                  ; last row (C = 0: - 1)
-        cmp cur_ey1
+        adc cur_nh,x
+        sbc #0                  ; last row (C = 0)
+        cmp _dhgr_spr_ay1
         beq :+
         bcs @no
-:       lda tmp1
-        lsr a
-        lsr a
-        cmp cur_eg0
+:       lda cur_nbx,x
+        cmp ex0
         bcc @no
-        lda tmp1
         clc
-        adc tmp3
-        sbc #0
-        lsr a
-        lsr a
-        cmp cur_eg1
-        beq :+
+        adc cur_nw,x
+        cmp ex1
+        beq @yes
         bcs @no
-:       sec
+@yes:   sec
         rts
 @no:    clc
         rts
@@ -171,10 +154,8 @@ inside: lda tmp2
 _dhgr_cursor:
         jsr cur_args
         jsr cur_take
-        lda #$FF
-        sta cur_eg0
         lda #0
-        sta cur_eg1
+        sta ex1
         ; fall through
 
 ; cur_* in, the excluded box set: one pass, then the new state.
@@ -203,18 +184,11 @@ dhgr_cursor_core:
         stx nsave+1
         ; union of the old and new boxes
         lda #$FF
-        sta ub0
         sta row
         lda #0
-        sta ub1
         sta uy1
         lda ow
         beq @new
-        lda obx
-        sta ub0
-        clc
-        adc ow
-        sta ub1
         lda oy
         sta row
         clc
@@ -243,16 +217,7 @@ dhgr_cursor_core:
         lda cur_bits+1
         sbc #0
         sta ptr4+1
-        lda cur_nbx
-        cmp ub0
-        bcs :+
-        sta ub0
-:       clc
-        adc cur_nw
-        cmp ub1
-        bcc :+
-        sta ub1
-:       lda cur_ny
+        lda cur_ny
         cmp row
         bcs :+
         sta row
@@ -266,92 +231,110 @@ dhgr_cursor_core:
         bcc rows
         jmp done
 
-; One row: flags, the excluded part and the screen row. Saved/source row
-; pointers are already biased by -bx so that Y = b indexes them.
+; The two exclusive right edges double as presence flags. An inactive
+; box ends at zero. Start at the first covered byte on this row only.
 rows:   lda #0
-        sta flags
-        ldx ow
+        sta tmp3
+        sta tmp4
+        ldx #$FF
+        lda ow
         beq @newrow
         lda row
         sec
         sbc oy
         cmp oh
         bcs @newrow
-        lda #$80
-        sta flags
+        ldx obx
+        txa
+        clc
+        adc ow
+        sta tmp3
+        sta ub1
 @newrow:
-        ldx cur_nw
+        lda cur_nw
         beq @rowok
         lda row
         sec
         sbc cur_ny
         cmp cur_nh
         bcs @rowok
-        lda flags
-        ora #$40
-        sta flags
-@rowok: lda flags
-        bne :+
-        jmp next_row
-:       lda #0
-        sta xrow
-        lda row
-        cmp cur_ey0
+        lda cur_nbx
+        cpx cur_nbx
         bcc :+
-        lda cur_ey1
+        tax
+:       clc
+        adc cur_nw
+        sta tmp4
+        cmp tmp3
+        bcc @rowok
+        sta ub1
+@rowok: cpx #$FF
+        bne @covered
+        ; A gap between disjoint boxes. Exactly one starts below us.
+        lda oy
         cmp row
-        bcc :+
-        lda #$80
+        bcs :+
+        lda cur_ny
+:       sta row
+        jmp rows
+@covered:
+        lda #0
         sta xrow
-:       ldx row
-        lda dhgr_rowlo,x
+        lda ex1
+        beq @screen_row
+        ldy row
+        cpy _dhgr_spr_ay0
+        bcc @screen_row
+        lda _dhgr_spr_ay1
+        cmp row
+        bcc @screen_row
+        lda ex1
+        sta xrow
+@screen_row:
+        ldy row
+        lda dhgr_rowlo,y
         sta ptr1
-        lda dhgr_rowhi,x
+        lda dhgr_rowhi,y
         ora _dhgr_base
         sta ptr1+1
-        ldx ub0                 ; X = b, the byte
-bytes:  lda #0                  ; tmp1 bit 7: old covers b, bit 6: new does
-        sta tmp1
-        bit flags
-        bpl @notold
-        txa
-        sec
-        sbc obx
-        cmp ow
+
+        jmp bytes
+gap:
+        ; Between disjoint spans, jump straight to the second one.
+        cpx obx
+        bcc :+
+        ldx cur_nbx
+        bcs bytes
+:       ldx obx
+        bcc bytes
+bytes:  cpx xrow
+        bcs @check
+        cpx ex0
+        bcs next_byte
+@check: lda #0                  ; bit 7: old covers X, bit 6: new does
+        cpx tmp3
         bcs @notold
+        cpx obx
+        bcc @notold
         lda #$80
-        sta tmp1
 @notold:
-        bit flags
-        bvc @notnew
-        txa
-        sec
-        sbc cur_nbx
-        cmp cur_nw
+        cpx tmp4
         bcs @notnew
-        lda tmp1
+        cpx cur_nbx
+        bcc @notnew
         ora #$40
-        sta tmp1
 @notnew:
-        lda tmp1
-        beq next_byte
-        bit xrow                ; in the excluded box: the compositor's
-        bpl @in
-        txa
-        lsr a
-        lsr a
-        cmp cur_eg0
-        bcc @in
-        cmp cur_eg1
-        beq next_byte
-        bcc next_byte
-@in:    txa
-        tay
-        bit tmp1                ; the byte under the cursor(s)
+        sta tmp1
+        bit tmp1
+        beq gap
         bpl @screen
-        lda (ptr2),y            ; saved by the old one
-        jmp @base
+        txa
+        tay
+        lda (ptr2),y            ; saved by the old box, V still marks new
+        bvc @write
+        jmp @save
 @screen:
+        txa
         lsr a
         tay
         bcs @main
@@ -362,13 +345,10 @@ bytes:  lda #0                  ; tmp1 bit 7: old covers b, bit 6: new does
         jmp @read
 @main:  lda (ptr1),y
 @read:  and #$7F
-@base:  bit tmp1
-        bvc @write
-        sta tmp2
-        txa
-        tay
-        lda tmp2
-        sta (ptr3),y            ; saved for the new one
+        stx tmp1
+        ldy tmp1
+@save:  sta tmp2
+        sta (ptr3),y
         lda (ptr4),y
         and #$7F
         ora tmp2
@@ -389,43 +369,13 @@ bytes:  lda #0                  ; tmp1 bit 7: old covers b, bit 6: new does
 next_byte:
         inx
         cpx ub1
-        bcs next_row
-        jmp bytes
-next_row:
-        inc row                 ; (rows between two boxes: jump to the next)
-        lda #$FF
-        sta tmp1
-        ldx ow
-        beq @new
+        bcc bytes
+        inc row
         lda row
-        sec
-        sbc oy
-        cmp oh
-        bcc @go                 ; in the old box
-        lda oy
-        cmp row
-        bcc @new
-        sta tmp1
-@new:   ldx cur_nw
-        beq @next
-        lda row
-        sec
-        sbc cur_ny
-        cmp cur_nh
-        bcc @go
-        lda cur_ny
-        cmp row
-        bcc @next
-        cmp tmp1
-        bcs @next
-        sta tmp1
-@next:  lda tmp1
-        sta row
-@go:    lda row
         cmp uy1
         bcs done
-        bit flags              ; advance boxes covering the previous row
-        bpl @new_pointer
+        lda tmp3                ; advance only the active boxes
+        beq @new_pointer
         lda ptr2
         clc
         adc ow
@@ -433,8 +383,8 @@ next_row:
         bcc @new_pointer
         inc ptr2+1
 @new_pointer:
-        bit flags
-        bvc @row_ready
+        lda tmp4
+        beq @row_ready
         lda ptr3
         clc
         adc cur_nw

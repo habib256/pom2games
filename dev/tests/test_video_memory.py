@@ -19,8 +19,9 @@ SEGMENTS { ZEROPAGE: load=ZP,type=zp; CODE: load=RAM,type=ro; }
 ''')
     objects = []
     defines = ['-D', 'HGRC_BLIT7_BUS=1'] if aligned else []
-    kernel = 'hgr_blit7_asm.s' if aligned else 'hgr_bitmap_asm.s'
-    for source in (DEV / 'tests/hgr_bitmap_bus.s', DEV / 'lib/hgrc'/kernel):
+    kernels = (('hgr_blit7_asm.s', 'hgr_blit7_xor.s') if aligned
+               else ('hgr_bitmap_asm.s', 'hgr_bitmap_mask.s'))
+    for source in (DEV / 'tests/hgr_bitmap_bus.s', *(DEV / 'lib/hgrc'/k for k in kernels)):
         obj = work / (source.stem + '.o')
         subprocess.run(['ca65', *defines, '-I', str(DEV / 'lib/hgrc'), '-o', str(obj), str(source)], check=True)
         objects.append(obj)

@@ -843,7 +843,6 @@ ring_desc:  .byte 3, RING_H             ; pl_sprite: 3 bytes x RING_H rows
 .include "verlet_rot.asm"
 .include "verlet.asm"
 .include "sqrt.asm"
-.include "mul.asm"
 .include "dec.asm"
 .include "kbd.asm"
 .include "joy.asm"
@@ -857,6 +856,7 @@ clear_pages:
         HGR_CLEAR_LOOP 8
         JMP     vapor_mark_both         ; the marker on row 191 of both
 .include "vapor.asm"
+.include "mul.asm"                      ; leave the 13-cycle video poll within one page
 .include "exit.asm"
 .include "hgr_div7_ram.asm"
 .segment "RODATA"

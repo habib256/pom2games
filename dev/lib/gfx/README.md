@@ -21,10 +21,15 @@ deletes it afterwards, which would destroy a hand-written `x.s`
 Two native archive families: `HGRC_DHGR_COLOR_BACKEND` (140×192, LORES
 colour 0..15) or `HGRC_DHGR_MONO_BACKEND` (560×192, bit 0/1). The matching
 `gfx_backend_dhgr_color_ref.c` / `gfx_backend_dhgr_mono_ref.c` files remain portable
-references. Link exactly one
-backend with `HGRC_GENERIC_VECTOR_SRCS` and the DHGR library. The current
-colour is set with `dhgr_set_color`. Coordinates are those of the chosen
-backend; native blocks and sprites keep their own API in `dhgr.h`.
+references. Link the DHGR library with one matching pair of source lists.
+
+| Mode | Backend | Vectors |
+| --- | --- | --- |
+| 560 dots | `HGRC_DHGR_MONO_BACKEND` | `HGRC_DHGR_MONO_VECTOR_SRCS` |
+| 140 colour cells | `HGRC_DHGR_COLOR_BACKEND` | `HGRC_DHGR_COLOR_VECTOR_SRCS` |
+
+Set the current colour with `dhgr_set_color`. The chosen backend defines
+the coordinates. Native blocks and sprites keep their own API in `dhgr.h`.
 Rectangles are inclusive, sorted and clipped before their dimensions are computed.
 
 Author: VERHILLE Arnaud. Licence: [GPL-3.0](../../../LICENSE).
@@ -63,14 +68,15 @@ fixture; the integration fixture renders all formats with the real backend.
 
 The HGR cell backend now has separate native members for dimensions,
 glyph forwarding and the color no-op; the single C backend remains a
-portable reference. Glyph forwarding reuses the two caller argument bytes
-for its character/NUL buffer, reserving only three extra bytes for pixel
-coordinates. Full 16-bit `column * 8` and wrapped byte `row * 8` preserve
-the C behavior even outside the normal grid. Isolated glyph clients save
-**43 loaded bytes**, numeric clients **25**, with **three fewer C-stack
-bytes** and unchanged RAM, zero page and hardware peaks. An origin glyph
-takes **1,195 instead of 1,301 cycles**; signed −32768 **10,880 instead of
-11,601**, hex FFFF **6,635 instead of 7,087**.
+portable reference. Glyph forwarding writes the two-byte string to cc65's
+`ptr4`. The built-in `hgr_puts8` path preserves this word through lazy
+table setup, glyph rendering and the final NUL check. It uses the two
+argument slots and one additional byte for pixel coordinates, then
+tail-calls the renderer. Full 16-bit `column * 8` and wrapped byte
+`row * 8` preserve the C behaviour outside the normal grid.
+Against the previous stack-based adapter, the glyph program saves 28
+loaded bytes and two software stack bytes. An origin glyph takes 1,028
+cycles, signed −32768 takes 9,038 and hex FFFF takes 5,496.
 The color-only benchmark no longer imports the renderer: **1,874 → 519
 loaded bytes**, **1,247 → 297 RAM bytes**, **38 → 26 zero-page bytes**,
 **63 → 14 cycles**, C-stack **1 → 0**, hardware peak **6 → 4**.
@@ -109,9 +115,12 @@ call. The assembler kernel `gfx_u16_digits.s` is **65C02-only**; the
 optional family `HGRC_65C02_NUM_SRCS` selects it without changing the
 6502 conversions used on the Apple II+. It preserves carry, overflow and
 the interrupt/decimal-mode states; N/Z follow the returned pointer.
-Its binary input and packed digits reuse `ptr1`, `ptr2` and `tmp1`; only
-the six-byte ASCII buffer persists. This removes 17 code bytes and five
-RAM bytes. An exhaustive 65C02 test covers every input under all four D/I
+Its input and packed digits reuse `ptr1`, `ptr2` and `tmp1`. Only the
+six-byte ASCII buffer persists. The four lower decimal digits use BCD
+doubling. The fifth digit cannot exceed six, so a binary rotate can collect
+its carries. Sixteen iterations discard all previous bits of the scratch
+byte. This reduces the code from 87 to 81 bytes and the benchmark from
+873 to 790 cycles. An exhaustive 65C02 test covers every input under all four D/I
 combinations, C/V preservation, dirty scratch and both stack pointers.
 
 Diagonal segments reject off-screen endpoints; they do not perform full
@@ -183,28 +192,58 @@ bytes: a call with at most one full byte a line pays 30 to 50 cycles of
 setup, a wide fill gains 10 to 21 %.
 
 
-The HGR archive selects `gfx_line_hgr.s`: diagonals use the 280-pixel
-assembler kernel of `hgr_line`. `HGRC_GENERIC_VECTOR_SRCS` selects
-`gfx_line.s` for generic/DHGR backends, retaining state on the C stack across
-calls to `gfx_plot`. Both native files define the same symbol:
-pick one implementation at link time. No function pointer is added.
-Generic diagonals use a 13-byte private frame: after axis dispatch,
-the negative byte-sized vertical delta has an implicit `$ff` high byte.
-Transient additions use X between backend calls. The circle update also
-adds its constant directly from X and reuses the known carry after a rotate.
-The two HGR APIs are compared on 464 lines; generic lines are tested in both
-DHGR modes, on both pages and banks, with exact ordered traces and rejected inputs.
+The HGR archive selects `gfx_line_hgr.s` for the 280-pixel assembler
+kernel. The two DHGR vector lists above provide fixed-size Bresenham
+implementations. All dispatch axes before rejecting a diagonal with
+an off-screen endpoint. The 140-cell version forwards axes to the
+rectangle entry using the identical argument frame. Diagonals call
+the colour kernel directly with a precomputed pen index. The 560-dot
+version locates the first bit once, shifts a mask across bank boundaries
+and changes row pointers only on vertical steps. Both keep the original
+pixel order, including strict ties, and use only the five argument bytes
+and volatile scratch. Neither saves a register bank or pushes a fresh
+pair of coordinates per pixel.
+
+`test_gfx_dhgr_lines.py` compares 212 lines and 37,000 ordered diagonal
+writes for each implementation pair. It checks both pages, auxiliary
+and main RAM, palette bits, stack balance, IRQ state and the displayed
+page. It includes deltas around 255 and 511 in both directions.
+
+For custom geometry or plot callbacks, choose `HGRC_GENERIC_VECTOR_SRCS`
+(`gfx_line.s` and `gfx_rect.s`). Adjacent diagonal endpoints need two
+ordered calls to `gfx_plot`.
+
+Longer generic diagonals use a twelve-byte private frame. The error starts
+at `−floor(major/2)−1`. Each major step adds the smaller delta. A carry
+triggers the minor step and subtraction of the larger delta. Steep lines
+fit in one byte. This preserves the strict tie rule and the pixel order
+in both directions. The HGR APIs are compared on 768 lines. Tests for
+generic lines compare 18,020 ordered traces on each CPU.
+
+Generic lines, circles and ellipses share the save and restore macros in
+`gfx_registers.inc`. The current point and working values occupy existing
+cc65 register variables between backend calls. The original bytes live in
+the private frame. A callback can overwrite all volatile scratch bytes and
+can borrow the same registers if it saves and restores them. The tests seed
+the register bank with distinct values at each of 256 stack alignments.
 
 `gfx_rect.s` and `gfx_circle.s` provide native outlines for all three backends.
-Their private stack state survives backend scratch clobbers. `gfx_ellipse.s`
-keeps a twelve-byte private frame and emits the same 64 ordered chords as
-the retained C reference, including narrow, reversed and clipped boxes.
-Degenerate boxes reuse their argument slots and tail-call a single line.
-HGR clients save 267 loaded bytes; ordinary calls use seven fewer C-stack
-bytes. Both native and C entries use `gfx_ellipse_offset.s`: radii 0..32767 and signed
-coefficients -64..64 are checked exhaustively, including truncation toward
-zero. Matching C geometry files remain portable references; define
-`GFX_ELLIPSE_C_OFFSET` to use the C scaler in a cc65 reference build.
+The midpoint circle uses a single loop for interior and clipped outlines.
+Its seven-byte frame holds five saved register bytes and the signed decision
+value. The loop computes the next decision from the updated coordinates.
+`test_gfx_circle_entry.py` checks 73,307 traces including every radius and
+centre row, in drawing order.
+
+`gfx_ellipse.s` keeps a ten-byte private frame and emits the same 64
+ordered chords as the C reference. Degenerate boxes reuse their argument
+slots and tail-call one line. The native loop calls `gfx_ellipse_scale.s`
+directly, saving two argument pushes per chord. The C wrapper in
+`gfx_ellipse_offset.s` uses the same scaler. When the radius fits one
+byte, the rotate takes the ninth sum bit from carry. The wider path handles
+radii through 32767. All signed coefficients from −64 through 64 are
+checked exhaustively, including truncation toward zero. Matching C geometry
+files remain portable references. Define `GFX_ELLIPSE_C_OFFSET` to use the
+C scaler in a cc65 reference build.
 Current speed, size and stack measurements are in [the benchmark](../../bench/README.md).
 
 Decimal conversion shares the `hgr_utoa` kernel. The signed wrapper lives in
@@ -215,11 +254,10 @@ cycles; the signed fixture grows by 3 bytes for the cross-object jump.
 bytes and 135 fewer cycles (14,835 to 14,700). `test_gfx_decimal.py` checks
 all 131,072 signed/unsigned inputs, lengths, NULs and buffer guards.
 
-The ellipse sine and cosine samples share an 80-byte table (one period plus
-one quarter), saving 48 bytes over two separate 64-byte tables. With cc65
-2.18 `-Oirs`, CODE stays at 911 bytes and the generated instructions are
-unchanged apart from table addresses. `test_gfx_boundaries.py` verifies all
-64 chord endpoints for ordinary, reversed, degenerate and large boxes at
+The ellipse stores one 64-byte sine period in chord order. Cosine uses
+the same table with a quarter-turn offset and a six-bit index.
+`test_gfx_boundaries.py` verifies all 64 chord endpoints for ordinary,
+reversed, degenerate and large boxes at
 140-, 280- and 560-pixel screen widths.
 
 The native HGR filled-rectangle entry sorts full-width corners, clips before

@@ -6,41 +6,37 @@
 .include "hgr_num_frame.inc"
 .export _hgr_putu_field
 .import _hgr_utoa, _hgr_clear_pixrect, _hgr_puts, incsp5, addysp
-.importzp sp, tmp3, tmp4, _hgr_u_lo, _hgr_u_hi, _hgr_u_ptr
+.importzp sp, tmp3, _hgr_u_lo, _hgr_u_hi, _hgr_u_ptr
 ; A = 0..14 cells. Return the 18-pixel pitch times A, with carry clear.
 .macro field_pixels
         asl a
         sta tmp3
         asl a
         asl a
-        asl a
-        clc
+        asl a                   ; 16 * 14 fits, so C is clear
         adc tmp3
 .endmacro
 .code
 rejected:
         jmp incsp5
 _hgr_putu_field:
-        cmp #0
+        tax
         beq rejected
-        cmp #15
+        cpx #15
         bcc width_ready
-        lda #14
+        ldx #14
 width_ready:
-        sta tmp4
         ldy #4
         lda (sp),y
-        cmp #2
-        bcs rejected
-        tax
+        beq x_ready             ; the low page is entirely visible
+        cmp #1
+        bne rejected
         dey
         lda (sp),y
-        cpx #0
-        beq x_ready
         cmp #24
         bcs rejected
 x_ready:
-        dey
+        ldy #2
         lda (sp),y
         cmp #192
         bcs rejected
@@ -51,10 +47,9 @@ x_ready:
         lda (sp),y
         sta _hgr_u_hi
         dey
-        lda tmp4
+        txa
         sta (sp),y              ; replace value low with clamped width
-        hgr_reserve_stack 6
-        lda sp
+        hgr_reserve_stack 6     ; A still holds sp low, even on a borrow
         sta _hgr_u_ptr
         lda sp+1
         sta _hgr_u_ptr+1

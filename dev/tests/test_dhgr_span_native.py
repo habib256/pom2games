@@ -49,11 +49,16 @@ SEGMENTS {
 '''
 
 
-def build_native(work, source):
+def build_native(work, source, text=None):
     work.mkdir()
     (work / 'stub.s').write_text(STUB)
     (work / 'config.cfg').write_text(CONFIG)
-    text = Path(source).read_text()
+    # Match the coordinate macros to the kernel under test.
+    macros = Path(source).with_name('dhgr_pixel_address.inc')
+    if macros.is_file():
+        (work / macros.name).write_bytes(macros.read_bytes())
+    if text is None:
+        text = Path(source).read_text()
     text = text.replace('.bss\n', '.bss\n.export span_bss_begin,span_bss_end\nspan_bss_begin:\n', 1)
     text = text.replace('.rodata\n', 'span_bss_end:\n.rodata\n', 1)
     (work / 'kernel.s').write_text(text)
@@ -75,15 +80,14 @@ def negative_controls(work, executable, before, source, rom):
         'duplicate': text.replace('        sta (ptr1),y',
                                   '        sta (ptr1),y\n        sta (ptr1),y', 1),
         'mask': text.replace('        sei', '        nop', 1),
-        'lifetime': text.replace('        stx ptr1+1', '        stx tmp3', 1),
+        'lifetime': text.replace('        sta pb,x', '        sta tmp2,x', 1),
+        'tail': text.replace('        bcc @aux_done', '        bcs @aux_done', 1),
         'stack': text.replace('_dhgr_span_asm:\n',
                               '_dhgr_span_asm:\n        sta $01F5\n', 1),
     }
     for name, mutation in mutations.items():
         assert mutation != text, ('missing mutation marker', name)
-        path = work / (name + '.s')
-        path.write_text(mutation)
-        mutant = build_native(work / name, path)
+        mutant = build_native(work / name, source, mutation)
         result = subprocess.run([str(p) for p in (executable, before / 'test.bin',
                                 before / 'test.lbl', mutant / 'test.bin', mutant / 'test.lbl',
                                 rom, 0, 0)], capture_output=True, text=True)
@@ -103,8 +107,10 @@ def main():
         before, after = KERNEL, args.source or KERNEL
         if args.reference:
             before = work / 'reference.s'
-            before.write_bytes(subprocess.check_output(
-                ['git', 'show', args.reference + ':dev/lib/hgrc/dhgr_span_asm.s'], cwd=ROOT))
+            for target, name in ((before, KERNEL.name),
+                                 (work / 'dhgr_pixel_address.inc', 'dhgr_pixel_address.inc')):
+                target.write_bytes(subprocess.check_output(
+                    ['git', 'show', f'{args.reference}:dev/lib/hgrc/{name}'], cwd=ROOT))
         old = build_native(work / 'before', before)
         new = build_native(work / 'after', after)
         rom = work / 'irq.rom'

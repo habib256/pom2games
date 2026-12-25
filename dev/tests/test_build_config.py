@@ -14,7 +14,8 @@ def check_native_backends():
     with tempfile.TemporaryDirectory(prefix='dhgr-native-build-') as directory:
         work=Path(directory)
         sources=gfx_backend_sources(work,'gfx_backend_dhgr_color_ref.c')
-        native_vectors=[DEV/'lib/gfx/gfx_line.s',DEV/'lib/gfx/gfx_rect.s']
+        native_vectors=[DEV/'lib/gfx/gfx_line_dhgr_color.s',DEV/'lib/gfx/gfx_rect.s']
+        assert gfx_backend_sources(work,'gfx_backend_dhgr_color_ref.c',vectors=True)==sources+native_vectors
         native_circle=[DEV/'lib/gfx/gfx_circle.s']
         saved={source:source.read_bytes() for source in sources+native_vectors+native_circle}
         expected={'':'_gfx_width _gfx_height','set_color':'_dhgr_set_color',
@@ -28,7 +29,7 @@ def check_native_backends():
             for source,obj in zip(selected,objects):
                 suffix=source.stem.removeprefix('gfx_backend_dhgr_color').removeprefix('_')
                 exports=set(re.findall(r'Name:\s+"([^"]+)"',run(['od65','--dump-exports',obj])))
-                wanted=expected[suffix] if source in sources else '_'+source.stem
+                wanted=expected[suffix] if source in sources else '_'+source.stem.removesuffix('_dhgr_color')
                 assert exports==set(wanted.split()),(consumer,source,exports)
             assert saved=={source:source.read_bytes() for source in sources+native_vectors+native_circle},'native source overwritten'
     print('DHGR demo/Robot Station: selected native backend objects, exact exports and source preservation OK.')

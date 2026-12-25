@@ -59,7 +59,7 @@ int main(void) {
     print('Page selection: all 256 arguments with LORES cold/ready; synchronous HGR/LORES rows, defaults, same-page calls and display preservation OK.')
 
 
-def main():
+def check_rows(fixed):
     with tempfile.TemporaryDirectory(prefix='hgr-rows-') as directory:
         work = Path(directory)
         source = work / 'rows.c'
@@ -101,8 +101,12 @@ resume: rts
 _display_checkpoint: nop
 display_resume: rts
 ''')
-        disk = build(work,source,extra_sources=(marker,))
+        flags = ('--asm-define', 'HGRC_ROWLO_FIXED=1') if fixed else ()
+        disk = build(work,source,extra_sources=(marker,),aflags=flags)
         labels = a2test.labels(work/'test.lbl')
+        cold_low = bytes(a2test.hgr_offset(y) & 255 for y in range(192)) if fixed else bytes(192)
+        if fixed:
+            assert labels['_hgr_rowlo'] == labels['hgr_fixed_rowlo']
         tested = []
         for iie in (False,True):
             if iie and not a2test.have_a2shot('HGR rows/display on IIe'):
@@ -120,8 +124,8 @@ display_resume: rts
                 result = a2test.run(disk,steps,iie=iie)
                 assert result.mem(labels['_invalid'],2) == b'\0\0'
                 assert result.mem(labels['_hgr_base'],1) == bytes([initial]), 'invalid query initialized base'
-                for name in ('_hgr_rowlo','_hgr_rowhi'):
-                    assert result.mem(labels[name],192,0) == bytes(192), 'invalid query built tables'
+                assert result.mem(labels['_hgr_rowlo'],192,0) == cold_low, 'invalid query changed low bytes'
+                assert result.mem(labels['_hgr_rowhi'],192,0) == bytes(192), 'invalid query built high bytes'
                 for index,base in enumerate((initial or 0x20,0x40,0x20,0x20,0x20,0x40)):
                     addresses = [(base<<8)+a2test.hgr_offset(y) for y in range(192)]
                     expected = b''.join(addr.to_bytes(2,'little') for addr in addresses) + bytes(128)
@@ -132,9 +136,15 @@ display_resume: rts
                     shown = [bool(result.mem(0xC01C,1,k)[0]&128) for k in range(10)]
                     assert shown == [False,True,False,False,False,True,False,True,True,True], shown
             tested.append('IIe' if iie else 'II+')
-        check_page_selection(work)
-        print(f'HGR rows ({"/".join(tested)}): all 256 queries, cold bases 0/$20/$40, '
+        if not fixed:
+            check_page_selection(work)
+        print(f'HGR rows ({"/".join(tested)}, fixed low={fixed}): all 256 queries, cold bases 0/$20/$40, '
               'both table bytes, page changes, invalid pages/rows, warm guard; IIe display truth values checked when available.')
+
+
+def main():
+    for fixed in (False, True):
+        check_rows(fixed)
 
 
 if __name__ == '__main__':

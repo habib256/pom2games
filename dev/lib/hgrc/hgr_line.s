@@ -8,6 +8,7 @@
 .import _hgr_l_x0, _hgr_l_x1, _hgr_l_y0, _hgr_l_y1
 .importzp sp
 .include "hgr_clip_axes.inc"
+.include "hgr_prepare.inc"
 .code
 rejected:
         jmp incsp5
@@ -36,9 +37,7 @@ x1_ready:
         cmp _hgr_l_x1+1
         beq vertical
 diagonal:
-        jsr _hgr_build_rows
-        jsr _hgr_build_columns
-        jsr _hgr_build_masks
+        hgr_prepare_tables hgr_masks_ready, _hgr_build_masks
         jsr _hgr_line_asm
         jmp incsp5
 horizontal:

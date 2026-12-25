@@ -75,9 +75,9 @@ u16_to_dec:
         LDA     #0
         STA     dec_d           ; output index, nonzero once a digit is out
 @pw:    LDY     #'0'            ; current digit, held during subtraction
+        LDA     dec_lo
         SEC
-@sub:   LDA     dec_lo          ; value -= power while it fits
-        SBC     dec_pw_lo,X
+@sub:   SBC     dec_pw_lo,X     ; A retains the previous low remainder
         STA     dec_t
         LDA     dec_hi
         SBC     dec_pw_hi,X

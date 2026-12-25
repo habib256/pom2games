@@ -1,12 +1,12 @@
 ; VERHILLE Arnaud — GPL-3.0 (see LICENSE at repository root).
 ; Native 64-chord ellipse, exact C ordering, truncation and endpoint clipping.
 ; Initial six-byte frame: y1,x1lo,x1hi,y0,x0lo,x0hi. Ordinary ellipses
-; reuse it in a twelve-byte private frame; backend cc65 scratch is free.
+; reuse it in a ten-byte private frame; backend cc65 scratch is free.
 ; Degenerate boxes reuse five slots and tail-call their single gfx_line.
 .export _gfx_ellipse
-.import _gfx_line, _gfx_width, _gfx_height, _gfx_ellipse_offset
-.import pusha, pushax, incsp6, addysp
-.importzp sp, ptr1, ptr2, tmp1, tmp2, tmp3, tmp4
+.import _gfx_line, _gfx_width, _gfx_height, gfx_ellipse_scale
+.import pusha, incsp6, addysp
+.include "gfx_registers.inc"
 .code
 _gfx_ellipse:
         jsr pusha
@@ -98,36 +98,27 @@ magnitude:
         sta tmp4
         bne ordinary
         lda tmp3
-        ldx #0
         jsr clamp_y
         sta tmp1
         sta tmp2
         jmp horizontal
 vertical:
+        ; The smaller x passed the viewport check.
         lda ptr1
-        ldx ptr1+1
-        jsr clamp_x
-        sta ptr1
-        stx ptr1+1
         sta ptr2
-        stx ptr2+1
+        lda ptr1+1
+        sta ptr2+1
         ldy #3
         lda (sp),y
-        ldx #0
         jsr clamp_y
         sta tmp1
         ldy #0
         lda (sp),y
-        ldx #0
         jsr clamp_y
         sta tmp2
         jmp degenerate
 horizontal:
-        lda ptr1
-        ldx ptr1+1
-        jsr clamp_x
-        sta ptr1
-        stx ptr1+1
+        ; Only the larger x may still require clamping.
         lda ptr2
         ldx ptr2+1
         jsr clamp_x
@@ -156,7 +147,14 @@ degenerate:
         lda tmp2
         jmp _gfx_line
 ordinary:
-        ; The twelve-byte frame is i,ay,ax(2),ry,yc,rx(2),xc(2),bx(2).
+        ; Keep the iterator, previous point and vertical geometry in the
+        ; callee-saved bank. The ten-byte frame holds its original six
+        ; bytes, then rx(2),xc(2). A backend may itself use the bank.
+phase   = regbank
+ay      = regbank+1
+ax      = regbank+2
+ry      = regbank+4
+yc      = regbank+5
         clc
         lda ptr1
         adc tmp1
@@ -166,17 +164,16 @@ ordinary:
         sta ptr1+1
         sec
         lda sp
-        sbc #6
+        sbc #4
         sta sp
         bcs :+
         dec sp+1
-:       ldy #4
+:       gfx_save_registers 6
         lda tmp4
-        sta (sp),y
-        iny
+        sta ry
         lda tmp3
-        sta (sp),y
-        iny
+        sta yc
+        ldy #6
         lda tmp1
         sta (sp),y
         iny
@@ -198,69 +195,56 @@ ordinary:
         tax
         lda tmp1
         jsr clamp_x
-        ldy #2
-        sta (sp),y
-        iny
-        txa
-        sta (sp),y
-        lda tmp3
-        ldx #0
+        sta ax
+        stx ax+1
+        lda yc
         jsr clamp_y
-        ldy #1
-        sta (sp),y
-        dey
-        lda #1
-        sta (sp),y
+        sta ay
+        lda #0
+        sta phase
 ellipse_loop:
         ; Sample angles 1..63,0: the previous point is already clamped.
-        ldy #7
+        ; Scale both radii directly from this frame. The first result
+        ; lives in ptr2 until the line frame and its successor are ready.
+        ldy #6
         lda (sp),y
-        tax
-        dey
+        sta ptr1
+        iny
         lda (sp),y
-        jsr pushax
-        ldy #2
-        lda (sp),y
-        tay
-        lda wave+16,y
-        jsr _gfx_ellipse_offset
-        sta tmp1
-        stx tmp2
-        ldy #8
+        sta ptr1+1
+        lda phase
         clc
-        lda (sp),y
-        adc tmp1
-        sta tmp1
-        iny
-        lda (sp),y
-        adc tmp2
-        tax
-        lda tmp1
-        jsr clamp_x
-        ldy #10
-        sta (sp),y
-        iny
-        txa
-        sta (sp),y
-        ldy #4
-        lda (sp),y
-        ldx #0
-        jsr pushax
-        ldy #2
-        lda (sp),y
+        adc #16
+        and #63
         tay
         lda wave,y
-        jsr _gfx_ellipse_offset
-        ldy #5
+        jsr gfx_ellipse_scale
+        ldy #8
         clc
         adc (sp),y
-        sta tmp1
+        sta ptr2
         txa
-        adc #0
+        iny
+        adc (sp),y
         tax
-        lda tmp1
+        lda ptr2
+        jsr clamp_x
+        sta ptr2
+        stx ptr2+1
+        lda ry
+        sta ptr1
+        lda #0
+        sta ptr1+1
+        ldy phase
+        lda wave,y
+        jsr gfx_ellipse_scale
+        ; yc +/- ry lies between the original byte coordinates, so the
+        ; low-byte result is exact even for a negative scaled offset.
+        clc
+        adc yc
         jsr clamp_y
-        sta tmp4
+        ldx ay
+        sta ay
         ; Five outgoing arguments. Update ax/ay before entering the backend;
         ; neither the next point nor the iterator may live in scratch there.
         sec
@@ -269,45 +253,31 @@ ellipse_loop:
         sta sp
         bcs :+
         dec sp+1
-:       ldy #7
-        lda (sp),y
-        ldy #3
+:       ldy #4
+        lda ax+1
         sta (sp),y
-        ldy #8
-        lda (sp),y
-        ldy #4
+        dey
+        lda ax
         sta (sp),y
-        ldy #6
-        lda (sp),y
-        ldy #2
+        dey
+        txa                     ; previous y
         sta (sp),y
-        ldy #15
-        lda (sp),y
-        ldy #0
+        dey
+        lda ptr2+1
+        sta ax+1
         sta (sp),y
-        ldy #7
+        dey
+        lda ptr2
+        sta ax
         sta (sp),y
-        ldy #16
-        lda (sp),y
-        ldy #1
-        sta (sp),y
-        ldy #8
-        sta (sp),y
-        ldy #6
-        lda tmp4
-        sta (sp),y
+        lda ay
         jsr _gfx_line
-        ldy #0
-        lda (sp),y
-        clc
-        adc #1
-        and #63
-        sta (sp),y
-        cmp #1
-        beq finished
-        jmp ellipse_loop
-finished:
-        ldy #12
+        inc phase
+        lda phase
+        cmp #64
+        bcc ellipse_loop
+        gfx_restore_registers 6
+        ldy #10
         jmp addysp
 clamp_x:
         cpx _gfx_width+1
@@ -327,26 +297,15 @@ max_x:
 done_x:
         rts
 clamp_y:
-        cpx #0
-        beq byte_y
-        bmi zero_y
-max_y:
-        lda _gfx_height
-        sec
-        sbc #1
-        rts
-byte_y:
         cmp _gfx_height
-        bcs max_y
-        rts
-zero_y:
-        lda #0
-        rts
+        bcc :+
+        lda _gfx_height
+        sbc #1                  ; C=1 from CMP
+:       rts
 .rodata
-; One sine period plus its first quarter; cosine is wave+16.
+; One sine period in chord order (1..63,0). Cosine leads by 16.
 wave:
-        .byte 0,6,12,19,24,30,36,41,45,49,53,56,59,61,63,64
-        .byte 64,64,63,61,59,56,53,49,45,41,36,30,24,19,12,6
-        .byte 0,250,244,237,232,226,220,215,211,207,203,200,197,195,193,192
-        .byte 192,192,193,195,197,200,203,207,211,215,220,226,232,237,244,250
-        .byte 0,6,12,19,24,30,36,41,45,49,53,56,59,61,63,64
+        .byte 6,12,19,24,30,36,41,45,49,53,56,59,61,63,64,64
+        .byte 64,63,61,59,56,53,49,45,41,36,30,24,19,12,6,0
+        .byte 250,244,237,232,226,220,215,211,207,203,200,197,195,193,192,192
+        .byte 192,193,195,197,200,203,207,211,215,220,226,232,237,244,250,0

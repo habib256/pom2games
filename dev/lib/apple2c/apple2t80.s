@@ -66,15 +66,19 @@ _t80_init:
         bit $C054
         rts
 
-; ptr1 = the row t80_y.
+; ptr1 = the row t80_y. Preserve the character in A.
 setrow:
+        tax
         ldy _t80_y
         lda t80_rowlo,y
         sta ptr1
         lda t80_rowhi,y
         sta ptr1+1
+        txa
         rts
 
+_t80_putc:
+        jsr setrow
 ; A = ASCII -> the screen code for t80_mode, written at (t80_x, t80_y) of
 ; the row in ptr1 (nothing past column 79); t80_x saturates at 80.
 put:    ldx _t80_mode
@@ -89,9 +93,11 @@ put:    ldx _t80_mode
         bra @raw
 @norm:  ora #$80
 @raw:   tax
-        lda _t80_x
+; X is already encoded. A successful write ends with INC in 1..80,
+; so Z=1 indicates clipping even for a raw zero character.
+write_code:  lda _t80_x
         cmp #80
-        bcs @done
+        bcs @clip
 .if T80_PTR
         ldy _t80_ptr_on          ; under the pointer: kept, shown flipped
         beq @wr
@@ -101,29 +107,27 @@ put:    ldx _t80_mode
         cpy _t80_ptr_y
         bne @wr
         stx t80_ptr_save
+        sta tmp1                 ; t80_flip preserves X but changes carry
         txa
         jsr t80_flip
-        tax
-        lda _t80_x
+        lsr tmp1                 ; reconstruct bank and column for this cell
+        ldy tmp1
+        bra @store
 @wr:
 .endif
         lsr a
         tay
         txa
-        bcs @main
+@store: bcs @main
         bit $C055                ; even column: aux
         sta (ptr1),y
         bit $C054
         bra @out
 @main:  sta (ptr1),y
 @out:   inc _t80_x
-@done:  rts
-
-_t80_putc:
-        tax                     ; setrow preserves X
-        jsr setrow
-        txa
-        jmp put
+        rts
+@clip:  lda #0
+        rts
 
 ; A/X = a NUL-terminated string.
 _t80_puts:
@@ -147,13 +151,16 @@ _t80_puts:
 _t80_fill:
         sta tmp2
         jsr popa
-        sta tmp1
-        jsr setrow
-        lda tmp2
+        ldx tmp2
         beq @end
-@next:  lda tmp1
-        jsr put
-        dec tmp2                ; put and optional t80_flip preserve tmp2
+        jsr setrow
+        jsr put                 ; convert exactly once, even in inverse mode
+        bra @written
+@next:
+        jsr write_code
+@written:
+        beq @end                ; no remaining column can be visible
+        dec tmp2
         bne @next
 @end:   rts
 
@@ -162,53 +169,51 @@ _t80_fill:
 ; redrawn) or down (A != 0: the first). t80_y is left moved.
 .if T80_PTR
 _t80_scroll:
-        pha                     ; direction while checking pointer visibility
-        lda _t80_ptr_on
-        beq @plain
+        ldx _t80_ptr_on
+        beq scroll
+        pha                     ; preserve the direction across t80_ptr_hide
         jsr _t80_ptr_hide
         pla
         jsr scroll
         jmp _t80_ptr_show
-@plain: pla                     ; no pointer: fall through to the scroll
 .else
 _t80_scroll = scroll
 .endif
 
-scroll: tax
-        lda _t80_x
+scroll: ldx _t80_x
         beq @end
-        dec a
-        sta tmp2                 ; rows to copy
+        dex
         beq @end
-        txa
+        stx tmp2                 ; rows to copy
+        ldx _t80_y
+        cmp #0
         bne @down
-@up:    jsr @pair                ; dst = t80_y, src = t80_y + 1
-        inc _t80_y
+@up:    txa                      ; previous source becomes the destination
+        tay
+        inx
+        jsr @pair
         dec tmp2
         bne @up
+        stx _t80_y
         rts
-@down:  lda _t80_y               ; from the bottom: dst = last, src = last - 1
+@down:  txa                      ; start at the last destination row
         clc
         adc tmp2
-        sta _t80_y
-@dn:    dec _t80_y
-        jsr @pair2
+        tax
+@dn:    txa
+        tay
+        dex
+        jsr @pair
         dec tmp2
         bne @dn
+        stx _t80_y
 @end:   rts
-@pair:  ldy _t80_y               ; row y + 1 -> row y
-        lda t80_rowlo+1,y
+@pair:                           ; X = source, Y = destination. Preserve X.
+        lda t80_rowlo,x
         sta ptr2
-        lda t80_rowhi+1,y
+        lda t80_rowhi,x
         sta ptr2+1
-        bra @copy
-@pair2: ldy _t80_y               ; row y -> row y + 1
         lda t80_rowlo,y
-        sta ptr2
-        lda t80_rowhi,y
-        sta ptr2+1
-        iny
-@copy:  lda t80_rowlo,y
         sta ptr1
         lda t80_rowhi,y
         sta ptr1+1

@@ -2,7 +2,7 @@
 .include "dhgr_pixel_address.inc"
 .include "apple2.inc"
 .code
-.export _dhgr_span_asm, _dhgr_span_x, _dhgr_span_end
+.export dhgr_span_split, _dhgr_span_asm, _dhgr_span_x, _dhgr_span_end
 .import _dhgr_base, _dhgr_pattern, dhgr_rowlo, dhgr_rowhi
 .import _dhgr_cellbyte, _dhgr_cellphase
 .import _dhgr_first, _dhgr_last, _dhgr_first_mask, _dhgr_last_mask
@@ -11,26 +11,28 @@
 ; The public rectangle/axis entries tail-call this kernel after releasing
 ; their frames; none retain these volatile pointers across it.
 row = ptr2
-rows = ptr2+1
+bottom = ptr2+1
 start = ptr3                    ; first page column in aux/main, or $FF
-pairs = ptr4                    ; interior byte-pair count in aux/main
+length = ptr4                   ; interior byte count in aux/main
 .bss
 _dhgr_span_x: .res 2            ; first bit, 0..559
 _dhgr_span_end: .res 2          ; last bit, x..559
 edges: .res 1                   ; partial edge bytes, 0..2
-edge_col: .res 2
-edge_main: .res 2
+edge_byte: .res 2               ; low bit selects the bank, upper bits the column
 edge_keep: .res 2
 edge_bits: .res 2
-; Interior of each bank (index 0 aux, 1 main): first page column or $FF
-; when empty, byte pairs from there, the odd last column or $FF, and the
-; pattern bytes of the first column and of the next one.
-tail: .res 2
-; Both prepare calls finish before rows consume these pattern bytes.
-; tmp3/tmp4 are otherwise dead after the last add_edge.
+
+; Each nonempty bank uses two alternating pattern bytes. The column
+; after the last pair is already in Y, so C alone can mark an odd tail.
+; Edge setup uses tmp3. Once the interior bounds are known, prepare
+; can overwrite tmp1 for aux, then tmp2 for main after consuming last.
+; The auxiliary read trampoline preserves all four pattern bytes.
+first = ptr1
+last = tmp2
 pa = tmp3
+pb = tmp1
+.assert tmp2 = tmp1 + 1, lderror, "cc65 tmp1/tmp2 must be consecutive"
 .assert tmp4 = tmp3 + 1, lderror, "cc65 tmp3/tmp4 must be consecutive"
-pb: .res 2
 .rodata
 ; Bit 0..9 (cell phase + x&3; 7..9 lie in the next byte) -> the bits from
 ; there to the end of its byte, and from its byte start up to there.
@@ -43,126 +45,109 @@ to_bit:
 .byte (2<<(T .mod 7))-1
 .endrepeat
 .code
-; Bit x in A/X -> interleaved byte in A, Y = bit 0..9 (see from_bit).
-split:  sta tmp1
-        and #3
-        sta tmp2
-        dhgr_pixel_cell_phase
-        cpy #7
-        lda _dhgr_cellbyte,x
-        adc #0
-        rts
-
 ; void __fastcall__ dhgr_span_asm(unsigned rows_y): Y = low byte, row count
 ; (>=1, clipped) = high byte; bits dhgr_span_x..dhgr_span_end in dhgr_pattern.
 ; Edge bytes are read/modified/written, interior bytes stored bank by bank.
 ; IRQs are masked one scanline at a time. A/X/Y, ptr1-ptr4, tmp1-tmp4 destroyed.
 _dhgr_span_asm:
         sta row
-        stx rows
+        txa
+        clc
+        adc row
+        sta bottom              ; exclusive last row
         lda _dhgr_span_x
         ldx _dhgr_span_x+1
-        jsr split
+        jsr dhgr_span_split
         sta _dhgr_first
         lda from_bit,y
         sta _dhgr_first_mask
         lda _dhgr_span_end
         ldx _dhgr_span_end+1
-        jsr split
+        jsr dhgr_span_split
         sta _dhgr_last
         lda to_bit,y
         sta _dhgr_last_mask
         ldx #0
-        lda _dhgr_first
-        sta tmp1                ; interior first byte
-        lda _dhgr_last
-        sta tmp2                ; interior last byte
-        lda _dhgr_first_mask
         ldy _dhgr_first
         cpy _dhgr_last
-        bne @two
-        and _dhgr_last_mask
+        bne @bounds
+        and _dhgr_first_mask
         cmp #$7F
-        beq @interior
+        beq @bounds             ; one complete byte also uses the interior
         jsr add_edge
-        jmp @edges_only
-@two:   cmp #$7F
+        bne @edges_only        ; add_edge returns X=1 and Z clear
+@bounds:
+        sty first               ; only interior preparation needs cursors
+        lda _dhgr_last
+        sta last
+        lda _dhgr_first_mask
+        cmp #$7F
         beq @right_edge
         jsr add_edge
-        inc tmp1
+        inc first
 @right_edge:
         lda _dhgr_last_mask
         cmp #$7F
         beq @interior
-        ldy _dhgr_last
+        ldy last
         jsr add_edge
-        dec tmp2
+        dec last
 @interior:
         stx edges
-        lda tmp2
-        cmp tmp1
+        lda last
+        cmp first
         bcc @empty
-        ; Aux bytes are even: columns (i0+1)/2..i1/2.
-        lda tmp2
+        ; Even bytes in aux. Save floor(first/2) for main and add
+        ; the discarded low bit to obtain ceil(first/2) for aux.
         lsr
         tay
-        lda tmp1
-        clc
-        adc #1
-        lsr
+        lsr first
+        lda first
+        adc #0
         ldx #0
         jsr prepare
-        ; Main bytes are odd: columns i0/2..(i1+1)/2-1.
-        lda tmp2
-        clc
-        adc #1
-        lsr
-        beq @main_empty         ; i1 = 0: no odd byte
-        tay
+        ; Odd bytes in main, up to floor((last-1)/2).
+        ldy last
         dey
-        lda tmp1
+        bmi @main_empty         ; last = 0, Y = $FF
+        tya
         lsr
+        tay
+        lda first
         ldx #1
         jsr prepare
-        jmp @row
+        jmp @begin
 @edges_only:
         stx edges
-@empty: lda #$FF
-        sta start
+@empty: ldy #$FF
+        sty start
 @main_empty:
-        lda #$FF
-        sta start+1
+        sty start+1
+@begin: ldy row
 @row:   php
         sei
-        ldy row
+        sty row
         dhgr_scanline_address
         sta ptr1+1
         ldx edges
         beq @aux
-@edge:  dex
-        ldy edge_col,x
-        lda edge_main,x
-        bne @edge_main
-        jsr aux_read
-        and edge_keep,x
-        ora edge_bits,x
-        sta RAMWRTON
-        sta (ptr1),y
-        sta RAMWRTOFF
-        txa
-        bne @edge
-        beq @aux
-@edge_main:
+; X is a one-based countdown. DEX also tests whether a second edge remains.
+@edge:  lda edge_byte-1,x
+        lsr
+        tay
+        bcc @edge_aux
         lda (ptr1),y
-        and edge_keep,x
-        ora edge_bits,x
+        and edge_keep-1,x
+        ora edge_bits-1,x
         sta (ptr1),y
-        txa
+@next:  dex
         bne @edge
 @aux:   ldy start
         bmi @main_bank
         sta RAMWRTON
-        ldx pairs
+        lda length
+        lsr                     ; C = one final byte, kept through the pairs
+        tax
         beq @aux_tail
 @aux_pair:
         lda pa
@@ -174,8 +159,7 @@ _dhgr_span_asm:
         dex
         bne @aux_pair
 @aux_tail:
-        ldy tail
-        bmi @aux_done
+        bcc @aux_done
         lda pa
         sta (ptr1),y
 @aux_done:
@@ -183,7 +167,9 @@ _dhgr_span_asm:
 @main_bank:
         ldy start+1
         bmi @row_done
-        ldx pairs+1
+        lda length+1
+        lsr                     ; C = one final byte, kept through the pairs
+        tax
         beq @main_tail
 @main_pair:
         lda pa+1
@@ -195,17 +181,25 @@ _dhgr_span_asm:
         dex
         bne @main_pair
 @main_tail:
-        ldy tail+1
-        bmi @row_done
+        bcc @row_done
         lda pa+1
         sta (ptr1),y
 @row_done:
         plp
-        inc row
-        dec rows
-        beq @done
-        jmp @row
-@done:  rts
+        ldy row
+        iny
+        cpy bottom
+        bne @row
+        rts
+
+@edge_aux:
+        jsr aux_read
+        and edge_keep-1,x
+        ora edge_bits-1,x
+        sta RAMWRTON
+        sta (ptr1),y
+        sta RAMWRTOFF
+        jmp @next
 
 ; Interior of bank X (0 aux, 1 main): columns A..Y of the page, in the
 ; patterns of that bank (even column: bank, odd: bank+2); Y < A is empty.
@@ -215,21 +209,14 @@ prepare:
         sec
         sbc start,x             ; columns - 1
         bcc @empty
-        lsr                     ; C = 1: an even count, no odd column
-        bcs @even
-        sta pairs,x
-        tya                     ; the last column is odd, past the pairs
-        bcc @tail
-@even:  adc #0                  ; one more pair (C = 1)
-        sta pairs,x
-        lda #$FF
-@tail:  sta tail,x
+        adc #0                  ; C=1, convert columns - 1 to count
+        sta length,x
         lda start,x
-        and #1
-        asl
-        stx ptr1+1
-        ora ptr1+1              ; bank + 2 for an odd first column
-        tay
+        lsr
+        txa
+        bcc :+
+        ora #2                  ; odd first column
+:       tay
         lda _dhgr_pattern,y
         sta pa,x
         tya
@@ -248,16 +235,21 @@ add_edge:
         eor #$FF
         sta edge_keep,x
         tya
-        lsr
-        sta edge_col,x
-        lda #0
-        rol
-        sta edge_main,x
-        tya
+        sta edge_byte,x
         and #3
         tay
         lda _dhgr_pattern,y
         and tmp3
         sta edge_bits,x
         inx
+        rts
+
+; Bit x in A/X -> interleaved byte in A, Y = bit 0..9 (see from_bit).
+; Private entry shared with mono lines. Clobbers X, tmp2 and flags.
+dhgr_span_split:
+        dhgr_pixel_cell
+        dhgr_pixel_phase
+        cpy #7
+        lda _dhgr_cellbyte,x
+        adc #0
         rts

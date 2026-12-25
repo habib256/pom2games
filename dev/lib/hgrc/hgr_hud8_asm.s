@@ -36,23 +36,19 @@ digit:
         lda #$20
 selected_base:
         sta base
-        ldx #0                  ; source byte offset = twice the scanline index
+        ldx _hgr_g_y            ; physical scanline
+        ldy #0                  ; byte offset in the pre-shifted glyph
 @rows:
-        stx tmp1
-        txa
-        lsr                     ; X is even: A=row, C=0 for the addition
-        adc _hgr_g_y
-        tay
-        lda hgr_fixed_rowlo,y
+        sty tmp1
+        lda hgr_fixed_rowlo,x
         sec                     ; (rowlo+col+1) - (source_offset+1)
         adc _hgr_g_col           ; clipped rowlo+col <= $F7: C=0
         sbc tmp1
         sta ptr1
-        lda hgr_fixed_rowhi,y
+        lda hgr_fixed_rowhi,x
         ora base
         sbc #0
         sta ptr1+1
-        ldy tmp1
         lda (ptr1),y
         and keep0
         ora (_hgr_g_glyph),y
@@ -62,9 +58,9 @@ selected_base:
         and keep1
         ora (_hgr_g_glyph),y
         sta (ptr1),y
+        iny
         inx
-        inx
-        cpx #16
+        cpy #16
         bne @rows
         rts
 lowbits: .byte 0,1,3,7,15,31,63,127

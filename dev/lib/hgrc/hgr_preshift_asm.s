@@ -4,14 +4,10 @@
 .include "hgr_clip_axes.inc"
 .export _hgr_xs_run, _hgr_xs_setup
 .exportzp _hgr_xs_x, _hgr_xs_y, _hgr_xs_spr
-.import _hgr_col7, _hgr_phase7, _hgr_rowhi, _hgr_rowlo
+.import _hgr_col7, _hgr_phase7
 .import _hgr_build_columns, _hgr_build_phases, _hgr_preshift_xor_run
 .importzp _hgr_b_col, _hgr_b_h, _hgr_b_src, _hgr_b_stride, _hgr_b_w, _hgr_b_y
-.importzp ptr1, ptr2, tmp1, tmp2, tmp3, tmp4
-curcol = tmp1
-curmask = tmp2
-curbits = tmp3
-rowcnt = tmp4
+.importzp ptr1, tmp1, tmp2, tmp3
 
 .segment "ZEROPAGE"
 _hgr_xs_x:    .res 2        ; pixel x (0..279)
@@ -20,30 +16,25 @@ _hgr_xs_spr:  .res 2        ; pointer to the hgr_sprite_t {bits, stride, h}
 
 .segment "CODE"
 ; hgr_xs_x/y/spr -> the clipped hgr_b_* block of the selected phase, for the
-; XOR loop below or hgr_blit7_run (SET/CLEAR). Rows built by the caller.
+; dedicated XOR loop or hgr_blit7_run. Rows built by the caller.
 ; Requires x<280, y<192, nonzero stride/height (the public entries validate).
-; Setup clobbers A/X/Y, ptr1/ptr2, tmp1/tmp2/tmp3 and hgr_b_* parameters.
-; tmp4 is preserved, including through the normal/folded table builders.
+; Setup clobbers A/X/Y, ptr1, tmp1/tmp2/tmp3 and the blit geometry.
+; Both table variants preserve tmp4 and _hgr_b_mode throughout setup.
 _hgr_xs_setup:
         hgr_sprite_column_phase _hgr_xs_x, _hgr_b_col, tmp1
-        ; deref spr -> ptr2 ; read bits/stride/h
-        lda _hgr_xs_spr
-        sta ptr2
-        lda _hgr_xs_spr+1
-        sta ptr2+1
         ldy #0
-        lda (ptr2),y              ; bits low
+        lda (_hgr_xs_spr),y     ; bits low
         sta _hgr_b_src
         iny
-        lda (ptr2),y              ; bits high
+        lda (_hgr_xs_spr),y     ; bits high
         sta _hgr_b_src+1
         iny
-        lda (ptr2),y              ; stride
+        lda (_hgr_xs_spr),y     ; stride
         sta _hgr_b_stride
         sta _hgr_b_w             ; default w = stride
         sta tmp2                  ; tmp2 = stride
         iny
-        lda (ptr2),y              ; h
+        lda (_hgr_xs_spr),y     ; h
         sta _hgr_b_h             ; default h
         sta tmp3                  ; tmp3 = full h (for the phase offset)
         lda _hgr_xs_y
@@ -114,4 +105,4 @@ _hgr_xs_setup:
 
 _hgr_xs_run:
         jsr _hgr_xs_setup
-        jmp _hgr_preshift_xor_run   ; the XOR row loop, in hgr_blit7_asm.s
+        jmp _hgr_preshift_xor_run   ; the XOR row loop, in hgr_blit7_xor.s

@@ -110,7 +110,12 @@ struct Instance {
             scratch.insert(address(name) + 1);
         }
         for (auto name : {"tmp1", "tmp2", "tmp3", "tmp4"}) scratch.insert(address(name));
-        patches.insert(address("source_low") + 1);
+        if (labels.count(".map_fetch")) {
+            patches.insert(address("map_fetch") + 1);
+            patches.insert(address("map_fetch") + 2);
+        } else {
+            patches.insert(address("source_low") + 1);
+        }
         patches.insert(address("source_high") + 1);
         for (unsigned row = 0; row < 8; ++row) {
             patches.insert(address("draw_store0") + 1 + row * 6);
@@ -165,14 +170,19 @@ struct Instance {
         while (core.cpuState().programCounter != 0x400 && ++steps < 400000) {
             const auto registers = core.cpuState();
             const unsigned pc = registers.programCounter, opcode = read(pc);
-            if (opcode == 0xb1) { // LDA (zp),Y: all borrowed map/tile loads.
-                const unsigned zp = read(pc + 1);
-                const unsigned base = read(zp) | (read((zp + 1) & 255) << 8);
-                const unsigned at = (base + registers.y) & 65535;
+            // LDA/CMP (zp),Y for preflight and tile reads, LDA abs,X for
+            // the drawing pass. Only actual map/tile reads count.
+            if (opcode == 0xb1 || opcode == 0xd1 || opcode == 0xbd) {
+                const unsigned operand = read(pc + 1);
+                const unsigned base = opcode == 0xbd
+                    ? operand | (read(pc + 2) << 8)
+                    : read(operand) | (read((operand + 1) & 255) << 8);
+                const unsigned index = opcode == 0xbd ? registers.x : registers.y;
+                const unsigned at = (base + index) & 65535;
                 if ((at >= 0x1400 && at < 0x1400 + model.maps.size())
                     || (at >= 0x8000 && at < 0x8000 + model.tiles.size())) {
                     source_reads.emplace_back(at, read(at));
-                    if ((base & 255) + registers.y > 255) ++crossings;
+                    if ((base & 255) + index > 255) ++crossings;
                 }
             }
             const long target = probe::storeTarget(core);
@@ -222,7 +232,7 @@ int main(int argc, char** argv)
     }
     assert(before.reads == after.reads && before.writes == after.writes);
     std::printf("%s %zu calls each: %u exact ordered source reads, %u exact ordered screen writes; "
-                "indirect-Y crossings old/new %u/%u; %u reloads each; full main/aux/code/source/"
+                "indexed page crossings old/new %u/%u; %u reloads each; full main/aux/code/source/"
                 "context/stack/store/bank/I guards PASS\n", cmos ? "65C02" : "NMOS",
                 cases.size() / 9, after.reads, after.writes,
                 before.crossings, after.crossings, after.reloads);

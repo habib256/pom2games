@@ -6,10 +6,8 @@ HGRC_X7_FOLDED = 0
 .endif
 
 ; Each independent builder owns its table and its lazy initialization flag.
-; On a cold call ptr1 points to the first group of seven pixels.
 .macro hgr_x7_begin entry, table
 .export entry, table
-.importzp ptr1
 .bss
 table: .res 280
 ready: .res 1
@@ -18,20 +16,15 @@ entry:
         lda ready
         beq :+
         rts
-:       lda #<table
-        sta ptr1
-        lda #>table
-        sta ptr1+1
+:
 .endmacro
 
-; Tables may begin at any byte alignment. Preserve X (the group counter).
-.macro hgr_x7_next_column
-        clc
-        lda ptr1
-        adc #7
-        sta ptr1
-        bcc :+
-        inc ptr1+1
-:
+; 70 is a multiple of 7. A single phase or mask belongs in all four
+; quarters at the same offset. Absolute indexed stores work at any alignment.
+.macro hgr_x7_store_quarters table
+        dey
+        .repeat 4, quarter
+        sta table+70*quarter,y
+        .endrepeat
 .endmacro
 .endif

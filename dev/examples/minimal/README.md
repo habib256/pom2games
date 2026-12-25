@@ -52,13 +52,13 @@ the writes. The DHGR example keeps its simple wait.
 
 `build/memory.json` is computed from each `.map`, `.lbl` and `.bin`. It
 separates the linked segments, the ZP, the reserved C stack and the video
-pages. With the compiler used for this check:
+pages. The following sizes are from a clean cc65 2.18 `-Oirs` build.
 
 | Example | Binary | Linked main segments | ZP | Reserved C stack | Video used |
 |---|---:|---:|---:|---:|---:|
-| HGR single | 6,585 | 8,180 | 55 | 2,048 | 8,192 |
-| HGR double | 6,615 | 8,210 | 55 | 2,048 | 16,384 |
-| DHGR ProDOS | 5,215 | 5,543 | 35 | 256 | 32,768 main+aux |
+| HGR single | 6,119 | 7,707 | 54 | 2,048 | 8,192 |
+| HGR double | 6,149 | 7,737 | 54 | 2,048 | 16,384 |
+| DHGR ProDOS | 5,019 | 5,165 | 35 | 256 | 32,768 main+aux |
 
 The main segments include the resident binary, BSS and the CRT's saved state.
 The HGR file reserves the whole `$2000–$5FFF` window, even though single

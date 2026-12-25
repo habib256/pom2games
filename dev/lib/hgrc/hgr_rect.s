@@ -13,8 +13,7 @@ _hgr_fill_rect:
         cmp #192
         bcs outside
         sta _hgr_f_y0
-        lda #192
-        sec
+        lda #193                ; C=0 from CMP, so SBC computes 192-y
         sbc _hgr_f_y0
         dey
         cmp (sp),y              ; rows = min(request, space to bottom)
@@ -28,8 +27,7 @@ rows_ready:
         cmp #40
         bcs outside
         sta _hgr_f_col0
-        lda #40
-        sec
+        lda #41                 ; C=0 from CMP, so SBC computes 40-col
         sbc _hgr_f_col0
         dey
         cmp (sp),y              ; columns = min(request, space to right)
@@ -39,6 +37,5 @@ cols_ready:
         beq outside
         sta _hgr_f_cols
         jsr _hgr_fill_rect_asm
-        jmp incsp4
 outside:
         jmp incsp4

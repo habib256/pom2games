@@ -36,24 +36,17 @@ pair_high:
 .byte ((((V&1)*$0F)|((V>>1)*$F0))<<P)>>7
 .endrepeat
 .endrepeat
-; Per dot phase of the glyph's first dot: kept bits left of it and right of
-; dot 32 (phase+32 mod 7), and the row's byte count.
+; Index these masks by the start phase and the phase just past the
+; last dot respectively. Phase zero preserves nothing on either edge.
 keep_first:
 .repeat 7,P
 .byte (1<<P)-1
 .endrepeat
 keep_last:
-.repeat 7,P
-.if (P+4) .mod 7
-.byte $7F-((1<<((P+4) .mod 7))-1)
-.else
 .byte 0
-.endif
+.repeat 6,P
+.byte $7F-((1<<(P+1))-1)
 .endrepeat
-row_bytes: .byte 5,5,5,5,6,6,6
-; At phase 4..6 one pair starts two bytes after its predecessor. Other
-; phases overlap throughout; slot 5 is then outside the five visible bytes.
-gap_byte: .byte 5,5,5,5,4,3,2
 .code
 ; void dhgr_puts(const char *s, unsigned char x, unsigned char y)
 ; Glyphs 32..127, others print '?'. Stops at the first glyph that would cross
@@ -88,13 +81,11 @@ _dhgr_puts:
         ldx ypos
         cpx #185
         bcs @done
-        ; ptr2 = hgr_font + (ch-32)*8
-        sec
-        sbc #32
+        ; ch <= 127, so the first shift never carries. Fold -32*8
+        ; into the high byte of the base address.
         ldx #0
         stx ptr2+1
         asl
-        rol ptr2+1
         asl
         rol ptr2+1
         asl
@@ -102,58 +93,69 @@ _dhgr_puts:
         adc #<_hgr_font
         sta ptr2
         lda ptr2+1
-        adc #>_hgr_font
+        adc #>(_hgr_font-$100)
         sta ptr2+1
         ldx xpos
         lda _dhgr_cellbyte,x
         sta first
         ldy _dhgr_cellphase,x
-        lda row_bytes,y
-        sta count
-        lda gap_byte,y
-        sta gap
         lda #0
-        ldx #5
+        ldx #4                  ; keep[0] and the final slot are set below
 @clear_keep:
         sta keep,x
         dex
-        bpl @clear_keep
+        bne @clear_keep
         lda keep_first,y
         sta keep
-        ldx count
-        lda keep_last,y
-        sta keep-1,x
-        ; Pair i: dot phase P+i, one byte further when that reaches 7.
+        ; X=pair number, Y=phase, A=first byte of this pair.
+        txa                     ; X=0 after clearing the inner masks
+        sta gap                 ; buf[0] is always overwritten
+@pair:  sta pair_byte,x
         tya
-        ldx #0
-@pair:  pha
-        stx tmp1
-        cmp #7
-        bcc @same
-        sbc #7
-        inc tmp1
-@same:  asl
+        asl
         asl
         sta pair_index,x
-        lda tmp1
-        sta pair_byte,x
-        pla
-        clc
-        adc #1
-        inx
+        lda pair_byte,x
+        iny
+        cpy #7
+        bcc :+
+        ldy #0
+        adc #1                  ; C=1, skip the non-overlapping byte
+        sta gap                 ; this pair's low byte needs a clean slot
+        bcc @next               ; result <= 5
+:       adc #1
+@next:  inx
         cpx #4
         bne @pair
-        lda #0
-        sta row
-@row:   lda #0
-        ldy gap
-        sta buf,y
-        ldy row
+        ; A is now the byte containing dot 32. Include it only when
+        ; the ending phase is nonzero (a partial last byte).
+        cpy #1
+        adc #0
+        sta count
+        tax
+        lda keep_last,y
+        sta keep-1,x
+        ldy #0
+@row:   sty row
         lda (ptr2),y
+        bne @expand
+        ; Blank rows still paint opaque black through the same masked
+        ; stores, but need no pair lookups or gap handling.
+        ldx #5
+@blank: sta buf,x
+        dex
+        bpl @blank
+        bmi @emit
+@expand:
         sta tmp1
-.repeat 4,I
+        ldx gap
+        lda #0
+        sta buf,x
         lda tmp1
+.repeat 4,I
+.if I<3
         and #3
+.endif
         ora pair_index+I
         tax
 .if I=0
@@ -172,11 +174,15 @@ _dhgr_puts:
         sta buf+1,y
 .endif
 .if I<3
-        lsr tmp1
-        lsr tmp1
+        lda tmp1
+        lsr
+        lsr
+.if I<2
+        sta tmp1
+.endif
 .endif
 .endrepeat
-        lda row
+@emit:  lda row
         clc
         adc ypos
         tay
@@ -214,9 +220,9 @@ _dhgr_puts:
         bne @aux
 @row_done:
         plp
-        inc row
-        lda row
-        cmp #8
+        ldy row
+        iny
+        cpy #8
         beq @advance
         jmp @row
 @advance:

@@ -181,14 +181,16 @@ _dhgr_spr_init:
         iny
         lda (sp),y
         sta _dhgr_cv_buf+1
-        ldx #none_hi - zero_lo  ; zero_lo..: 0, then none_lo..: NONE
-@clr:   lda #NONE
-        cpx #zero_hi - zero_lo + 1
-        bcs :+
-        lda #0
-:       sta zero_lo-1,x
+        ldx #none_hi - zero_lo
+        lda #NONE
+@none:  sta zero_lo-1,x
         dex
-        bne @clr
+        cpx #zero_hi - zero_lo
+        bne @none
+        lda #0
+@zero:  sta zero_lo-1,x
+        dex
+        bne @zero
         lda #19
         sta _dhgr_spr_ag1
         lda #191
@@ -200,25 +202,23 @@ _dhgr_spr_init:
         jmp incsp4
 
 ; Clip g0..g1, y0..y1 to the area: C = 1 if something is left. A/Y
-; destroyed. Fields 0 and 2 (g0, y0) take the larger, 1 and 3 the smaller.
-clip:   ldy #3
-@f:     lda g0,y
-        cmp _dhgr_spr_ag0,y     ; C = r >= a
-        tya
-        and #1
-        bne @min
-        bcs @n                  ; g0/y0: r >= a: kept
-        bcc @set
-@min:   bcc @n                  ; g1/y1: r < a: kept
-@set:   lda _dhgr_spr_ag0,y
+; destroyed. Clip the vertical pair first, then the horizontal pair.
+clip:   ldy #2
+@axis:  lda g0,y
+        cmp _dhgr_spr_ag0,y
+        bcs :+
+        lda _dhgr_spr_ag0,y
         sta g0,y
-@n:     dey
-        bpl @f
-        lda g1
-        cmp g0
+:       lda g1,y
+        cmp _dhgr_spr_ag1,y
+        bcc :+
+        lda _dhgr_spr_ag1,y
+        sta g1,y
+:       cmp g0,y                ; clipped upper bound >= lower bound
         bcc @no
-        lda y1
-        cmp y0
+        dey
+        dey
+        bpl @axis
 @no:    rts
 
 ; void dhgr_spr_add(void): append g0..g1, y0..y1 clipped to the area; when
@@ -245,19 +245,17 @@ add_full:                       ; full: entry 0 absorbs it
         cmp g0
         bcs :+
         sta g0
-:       lda g1
-        cmp d_g1
-        bcs :+
-        lda d_g1
+:       lda d_g1
+        cmp g1
+        bcc :+
         sta g1
 :       lda d_y0
         cmp y0
         bcs :+
         sta y0
-:       lda y1
-        cmp d_y1
-        bcs :+
-        lda d_y1
+:       lda d_y1
+        cmp y1
+        bcc :+
         sta y1
 :       ldy #0
         beq store
@@ -342,11 +340,16 @@ pieces: lda #0
 @rect:  ldx k
         cpx _dhgr_spr_dn
         bcc :+
-        jmp pieces_done
-:       lda d_g0,x
+        lda #0
+        sta _dhgr_spr_dn
+        lda moved               ; the overlay outside the area: save-under
+        beq @end
+        jmp _dhgr_spr_cur_jmp
+@end:   rts
+:
+        lda d_g0,x
         sta pg
-@cut:   ldx k
-        lda d_g1,x              ; pn = min(g1 - pg + 1, gmax)
+@cut:   lda d_g1,x              ; pn = min(g1 - pg + 1, gmax)
         sec
         sbc pg
         cmp gmax
@@ -376,8 +379,7 @@ pieces: lda #0
 @capok:
         lda d_y0,x
         sta py
-@band:  ldx k
-        lda d_y1,x              ; pr = min(y1 - py + 1, cap)
+@band:  lda d_y1,x              ; pr = min(y1 - py + 1, cap)
         sec
         sbc py
         cmp cap
@@ -395,24 +397,14 @@ pieces: lda #0
         lda d_y1,x
         cmp py
         bcs @band
-        lda pg
-        clc
+        lda pg                  ; CMP left C clear
         adc pn
         sta pg
         lda d_g1,x
         cmp pg
-        bcc :+
-        jmp @cut
-:       inc k
+        bcs @cut
+        inc k
         jmp @rect
-pieces_done:
-        lda #0
-        sta _dhgr_spr_dn
-        lda moved               ; the overlay outside the area: save-under
-        beq @end
-        jmp _dhgr_spr_cur_jmp   ; (dhgr_spr_cursor.s)
-@end:   rts
-
 .if DOUBLE
 ; DHGR_SPR_DOUBLE: the update draws on the hidden (draw) page. The damage
 ; this page has not received yet (built while the other page was drawn)
@@ -511,36 +503,38 @@ page_moved:
 ; before i have already been tested against every remaining entry, so a
 ; new i starts at i+1. Every absorption still restarts at zero: its wider
 ; bounding box may now touch an earlier entry. O(n^2) compares plus n per merge.
+; Keep g1[i] in A across skips to the right. Only actual overlaps
+; need the self test when a widened box forces a restart at zero.
 merge:  ldx #$FF                ; the shared increment starts entry zero
 m_next: inx
 m_i:    cpx _dhgr_spr_dn
         bcc :+
         rts
-:       stx k
+:       stx tmp1
         txa
-        tay                     ; fall through to test i+1 first
-m_skip: iny
-m_j:    cpy _dhgr_spr_dn
-        bcs m_next
-        cpy k
-        beq m_skip
-        lda d_g1,y              ; overlap: g0[i] <= g1[j] && g0[j] <= g1[i]
-        cmp d_g0,x              ;       && y0[i] <= y1[j] && y0[j] <= y1[i]
-        bcc m_skip
+        tay
+m_reload:
         lda d_g1,x
+m_skip: iny
+        cpy _dhgr_spr_dn
+        bcs m_next
         cmp d_g0,y
         bcc m_skip
+        lda d_g1,y
+        cmp d_g0,x
+        bcc m_reload
         lda d_y1,y
         cmp d_y0,x
-        bcc m_skip
+        bcc m_reload
         lda d_y1,x
         cmp d_y0,y
-        bcc m_skip
-        cpy k
+        bcc m_reload
+        cpy tmp1
+        beq m_reload
         bcs :+                  ; j > i: i absorbs j
-        sty k                   ; j < i: j absorbs i and becomes i
+        sty tmp1                ; j < i: j absorbs i and becomes i
         txa
-        ldx k
+        ldx tmp1
         tay
 :       lda d_g0,y              ; d[X] = bounding box of d[X] and d[Y]
         cmp d_g0,x
@@ -559,6 +553,8 @@ m_j:    cpy _dhgr_spr_dn
         bcc :+
         sta d_y1,x
 :       dec _dhgr_spr_dn        ; d[Y] = the last one
+        cpy _dhgr_spr_dn
+        beq m_restart
         ldx _dhgr_spr_dn
         lda d_g0,x
         sta d_g0,y
@@ -568,9 +564,12 @@ m_j:    cpy _dhgr_spr_dn
         sta d_y0,y
         lda d_y1,x
         sta d_y1,y
-        ldx k
-        ldy #0
-        jmp m_j
+m_restart:
+        ldy #$FF
+        ldx tmp1
+        bne :+
+        iny                     ; when i is zero start at j = 1
+:       jmp m_reload
 
 ; One piece pg/pn/py/pr: background, slots, write.
 piece:  lda pg
@@ -584,8 +583,7 @@ piece:  lda pg
         clc
         adc _dhgr_cv_w
         sta _dhgr_cv_x1
-        lda pg
-        clc
+        lda pg                  ; right edge <= 140, so C is clear
         adc pn
         asl a
         sta _dhgr_spr_gend
@@ -593,8 +591,7 @@ piece:  lda pg
         sta _dhgr_cv_y0
         lda pr
         sta _dhgr_cv_h
-        clc
-        adc py
+        adc py                  ; bank offset <= 40, so C is clear
         sta _dhgr_cv_y1
         jsr cv_begin            ; row offsets for the painters
         lda _dhgr_spr_bg

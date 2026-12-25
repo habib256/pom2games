@@ -117,6 +117,10 @@ SCENES = {
  'hgr_vline_outside': dict(call='hgr_vline(65535u,0,191);'),
  'hgr_vline_below': dict(call='hgr_vline(7,255,192);'),
  'hgr_vline_cold': dict(call='hgr_vline(279,191,0);',warmup=False),
+ 'hgr_line_slope_shallow': dict(call='hgr_line(0,0,279,7);'),
+ 'hgr_line_slope_steep': dict(call='hgr_line(278,0,279,191);'),
+ 'hgr_line_slope_tie': dict(call='hgr_line(279,190,184,0);'),
+ 'hgr_line_slope_crossing': dict(call='hgr_line(279,1,1,140);'),
  'hgr_line_short': dict(call='hgr_line(7,8,9,9);'),
  'hgr_line_reverse': dict(call='hgr_line(279,191,0,0);'),
  'hgr_line_horizontal': dict(call='hgr_line(279,80,0,80);'),
@@ -164,6 +168,16 @@ SCENES = {
  'hgr_text8_empty': dict(call='hgr_puts8(7,40,"");'),
  'hgr_text8_outside': dict(call='hgr_puts8(65535u,40,"A");'),
  'hgr_text8_below': dict(call='hgr_puts8(7,185,"A");'),
+ # Separate first-use validation from warm C, raw and combined links.
+ 'hgr_point_cold': dict(call='hgr_plot(279,191);',warmup=False),
+ 'hgr_point_clear_cold': dict(call='hgr_unplot(99,13);',warmup=False),
+ 'hgr_point_c_pair': dict(call='hgr_plot(139,95);hgr_unplot(99,13);',
+                          setup='hgr_build_tables();',warmup=False),
+ 'hgr_point_raw_pair': dict(call='hgr_p_x=279;hgr_p_y=191;hgr_plot_asm();hgr_unplot_asm();',
+                            declarations='#include "hgr_internal.h"',setup='hgr_build_tables();',warmup=False),
+ 'hgr_point_mixed': dict(call='hgr_plot(139,95);hgr_unplot(99,13);'
+                              'hgr_p_x=279;hgr_p_y=191;hgr_plot_asm();hgr_unplot_asm();',
+                         declarations='#include "hgr_internal.h"',setup='hgr_build_tables();',warmup=False),
  'hgr_sprite7_single': dict(call='hgr_blit7(279,191,1,1,bits,HGR_SET);'),
  'hgr_sprite7_clear': dict(call='hgr_blit7(7,40,4,8,bits,HGR_CLEAR);'),
  'hgr_sprite7_xor': dict(call='hgr_blit7(7,40,4,8,bits,HGR_XOR);'),
@@ -262,6 +276,9 @@ SCENES = {
  'hgr_scene_warm': dict(call=FRAME, setup=SPRITE_SETUP, sprites=True, warmup=2),
 }
 BITMAP = 'static const unsigned char packed[]={240,15,165,90,255,129,66,36,24,60,126,195,153,102,128,1};'
+for family, entry in (('hgr_bitmap', 'hgr_blit'), ('hgr_sprite7', 'hgr_blit7')):
+    for label, y, height in (('zero_height', 20, 0), ('below', 192, 8), ('eight_rows', 20, 8)):
+        SCENES[f'{family}_{label}'] = dict(call=f'{entry}(31u,{y},8,{height},bits,HGR_SET);')
 for phase in range(7):
     for mode in ('SET', 'CLEAR', 'XOR'):
         SCENES['hgr_bitmap_'+mode.lower()+'_phase'+str(phase)] = dict(
@@ -461,6 +478,17 @@ for phase in range(1,7):
 SCENES['hgr_hud8_carry']=dict(call='hgr_hud8_putu(&hud,10000u);',warmup=False,
     setup='hgr_hud8_init(&hud,48,0,5);hgr_hud8_putu(&hud,9999u);',
     declarations='static hgr_hud8_field_t hud;')
+# Right-aligned page-2 scores with a full-width carry, single last digit
+# above x=255, or rejected growth. Include the maximum field widths.
+for api, pitch, height, max_digits in (('hgr_hud',18,16,14),('hgr_hud8',8,8,5)):
+    for suffix,width,old,value in (('tail',max_digits,10000,10002),
+                                   ('ripple',max_digits,9998,10000),
+                                   ('overflow',4,9998,10000)):
+        x=280-height-pitch*(width-1)
+        SCENES[f'{api}_right_{suffix}']=dict(
+            call=f'{api}_putu(&hud,{value}u);',warmup=False,
+            setup=f'hgr_set_draw_page(2);{api}_init(&hud,{x}u,144,{width});{api}_putu(&hud,{old}u);',
+            declarations=f'static {api}_field_t hud;')
 SCENES['hgr_tile_background']=dict(sprites=True,sprite_width=7,sprite_height=8,sprite_stride=2,
     declarations='#include "hgr_internal.h"\nstatic hgr_tilemap_t background;'+
     'static unsigned char tilemap[960];static const unsigned char tiles[8]={85,42,85,42,85,42,85,42};',
@@ -615,6 +643,17 @@ for suffix,x,y,width,height,stride in (
         declarations='static unsigned char data[2048],mask[2048];',
         dhgr=True,iie=True,warmup=False)
 
+# Isolate the byte transfers from clipping and C frame setup. Cross pages
+# independently, including the fixed auxiliary address used by raw bank 2.
+for direction in ('read','write'):
+    for suffix,bank,count in (('aux',1,80),('main',0,80),('fixed',2,80),('raw256',0,0)):
+        SCENES[f'dhgr_block_native_{direction}_{suffix}'] = dict(
+            dhgr=True,iie=True,warmup=False,
+            declarations='#include "dhgr_internal.h"\nstatic unsigned char data[512];',
+            setup=f'dhgr_addr=(unsigned char*)0x20f7;dhgr_aux={bank};dhgr_count={count};'
+                  'dhgr_buffer=data+250;',
+            call=f'dhgr_{direction}_block_asm();')
+
 # Native row movement: independently crossing source pointers and a screen
 # address that crosses a page. Count zero retains the kernel's 256-byte loop.
 for suffix,bank,count,mask in (
@@ -628,6 +667,11 @@ for suffix,bank,count,mask in (
     SCENES['dhgr_sprite_native_'+suffix] = dict(dhgr=True,iie=True,warmup=False,
         declarations='#include "dhgr_internal.h"\nstatic unsigned char data[512],masks[512];static unsigned i;',
         setup=setup,call='dhgr_sprite_asm();')
+
+# The four-bit cell may occupy one byte or cross either bank boundary.
+for suffix,x in (('aux',0),('aux_main',1),('main',2),('main_aux',3)):
+    SCENES[f'dhgr_point_color_{suffix}']=dict(
+        call=f'dhgr_plot_color({x},191,253);',dhgr=True,iie=True,warmup=False)
 
 for suffix,x,y in (('aux',0,0),('main',7,0),('phase6',6,40),
                    ('last',559,191),('outside',560,191),('high',65535,0),('below',0,255)):
@@ -714,6 +758,7 @@ for backend,width,pen in (('mono',560,1),('color',140,9)):
         ('line_shallow',f'gfx_line(0,80,{width-1},90);'),
         ('line_shallow_reverse',f'gfx_line({width-1},90,0,80);'),
         ('line_tie','gfx_line(10,10,42,26);'),
+        ('line_short','gfx_line(10,10,11,11);'),
         ('line_point','gfx_line(10,10,10,10);'),
         ('line_horizontal','gfx_line(65535u,95,0,95);'),
         ('line_vertical',f'gfx_line({width-1},255,{width-1},0);'),
@@ -838,6 +883,8 @@ for suffix,call in (
 # the listed members are reassembled with the define and linked before hgrc.lib.
 for name in ('hgr_diagonal_cold','hgr_hud_cold','hgr_scene_cold'):
     SCENES[name+'_x7folded']=dict(SCENES[name],variant=('HGRC_X7_FOLDED',('hgr_columns.s',)))
+for name in ('hgr_rows_cold','hgr_rows_warm'):
+    SCENES[name+'_fixed']=dict(SCENES[name],variant=('HGRC_ROWLO_FIXED',('hgr_build_rows.s',)))
 
 
 # DHGR sprite compositor (opt-in HGRC_DHGR_SPR_SRCS, linked before hgrc.lib):
@@ -922,6 +969,14 @@ for suffix,width,height,mode in (
     SCENES['dhgr_cursor_rows_'+suffix] = dict(iie=True,dhgr=True,spr=(),warmup=False,
         declarations='static unsigned char cursor_bits[127],under[254],i;',
         setup=setup,call=call)
+
+# Separate horizontal and vertical gaps from ordinary one-byte moves.
+for suffix,old_x,new_x,new_y in (
+        ('right',0,76,20),('left',76,0,20),('down',0,76,150),('overlap',76,0,21)):
+    SCENES['dhgr_cursor_gap_'+suffix] = dict(iie=True,dhgr=True,spr=(),warmup=False,
+        declarations='static unsigned char cursor_bits[124],under[248];',
+        setup=f'dhgr_cursor({old_x},20,4,31,cursor_bits,under);',
+        call=f'dhgr_cursor({new_x},{new_y},4,31,cursor_bits,under);')
 
 for height in (1,6,31):
     SCENES[f'dhgr_spr_overlay_h{height}']=dict(iie=True,dhgr=True,spr=(),warmup=False,

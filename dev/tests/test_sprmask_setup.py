@@ -19,13 +19,13 @@ def main():
         kernel=work/'kernel.s'
         kernel.write_text(args.source.read_text()+
             '\n.export ms_setup,ms_setup_under,ms_rowbase,ms_page\n'
-            '.exportzp ms_col,ms_yy,ms_w,ms_h,ms_stride\n')
+            '.exportzp ms_col,ms_w,ms_h,ms_stride\n')
         source=work/'fixture.s'
         source.write_text(""".exportzp ptr1,ptr2,ptr3,ptr4,tmp1,tmp2,tmp3,tmp4
 .export hgr_fixed_rowlo,hgr_fixed_rowhi,_hgr_base
 .import ms_setup,ms_setup_under,_hgr_build_columns,_hgr_build_phases
 .import ms_page,_hgr_ms_block
-.importzp ms_col,ms_yy,ms_w,ms_h,ms_stride
+.importzp ms_col,ms_w,ms_h,ms_stride
 .importzp _hgr_ms_x,_hgr_ms_y,_hgr_ms_spr,_hgr_ms_under
 hgr_fixed_rowlo=$0800
 hgr_fixed_rowhi=$0900
@@ -44,6 +44,7 @@ height: .res 1
 under_mode: .res 1
 hint_mode: .res 1
 index: .res 1
+first_row: .res 1
 descriptor: .res 6
 results: .res 13*256
 .code
@@ -114,10 +115,11 @@ hint_ready:
 under:
  jsr ms_setup_under
 record:
+ stx first_row              ; setup returns the first scanline in X
  ldx index
 """)
         fields=('ptr2','ptr2+1','ptr3','ptr3+1','ptr4','ptr4+1',
-                'ms_col','ms_yy','ms_w','ms_h','ms_stride','_hgr_ms_block','ms_page')
+                'ms_col','first_row','ms_w','ms_h','ms_stride','_hgr_ms_block','ms_page')
         with source.open('a') as out:
             for plane,name in enumerate(fields):
                 out.write(f' lda {name}\n sta results+{plane*256},x\n')

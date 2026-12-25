@@ -7,15 +7,24 @@
         ora _dhgr_base
 .endmacro
 
-; X:tmp1 = pixel x, tmp2 = x & 3. Return the four-pixel cell in X
-; and its bit offset from the start of the cell's first byte (0..9) in Y.
-.macro dhgr_pixel_cell_phase
+; Validated pixel x in X:A, 0..559. Keep x & 3 in tmp2. Rotate the
+; two bits of X into the low byte, first bit 0, then bit 1. X = 0..2
+; makes the second bit equivalent to X >= 2. Y is scratch.
+.macro dhgr_pixel_cell
+        tay
+        and #3
+        sta tmp2
         txa
         lsr
-        ror tmp1
-        lsr
-        ror tmp1
-        ldx tmp1
+        tya
+        ror
+        cpx #2
+        ror
+        tax
+.endmacro
+
+; X = four-pixel cell. Y = bit offset in its first byte (0..9).
+.macro dhgr_pixel_phase
         lda _dhgr_cellphase,x
         clc
         adc tmp2

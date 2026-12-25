@@ -15,10 +15,12 @@ _hgr_inflate_x2_asm:
 valid_color:
         cmp #4
         bcc color_ready
-        clc
-        adc #126                ; blue/orange -> left/right with palette bit 7
+        sbc #2                  ; blue/orange -> left/right, C stays set
 color_ready:
-        sta tmp3
+        sta tmp4                ; direction, 0..3
+        lda #0
+        ror
+        sta tmp3                ; palette is $80 only for blue/orange
 row:
         ldy #3
         clc
@@ -29,10 +31,8 @@ row:
         lda (sp),y
         adc ptr2+1
         sta ptr3+1
-        lda tmp1
-        sta tmp4
-pixel:
         ldy #0
+pixel:
         lda (ptr1),y
         and #15
         tax
@@ -47,18 +47,17 @@ pixel:
         tax
         lda spread,x
         sta ptr4+1
-        lda tmp3
-        and #3
+        ; Keep the input column in X while Y indexes the two output rows.
+        tya
+        tax
+        asl
+        tay
+        lda tmp4
         cmp #2
         beq decode
-        cmp #3
-        beq right
-        cmp #1
-        beq white
-        lda #0
-        sta ptr4
-        sta ptr4+1
-        jmp decode
+        bcs right               ; only 3 remains above 2
+        lsr                     ; remaining colors are 0 (black) and 1 (white)
+        bcc black
 white:
         lda ptr4
         asl
@@ -68,60 +67,58 @@ white:
         rol
         ora ptr4+1
         sta ptr4+1
-        jmp decode
+        bcc decode              ; high spread uses only bits 0, 2 and 4
 right:
         asl ptr4
         rol ptr4+1
 decode:
         lda ptr4
-        and #127
-        tax
-        asl ptr4
-        lda ptr4+1
-        rol
-        sta ptr4+1
-        txa
+        asl                     ; move bit 7 to bit 0 of the second HGR byte
+        rol ptr4+1
+        lsr                     ; keep bits 0..6 in A and clear C
         beq low_ready
-        bit tmp3
-        bpl low_ready
-        ora #128
+        ora tmp3
 low_ready:
         sta (ptr2),y
         sta (ptr3),y
         iny
         lda ptr4+1
         beq high_ready
-        bit tmp3
-        bpl high_ready
-        ora #128
+        ora tmp3
 high_ready:
         sta (ptr2),y
         sta (ptr3),y
-        inc ptr1
+        iny
         bne :+
-        inc ptr1+1
-:       clc
-        lda ptr2
-        adc #2
-        sta ptr2
-        bcc :+
+        ; At column 128 both destination windows advance by a page.
+        ; Do this even at width 128 so the next row pair starts correctly.
         inc ptr2+1
-:       clc
-        lda ptr3
-        adc #2
-        sta ptr3
-        bcc :+
         inc ptr3+1
-:       dec tmp4
-        beq row_done
-        jmp pixel
+:       inx
+        txa
+        tay
+        cpx tmp1
+        bne pixel
 row_done:
-        lda ptr3
-        sta ptr2
-        lda ptr3+1
-        sta ptr2+1
         dec tmp2
         beq done
-        jmp row
+        ; A/X = width. The high bit of the stride was handled above.
+        asl
+        clc
+        adc ptr3
+        sta ptr2
+        lda ptr3+1
+        adc #0
+        sta ptr2+1
+        txa
+        clc
+        adc ptr1
+        sta ptr1
+        bcc :+
+        inc ptr1+1
+:       jmp row
 done:
         rts
+black:
+        sta ptr4+1              ; A=0 and C=0, both output bytes are zero
+        beq low_ready

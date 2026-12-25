@@ -23,7 +23,7 @@ MUL_INIT_BOOT = 1            ; optional: mul_init in the "INIT" segment (startup
                              ; code that a buffer later overwrites)
 .include "math.inc"          ; AT THE TOP: zero page and macros
 
-        JSR mul_init          ; once at startup (~28,000 cycles)
+        JSR mul_init          ; once at startup (~22,200 cycles)
         JSR sqrt_init         ; if isqrt16 is used (after mul_init)
         ...
 ; at the end of the source, after the callers (.ifref):
@@ -48,7 +48,7 @@ LOWBSS, or the unused HGR page.
 | `math.inc` | zero page | `mul_x` (16), `mul_y` (8), `mul_p0..p2` (24), `mul_t`, 4 pointers; 15 B (+3 with `MUL_ACC`), each replaceable by an alias | — |
 | | `MUL_K16 k` | `mul_p = mul_x × k`, k a constant 0..255, inline | general ~60–70 c / 44 B; powers 11–59 c / 8–34 B |
 | | `MUL_KS16 k` | same with signed `mul_x` | general ~70–80 c / 55 B; powers 8–40 B |
-| `mul.asm` | `mul_init` | builds the square tables (nothing on disk) | ~28,000 c |
+| `mul.asm` | `mul_init` | builds the square tables (nothing on disk) | ~22,200 c |
 | | `mul_u8u8` | `mul_p0..1 = mul_x(low) × mul_y` | ~45 c |
 | | `mul_u16u8` | `mul_p = mul_x × mul_y`, unsigned | ~85 c |
 | | `mul_s16s8` | same, signed, exact 24 bits (product inline without `mul_u16u8`) | ~115 c |
@@ -107,7 +107,9 @@ slots, and zero with shared linkage, without changing code size or stacks.
   same result. In DIRTBIKE, about −16 % on the physics of
   track 1.
 * **Square root**: the `sqrt_seed[h] = ⌊√(h·256)⌋` table (256 B, built at
-  startup) never overshoots; one or two steps are enough beyond 256.
+  startup) never overshoots. Each step tests the next square. For
+  candidates at least 128, the next two squares are more than a page
+  apart, so a successful comparison can immediately return the root.
 * **Division**: the PHYSICS demo used a 512 B table of reciprocals
   plus a correction multiply. For a one-byte quotient, eight
   subtraction steps cost as much, with no table.
@@ -155,24 +157,27 @@ It also checks all 2,048 generated quarter-square bytes, all 256 seed bytes,
 and all 65,536 square roots at both table placements in a separate fixture,
 on both 6502 and 65C02.
 
-`mul_init` builds both halves together using
-`floor((n+256)^2/4) = floor(n^2/4) + 128*n + 16384`, then copies the mirrored
-table. Its initializer shrinks from **109 to 107 code bytes** and takes
-**28,216 instead of 37,687 cycles** in the canonical fixture (25.1% less).
-This is a one-time startup gain; runtime arithmetic is unchanged. No RAM or
-stack is added, and the former scratch/register/flag outputs are preserved.
+`mul_init` builds the four half-tables in one pass. For
+`f(n) = floor(n²/4)`, each iteration stores `f(n)` at indices `n` and
+`255−n` in the direct and mirrored tables. The second halves use
+`f(n+256) = f(n) + 128n + 16384` and the next accumulator value `f(n+1)`.
+Initialization drops from **107 to 90 code bytes** and from **28,216 to
+22,201 cycles** in the canonical fixture. All scratch, register and flag
+outputs match the previous routine, including in the optional INIT segment.
 `test_math_init.py --alignments` verifies 325 cases per CPU, all entry low
 bytes, CODE/INIT placement, dirty scratch and tables at $0800/$4000/$8000.
-It checks every table byte and all 18 scratch bytes; `--reference PATH`,
+It checks every table byte and all 18 scratch bytes. The options `--reference PATH`,
 `--iie` and `--out PATH` provide reproducible comparisons.
 
-The square-root kernel uses the candidate's wrap to detect the maximum root:
-42 bytes instead of 44. Seed construction reuses the root already returned
-in Y: **23,519 cycles and 20 bytes**, down from 24,031/21 (originally 25,049
-cycles). The complete root sweep, including the fixture's stores and loop,
-takes 5,529,438 instead of 5,727,330 cycles. Returning the maximal root 255
-costs two extra cycles; other candidate steps save two. Table storage and
-zero page are unchanged.
+The square-root kernel shares the low-byte load between both halves of
+the square table. Its private helper starts with the root at the base of
+the current page, or of the preceding page while constructing the seeds.
+The target is at most 256 greater. For a successful candidate `c ≥ 128`,
+the next square is `2c+1 ≥ 257` further away. No second test is needed.
+The kernel shrinks from 42 to **40 bytes**. Generating the 256 seeds takes
+**19,064 cycles** (previously 23,519) and 20 code bytes. The entire
+65,536-value sweep, including the test loop and stores, takes **4,933,253
+cycles** (previously 5,529,438). Table and zero-page storage are unchanged.
 
 `test_math_products.py` checks every 16-bit input, signed and unsigned, for
 constants 0, 1, 2, 4, 8, 16, 32, 64, 73, 128, 183 and 255:
@@ -231,16 +236,18 @@ zero suppression and NUL termination stay unchanged. The GFX signed wrapper
 also propagates the sign-test carry through the complement, saving two more
 bytes. `test_gfx_decimal.py` checks every signed and unsigned word, lengths and
 buffer guards on both 6502 and 65C02 (`--iie`).
-The current digit now stays in Y during subtraction; `dec_d` retains the
-output index. The kernel stays **69 bytes** (79 with absolute scalar aliases),
-with unchanged RAM/ZP/stacks. Real HGR/HUD profiles gain 9..81 cycles;
-9999 gains 81 and 65535 gains 54. A=0, X=$FF, Y=count and I/D are preserved
-as before; NZCV and `dec_d` are scratch, with D=0 on entry.
+
+The digit stays in Y and `dec_d` holds the output index. A successful
+subtraction leaves the low remainder in A and the carry set. Reusing both
+avoids one load per successful subtraction, saving three cycles in zero
+page or four with absolute scalar aliases. For 9999 the saving is 81 cycles
+in zero page, for 65535 it is 57, before page-crossing effects. The kernel
+remains **69 bytes** (79 with absolute scalars). On return A=0, X=$FF,
+Y=count and I/D are preserved. NZCV and `dec_d` are scratch. Enter with D=0.
 `test_math_decimal.py` checks 393,216 native calls per CPU, all words with
 ZP/absolute aliases and three buffers, including page crossings, guards,
 consumed operand and two-byte kernel stack peak. Use `--iie`, `--reference
-DIR` and `--out PATH`. A few arbitrary code alignments cost up to three
-cycles for 10000..10009; the bench audit records the exhaustive layout study.
+PATH` and `--out PATH` for paired comparisons against a saved `dec.asm`.
 
 Signed factors 1/2/4/8/16 now construct the sign extension directly. With
 default zero-page aliases they save 5/8/8/8/5 code bytes; absolute aliases

@@ -338,7 +338,15 @@ KERNEL = DEV / 'lib/hgrc/hgr_tile_restore.s'
 def negative_control(work):
     production_source_sha256 = hashlib.sha256(KERNEL.read_bytes()).hexdigest()
     source = KERNEL.read_text()
-    changes = [('.endrepeat\n lda hgr_fixed_rowhi,x', '.endrepeat\n sta duplicate_store+1\n lda hgr_fixed_rowhi,x'), ('.endrepeat\n ldx #0', '.endrepeat\n sta duplicate_store+2\n ldx #0'), ('.endrepeat\nmap_advanced:', '.endrepeat\nduplicate_store:\n sta $FFFF,x\nmap_advanced:')]
+    # Repeat the eighth write using its exact destination. Attach the
+    # low-byte patch to the store loop, independent of row arithmetic.
+    low = 'sta draw_store0+1+6*P\n .endrepeat'
+    changes = [
+        (low, low + '\n sta duplicate_store+1'),
+        ('.endrepeat\n ldx #0', '.endrepeat\n sta duplicate_store+2\n ldx #0'),
+        ('.endrepeat\nmap_advanced:',
+         '.endrepeat\nduplicate_store:\n sta $FFFF,x\nmap_advanced:'),
+    ]
     for before, after in changes:
         assert source.count(before) == 1, 'negative-control template changed'
         source = source.replace(before, after)
@@ -392,9 +400,12 @@ def read_oracle(before, after, limit=None):
         for name,kernel in (('before',before),('after',after)):
             target=work/name;target.mkdir()
             text=Path(kernel).read_text()
-            assert 'source_low:' in text and 'source_high:' in text, '--reads requires source-immediate kernels'
+            # Old kernels patch both tile bytes. New kernels keep the low
+            # byte in ptr2 and patch an absolute indexed map load instead.
+            operand = 'map_fetch' if 'map_fetch:' in text else 'source_low'
+            assert operand+':' in text and 'source_high:' in text, 'unsupported tile kernel'
             assembly=target/'kernel.s'
-            assembly.write_text(text+'\n.export source_low,source_high,draw_store0,tile_end\ntile_end:\n')
+            assembly.write_text(text+f'\n.export {operand},source_high,draw_store0,tile_end\ntile_end:\n')
             fixture=target/'fixture.c'
             fixture.write_text('#include "hgr.h"\nint main(void){return hgr_tile_restore((const hgr_tilemap_t*)0x1001,1,0,0,40,24);}\n')
             original=test_hgr.compile_source
@@ -417,7 +428,7 @@ def read_oracle(before, after, limit=None):
             old,new=images
             output=test_hgr.run([executable,old/'test.bin',old/'test.lbl',new/'test.bin',new/'test.lbl',inputs,cpu])
             print(output.strip())
-            match=re.search(r'(\d+) calls each: (\d+) exact ordered source reads, (\d+) exact ordered screen writes; indirect-Y crossings old/new (\d+)/(\d+); (\d+) reloads each;',output)
+            match=re.search(r'(\d+) calls each: (\d+) exact ordered source reads, (\d+) exact ordered screen writes; indexed page crossings old/new (\d+)/(\d+); (\d+) reloads each;',output)
             assert match,output
             values=map(int,match.groups())
             results['65c02' if cpu else 'nmos']=dict(zip(

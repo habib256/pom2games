@@ -55,8 +55,10 @@
 ; CODE bytes, RODATA +8.
 ; 2026-11-19, dev/lib/prodos/file.asm returns X = 0 itself: file.s's C
 ; entries are aliases (-19 library CODE bytes), RODATA +19.
+; gfx_u16_digits.s saves six CODE bytes and dhgr_clear_asm.s saves eight.
+; Return all fourteen to the reserve to keep the render tables at $B47A.
 CODE_SPARE   = 12
-RODATA_SPARE = 126
+RODATA_SPARE = 140
 BSS_SPARE    = 36
 
 .code

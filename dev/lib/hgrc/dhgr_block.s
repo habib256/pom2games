@@ -15,23 +15,20 @@ dhgr_transfer:
         ldy #5
         lda (sp),y
         cmp #80
-        bcc :+
-        jmp @done
-:       sta tmp3
+        bcs @done
+        sta tmp3
         dey
         lda (sp),y
         cmp #192
-        bcc :+
-        jmp @done
-:       sta tmp4
+        bcs @done
+        sta tmp4
         dey
         lda (sp),y
-        beq @reject
+        beq @done
         cmp tmp1
         bcc @valid
         beq @valid
-@reject:
-        jmp @done
+@done:  dhgr_return_from_transfer 6
 @valid: tax
         lda #80
         sec
@@ -50,46 +47,38 @@ dhgr_transfer:
         lda (sp),y
 @height:
         sta (sp),y
-        bne :+
-        jmp @done
-:       iny
+        beq @done
+        iny
         lda tmp1
         sta (sp),y
         lda tmp3
         lsr
-        sta tmp3
+        tay
         dhgr_select_byte_bank
-        lda tmp3
+        tya
         ora tmp2
         ldy #5
         sta (sp),y
-@row:
-        ldy #4
-        lda (sp),y
-        tax
-        iny
-        lda (sp),y
-        and #$3F
-        dhgr_set_row_address
         ldy #0
         dhgr_load_buffer_pointer _dhgr_buffer
+        ldx tmp4
+@row:
         ldy #5
         lda (sp),y
+        tay
+        and #$3F
+        dhgr_set_row_address
+        tya
         bmi @read
         jsr _dhgr_write_block_asm
         jmp @advance
-@read: jsr _dhgr_read_block_asm
+@read:  jsr _dhgr_read_block_asm
 @advance:
         dhgr_next_transfer_row 2, 4, @done
         ldy #3
         lda (sp),y
-        ldy #0
-        clc
-        adc (sp),y
-        sta (sp),y
-        iny
-        lda (sp),y
-        adc #0
-        sta (sp),y
+        adc _dhgr_buffer
+        sta _dhgr_buffer
+        bcc @row
+        inc _dhgr_buffer+1
         jmp @row
-@done:  dhgr_return_from_transfer 6

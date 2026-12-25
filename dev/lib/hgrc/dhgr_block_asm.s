@@ -1,6 +1,6 @@
 ; VERHILLE Arnaud — GPL-3.0 (see LICENSE at repository root).
 .include "apple2.inc"
-.importzp ptr1,ptr2,tmp2,aux_read
+.importzp ptr1,ptr2,aux_read
 .import dhgr_block_setup
 .export _dhgr_read_block_asm,_dhgr_write_block_asm
 .code
@@ -35,28 +35,20 @@
         php
         sei
         jsr dhgr_block_setup
-        txa
-        bne @aux
-        inx                     ; valid starts use the aux/main alternating loop
-        bne @main
+        beq @main
+        cmp #2                  ; C stays set for auxiliary-only raw banks
 @aux:
         transfer_byte 1
-        inc ptr2
+        dex
+        beq @done
+        inc ptr2                ; auxiliary advances only the buffer
         bne :+
         inc ptr2+1
-:       dec tmp2
-        beq @done
-        cpx #1                  ; raw bank values >=2 historically stay auxiliary
-        bne @aux
+:       bcs @aux                ; both byte operations and aux_read keep C
 @main:
         transfer_byte 0
-        inc ptr2
-        bne :+
-        inc ptr2+1
-:       inc ptr1
-        bne :+
-        inc ptr1+1
-:       dec tmp2
+        iny                     ; advance screen and buffer together
+        dex
         bne @aux
 @done:
         plp

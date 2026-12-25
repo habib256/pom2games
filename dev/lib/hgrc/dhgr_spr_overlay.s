@@ -14,7 +14,7 @@
 .import _dhgr_spr_v_dirty, _dhgr_spr_cur_jmp, _dhgr_spr_ov_on, _dhgr_spr_add
 .import _dhgr_spr_w_g0, w_g1, w_y0, w_y1, spr_row, spr_ovhook
 .import _dhgr_spr_rg0, _dhgr_spr_rg1, _dhgr_spr_ry0, _dhgr_spr_ry1
-.import _dhgr_spr_goff, _dhgr_spr_gend, _dhgr_cv_y0, popa, popax
+.import _dhgr_spr_goff, _dhgr_spr_gend, _dhgr_cv_y0, incsp6
 INSIDE .set 0
 .if .defined(DHGR_SPR_OVERLAY_INSIDE)
 .if DHGR_SPR_OVERLAY_INSIDE
@@ -24,7 +24,7 @@ INSIDE .set 1
 .if !INSIDE
 .import dhgr_spr_pass
 .endif
-.importzp ptr1, ptr2, tmp1, tmp2, tmp3, tmp4
+.importzp sp, ptr1, ptr2, tmp1, tmp2, tmp3, tmp4
 
 .bss
 t_bx:   .res 1                  ; arguments (cur_args), as cur_n*
@@ -42,17 +42,18 @@ dhgr_spr_segment "CODE"
 cur_args:
         sta t_under
         stx t_under+1
-        jsr popax
+        ldy #0
+        lda (sp),y
         sta t_bits
-        stx t_bits+1
-        jsr popa
-        sta t_h
-        jsr popa
-        sta t_w
-        jsr popa
-        sta t_y
-        jsr popa
-        sta t_bx
+        iny
+        lda (sp),y
+        sta t_bits+1
+        ldx #3                  ; h, w, y, bx in ascending stack order
+:       iny
+        lda (sp),y
+        sta t_bx,x
+        dex
+        bpl :-
         lda t_w
         beq @ok
         lda t_bx
@@ -71,16 +72,14 @@ cur_args:
         ldx t_h
         beq @hide
         lda #0
-:       clc
-        adc t_w
-        bcs @hide
+:       adc t_w                 ; C = 0, reject as soon as w*h exceeds 127
+        bmi @hide               ; the first step also rejects widths >= 128
         dex
         bne :-
-        cmp #128
-        bcc @ok
+        beq @ok
 @hide:  lda #0
         sta t_w
-@ok:    rts
+@ok:    jmp incsp6
 
 ; t_* -> cur_n* (the wanted cursor).
 cur_take:

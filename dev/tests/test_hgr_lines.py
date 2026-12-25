@@ -33,6 +33,19 @@ def main():
              (0,0,279,1), (279,191,0,190), (256,0,257,191), (257,191,256,0),
              (255,80,279,80), (279,0,279,191), (279,191,279,191),
              (1,1,9,5), (9,5,1,1)]
+    # Exercise both sides of the signed high byte and exact half-step
+    # ties. Reverse each segment: the first endpoint breaks the tie.
+    for dx,dy in ((254,1),(255,2),(256,1),(257,2),(279,7),(279,23),
+                  (278,139),(192,191),(191,191),(190,191),(95,190),(1,191)):
+        for y0,y1 in ((0,dy),(dy,0)):
+            cases.extend(((279-dx,y0,279,y1),(279,y1,279-dx,y0)))
+    # All seven final masks in column 39. Exercise both the carry from
+    # comparing columns across x=255 and the carry from comparing masks
+    # within the last byte, in each direction.
+    for bit in range(7):
+        end = 273 + bit
+        for start in (254, min(273, end - 1)):
+            cases.extend(((start, 42, end, 43), (end, 43, start, 42)))
     cases += [(rng.randrange(280),rng.randrange(192),rng.randrange(280),rng.randrange(192))
               for _ in range(100)]
     cases += [(0,80,65535,80),(279,0,279,255),(65535,0,65535,191)]
@@ -96,7 +109,7 @@ int main(void) {
             elif x0<280 and x1<280 and y0<192 and y1<192:
                 line(pages[pg],x0,y0,x1,y1)
             assert result.dumps[2*stage+1] == pages[0]+pages[1], ('Bresenham',pg,cases[index])
-    print(f'HGR lines: 464 hgr/gfx lines, ASM selection, clipped/rejected axes, '
+    print(f'HGR lines: {4*len(cases)} hgr/gfx lines, ASM selection, clipped/rejected axes, '
           f'octants, ties and palette OK; folded={args.folded}, IIe={args.iie}.')
 
 

@@ -1,15 +1,17 @@
 ; VERHILLE Arnaud — GPL-3.0 (see LICENSE at repository root).
 ; dhgr_bit_rect(x,y,width,height): A=height, stack=widthlo,widthhi,y,xlo,xhi.
-; Validate before changing span parameters. Saturate a 17-bit exclusive end,
-; then convert to the inclusive endpoint consumed by the existing kernel.
+; Validate before changing span parameters. Subtract one from the
+; nonzero width and clip the inclusive 17-bit sum at 559.
 .export _dhgr_bit_rect
 .import _dhgr_span_x, _dhgr_span_end, _dhgr_span_asm, addysp
-.importzp sp, tmp1
+.importzp sp, tmp1, tmp2, tmp3
 .code
+reject:
+        ldy #5
+        jmp addysp
 _dhgr_bit_rect:
-        cmp #0
+        tax                    ; requested height, no local stack frame
         beq reject
-        sta tmp1               ; requested height, no local stack frame
         ldy #4
         lda (sp),y
         cmp #2
@@ -26,42 +28,38 @@ x_valid:
         bcs reject
         ldy #0
         lda (sp),y
+        bne nonzero
         iny
-        ora (sp),y
-        bne valid
-reject:
-        ldy #5
-        jmp addysp
-valid:
+        lda (sp),y
+        beq reject
+        dey
+        tya                     ; width is a positive multiple of 256
+nonzero:
+        sec
+        sbc #1
+        sta tmp2
+        iny
+        lda (sp),y
+        sbc #0
+        sta tmp3
         ldy #3
         lda (sp),y
         sta _dhgr_span_x
-        iny
-        lda (sp),y
-        sta _dhgr_span_x+1
-        ldy #0
-        lda (sp),y
         clc
-        adc _dhgr_span_x
+        adc tmp2
         sta _dhgr_span_end
         iny
         lda (sp),y
-        adc _dhgr_span_x+1
+        sta _dhgr_span_x+1
+        adc tmp3
         sta _dhgr_span_end+1
-        bcs right_edge         ; x+width overflowed 16 bits
+        bcs right_edge         ; full 16-bit width can carry into bit 16
         cmp #2
-        bcc end_valid
+        bcc clip_height
         bne right_edge
         lda _dhgr_span_end
-        cmp #49                ; exclusive end <= 560
-        bcs right_edge
-end_valid:
-        lda _dhgr_span_end
-        bne decrement_end
-        dec _dhgr_span_end+1
-decrement_end:
-        dec _dhgr_span_end
-        jmp clip_height
+        cmp #48
+        bcc clip_height
 right_edge:
         lda #47
         sta _dhgr_span_end
@@ -72,11 +70,11 @@ clip_height:
         lda #192
         sec
         sbc (sp),y
-        cmp tmp1
+        sta tmp1
+        cpx tmp1
         bcc rows_ready
-        lda tmp1
-rows_ready:
         tax                    ; high byte: clipped row count
+rows_ready:
         lda (sp),y             ; low byte: first row
         ldy #5
         jsr addysp             ; preserve A/X and discard all arguments

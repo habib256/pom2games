@@ -2,71 +2,67 @@
 ; Native tile-background restoration. cc65 fastcall height=A, other args
 ; on software stack. Main RAM/ZP, D=0; non-reentrant, never call from IRQ.
 ; Code must be writable main RAM: all eight screen operands are patched
-; afresh for each valid row. Both tile-base ADC operands are also refreshed
-; from each supplied context before drawing; no patched operand is cached.
-; A/X/Y, flags, ptr1-ptr4 and tmp1-tmp4 destroyed. The initial popa/popax
-; helpers preserve these temporaries; all later calls stay within this file.
+; afresh for each valid row. The map and tile operands are refreshed from
+; each supplied context before drawing. No patched operand is cached.
+; A/X/Y, flags, ptr1-ptr4 and tmp1-tmp4 destroyed.
 .export _hgr_tile_restore
-.import popa,popax,hgr_fixed_rowlo,hgr_fixed_rowhi
-.importzp ptr1,ptr2,ptr3,ptr4,tmp1,tmp2,tmp3,tmp4
+.import incsp6
+.importzp sp,ptr1,ptr2,ptr3,ptr4,tmp1,tmp2,tmp3,tmp4
 .include "hgr_clip_axes.inc"
-.macpack longbranch
 base = ptr4
 col = ptr4+1
 width = tmp1
 height = tmp2
-count = tmp3                  ; no longer needed once ID validation succeeds
-row = tmp4                   ; origin uses the tile row before scan is set
-scan = tmp4
-map = ptr3                  ; screen stores no longer need a ZP pointer
-; Preflight retains height/count until checked. Its origin/next_map_row
-; helpers touch ptr1 only; ptr2 becomes a source pointer at draw_tile.
-check_rows = ptr2
-; Drawing consumes the clipped height directly; count is dead after preflight.
+count = tmp3                 ; zero for 256 tiles
+row = tmp4                   ; tile row, 0..23
+map = ptr3                   ; borrowed map origin
 rows = height
 .rodata
-maplo: .repeat 24,I
- .byte <(I*40)
-.endrepeat
-maphi: .repeat 24,I
- .byte >(I*40)
+; A row pair shares its low offset except for bit 7. Store twice
+; that offset so ROR can splice the tile-row parity into the top bit.
+pair_lo:
+.repeat 12, P
+ .byte (P >> 2)*80
 .endrepeat
 .code
 _hgr_tile_restore:
+ cmp #0
+ beq bad
  sta height
- jsr popa
+ ; Read the arguments in place. Both exits tail-call the frame cleanup.
+ ldy #0
+ lda (sp),y
+ beq bad
  sta width
- jsr popa
- sta row
- jsr popa
- sta col
- jsr popa
- sta base
- jsr popax
- sta ptr1
- stx ptr1+1
- ora ptr1+1
- jeq bad
- lda base
- cmp #1
- beq page1
- cmp #2
- jne bad
- lda #$40
- bne page_ready
-page1: lda #$20
-page_ready:
- sta base
- lda col
- cmp #40
- jcs bad
- lda row
+ iny
+ lda (sp),y
  cmp #24
- jcs bad
- lda width
- jeq bad
- lda height
- jeq bad
+ bcs bad
+ sta row
+ iny
+ lda (sp),y
+ cmp #40
+ bcs bad
+ sta col
+ iny
+ lda (sp),y
+ beq bad
+ cmp #3
+ bcs bad
+ ; C=0, page 1 or 2. Rotate through carry to get $20 or $40.
+ ror
+ ror
+ ror
+ ror
+ sta base
+ iny
+ lda (sp),y
+ sta ptr1
+ iny
+ lda (sp),y
+ sta ptr1+1
+ ora ptr1
+ beq bad
  hgr_clip_extent 40, col, width, width
  hgr_clip_extent 24, row, height, height
  ldy #0
@@ -76,65 +72,88 @@ page_ready:
  lda (ptr1),y
  sta map+1
  ora map
- jeq bad
+ bne map_ready
+bad:
+ lda #0
+ tax
+ jmp incsp6
+map_ready:
  iny
- ; Refresh both source operands even after rejected calls or a CODE reload.
  lda (ptr1),y
- sta source_low+1
+ sta ptr2
  iny
  lda (ptr1),y
  sta source_high+1
- ora source_low+1
- jeq bad
+ ora ptr2
+ beq bad
  iny
  lda (ptr1),y
  sta count
- iny
- lda (ptr1),y
- beq small_count
  cmp #1
- jne bad
- lda count
- jne bad
- jmp checked
-small_count:
- lda count
- jeq bad
- ; Preflight the complete clipped rectangle before any framebuffer write.
- jsr origin
- lda height
- sta check_rows
-check_row:
- ldy #0
-check_id:
- lda (ptr1),y
- cmp count
- jcs bad
  iny
- cpy width
- bcc check_id
- jsr next_map_row
- dec check_rows
- bne check_row
-checked:
- jsr origin
+ lda (ptr1),y
+ sbc #0                     ; high byte of count - 1 must be zero
+ bne bad                    ; null and >256 both fail
+ ; 40*row = (5*row)<<3. The first shift cannot carry (row <= 23).
+ ; Compute the map origin once, retaining it for the drawing pass.
  lda row
  asl
  asl
+ adc row
+ ldy #0
+ sty ptr1+1
  asl
- sta scan
-draw_row:
- ; A tile row keeps one row offset: its eight scanlines step $0400 apart.
- ldx scan
+ asl
+ rol ptr1+1
+ asl
+ rol ptr1+1                  ; C=0
+ adc col
+ bcc :+
+ inc ptr1+1
  clc
- lda hgr_fixed_rowlo,x
- adc col                       ; row low byte <=208, column <=39: no carry
+: adc map
+ sta map_fetch+1
+ sta ptr1
+ lda ptr1+1
+ adc map+1
+ sta map_fetch+2
+ sta ptr1+1
+ lda count
+ beq draw_row                ; all 256 IDs are legal
+ ; Compare each ID to the largest allowed ID without reloading it.
+ dec count
+ ldx rows
+check_row:
+ lda count
+ ldy #0
+check_id:
+ cmp (ptr1),y
+ bcc bad
+ iny
+ cpy width
+ bcc check_id
+ dex
+ beq draw_row
+ clc
+ lda ptr1
+ adc #40
+ sta ptr1
+ bcc check_row
+ inc ptr1+1
+ jmp check_row
+draw_row:
+ lda row
+ lsr
+ tax
+ lda pair_lo,x
+ ror                           ; C = 0, pair_lo entries are even
+ adc col                       ; <=208+39
  .repeat 8,P
  sta draw_store0+1+6*P
  .endrepeat
- lda hgr_fixed_rowhi,x
- ; Low-row ADC <=208+39 leaves C=0; eight STA patches and LDA preserve it.
- ora base                     ; ORA also preserves carry (including after RTI)
+ txa
+ and #3
+ ora base                      ; C still clear from the column addition
  .repeat 8,P
  sta draw_store0+2+6*P
  .if P<7
@@ -143,30 +162,26 @@ draw_row:
  .endrepeat
  ldx #0
 draw_tile:
- ; X remains the screen/map column; Y is free for the glyph source next.
- txa
+ ; X indexes both the map and the destination, Y indexes the tile.
+map_fetch:
+ lda $FFFF,x
  tay
- lda (ptr1),y
- tay
  lsr
  lsr
  lsr
  lsr
  lsr
+ ; Offset = ID*8. Add its high bits to the base page and use the
+ ; low bits as Y. The largest initial Y is 248, so Y+7 never wraps.
+ clc
+source_high:
+ adc #$FF
  sta ptr2+1
  tya
  asl
  asl
  asl
- clc
-source_low:
- adc #$FF
- sta ptr2
- lda ptr2+1
-source_high:
- adc #$FF
- sta ptr2+1
- ldy #0
+ tay
 .repeat 8,P
  .if P>0
  iny
@@ -181,53 +196,18 @@ draw_store0:
 map_advanced:
  inx                           ; X is the clipped column count (width 1..40)
  cpx width                     ; next tile/row arithmetic resets C before reuse
- jne draw_tile
- ; No next-row work remains after the final stores. ptr1/scan and flags
- ; are documented caller scratch; the public result only uses A/X.
+ bne draw_tile
  dec rows
  beq draw_done
- ; ptr1 stays at this map row; X supplied each tile column.
  clc
- lda ptr1
+ lda map_fetch+1
  adc #40
- sta ptr1
- bcc no_carry
- inc ptr1+1
-no_carry:
- lda scan
- clc
- adc #8
- sta scan
+ sta map_fetch+1
+ bcc :+
+ inc map_fetch+2
+: inc row
  jmp draw_row
 draw_done:
  lda #1
  ldx #0
- rts
-bad:
- lda #0
- tax
- rts
-origin:
- ldx row
- clc
- lda maplo,x
- adc map
- sta ptr1
- lda maphi,x
- adc map+1
- sta ptr1+1
- clc
- lda ptr1
- adc col
- sta ptr1
- bcc origin_done
- inc ptr1+1
-origin_done: rts
-next_map_row:
- clc
- lda ptr1
- adc #40
- sta ptr1
- bcc next_done
- inc ptr1+1
-next_done: rts
+ jmp incsp6

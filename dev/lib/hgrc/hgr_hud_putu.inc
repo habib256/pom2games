@@ -3,9 +3,7 @@
 ; No drawing from IRQ. A/X return changed cells or $FF; field layout unchanged.
 .import popax, _hgr_get_draw_page, _hgr_utoa
 .macpack longbranch
-.if HUD_SMALL
 .importzp tmp1
-.endif
 .importzp ptr3, _hgr_u_lo, _hgr_u_hi, _hgr_u_ptr
 .importzp _hgr_g_col, _hgr_g_bit, _hgr_g_y
 .if HUD_SMALL
@@ -32,9 +30,7 @@ leading: .res 1
 index: .res 1
 changed: .res 1
 character: .res 1
-remaining: .res 2
-steps: .res 1
-copies: .res 1
+steps = tmp1                    ; dead before any cell or table call
 .code
 .if !HUD_SMALL
 field_ptr:
@@ -98,7 +94,7 @@ offsets:
         lda (ptr3),y
         and pagebit
         sta valid
-        jeq convert
+        beq convert
         ldy value_offset
         lda (ptr3),y
         cmp value
@@ -111,9 +107,8 @@ offsets:
         tax
         rts
 changed_value:
-        ; Monotone +1/+2 counters reuse cached decimal digits, including carry.
-        ; Each draw page commonly sees every other value. Wrap/backwards and
-        ; larger changes retain the general unsigned conversion path.
+        ; A page usually sees +1 or +2. Subtract the cached word first
+        ; so a wrap, decrement or larger change uses normal conversion.
         ldy value_offset
         sec
         lda value
@@ -122,78 +117,48 @@ changed_value:
         iny
         lda value+1
         sbc (ptr3),y
-        jcc convert
-        jne convert
+        bcc convert
+        bne convert
         lda steps
-        jeq convert
         cmp #3
-        jcs convert
+        bcs convert
+
+        ; Only the suffix reached by the carry changes. Stage it backwards
+        ; in number[0..4] and draw it forwards in normal screen order.
+        ; A non-wrapping 16-bit increment cannot need a sixth digit.
         lda width
-        cmp #6
-        bcc copy_count
-        lda #5
-copy_count:
-        sta copies
-        lda digits_offset
-        clc
-        adc width
+        sta index
+        adc digits_offset        ; C=0 from CMP #3
         tay
+        ldx #5
+add_digit:
         dey
-        ldx #4
-copy_digits:
+        dex
+        dec index
         lda (ptr3),y
-        sta number,x
-        dey
-        dex
-        dec copies
-        bne copy_digits
-        txa
-        bmi increment_number
-        lda #$20
-pad_digits:
-        sta number,x
-        dex
-        bpl pad_digits
-increment_number:
-        ldx #4
-carry_digit:
-        lda number,x
-        cmp #$39
-        bne increase
-        lda #$30
-        sta number,x
-        dex
-        bpl carry_digit
-        jmp convert
-increase:
-        cmp #$20
-        bne normal_digit
-        lda #$30
-normal_digit:
+        cmp #' '
+        bne numeric
+        lda #'0'
+numeric:
         clc
-        adc #1
+        adc steps
+        cmp #':'
+        bcc highest
+        sbc #10
         sta number,x
-        dec steps
-        bne increment_number
-        ldx #0
-skip_spaces:
-        lda number,x
-        cmp #$20
-        bne compact_number
-        inx
-        bne skip_spaces
-compact_number:
-        ldy #0
-shift_number:
-        lda number,x
-        sta number,y
-        inx
-        iny
-        cpx #5
-        bcc shift_number
+        lda #1
+        sta steps
+        cpy digits_offset
+        bne add_digit
+        jmp bad                 ; overflow leaves the image and history intact
+highest:
+        sta number,x
         lda #0
-        sta number,y
-        jmp converted
+        sta valid               ; every staged digit needs painting
+        lda width
+        sec
+        sbc #5                  ; signed base of the right-aligned buffer
+        jmp fits
 convert:
         lda value
         sta _hgr_u_lo
@@ -204,10 +169,9 @@ convert:
         lda #>number
         sta _hgr_u_ptr+1
         jsr _hgr_utoa
-converted:
-        ; Both utoa and the incremental compaction leave the digit count
-        ; in Y. Reuse it instead of scanning the just-written string.
         sty leading
+        lda #0
+        sta index
         lda width
         sec
         sbc leading
@@ -218,58 +182,69 @@ fits:
 .if !HUD_SMALL
         jsr _hgr_build_rows
 .endif
-        ; Decimal conversion and row-table setup both preserve ptr3.
+        ; Advance directly to the first changed cell. Validated field
+        ; geometry bounds the displacement to 32 or 234 pixels.
+        lda index
+        asl
+.if !HUD_SMALL
+        sta tmp1
+        asl
+.endif
+        asl
+        asl
+.if !HUD_SMALL
+        adc tmp1                ; 18*index, C=0
+.endif
         ldy #0
-        lda (ptr3),y
-        sta remaining
+        adc (ptr3),y
+        tax
         iny
         lda (ptr3),y
-        sta remaining+1
-        iny
+        adc #0
+        beq low_x
+        txa
+        adc #4                  ; x = 256+low = 36*7 + 4+low
+        ldx #35
+        bne divide7
+low_x:
+        txa
+        ldx #$ff
+        sec
+divide56:
+        inx
+        sbc #56
+        bcs divide56
+        adc #56
+        tay
+        txa
+        asl
+        asl
+        asl
+        tax
+        dex
+        tya
+divide7:
+        sec
+subtract7:
+        inx
+        sbc #7
+        bcs subtract7
+        adc #7
+        sta _hgr_g_bit
+        stx _hgr_g_col
+        ldy #2
         lda (ptr3),y
         sta _hgr_g_y
         lda #0
-        sta _hgr_g_col
-        sta index
         sta changed
-        ; Origin /7 once per changed call. No 560-byte column/phase LUTs:
-        ; whole groups of 56 pixels (8 columns) first, then single columns.
-divide56:
-        sec
-        lda remaining
-        sbc #56
-        tay
-        lda remaining+1
-        sbc #0
-        bcc divide7
-        sta remaining+1
-        sty remaining
-        lda _hgr_g_col
-        adc #7                  ; C=1: +8 columns
-        sta _hgr_g_col
-        jmp divide56
-divide7:
-        ; divide56 stopped with remaining < 56: the high byte is zero.
-        ; Keep the final remainder in A and undo the first underflow.
-        lda remaining
-        sec
-subtract7:
-        sbc #7
-        bcc divided
-        inc _hgr_g_col
-        bcs subtract7           ; INC preserves the successful subtraction's C
-divided:
-        adc #7                  ; C=0 after the failed subtraction
-        sta _hgr_g_bit
 cells:
         lda index
-        cmp leading
-        bcc space
         sec
-        sbc leading
+        sbc leading             ; signed offset in -13..4
+        bmi space
         tax
         lda number,x
-        jmp selected
+        bne selected            ; always an ASCII digit
 space:
         lda #$20
 selected:
@@ -330,11 +305,11 @@ next:
         cmp #7
         bcc phase
         sbc #7
-        inc _hgr_g_col
 phase:
         sta _hgr_g_bit
-        inc _hgr_g_col
-        inc _hgr_g_col
+        lda _hgr_g_col
+        adc #2                  ; C=1 after wrap, C=0 otherwise
+        sta _hgr_g_col
 .endif
         jmp cells
 done:

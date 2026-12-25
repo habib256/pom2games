@@ -78,19 +78,25 @@ def compile_source(source, obj, flags):
         run(['cl65', *flags, '-c', '-o', obj, source])
 
 
-def gfx_backend_sources(work, backend):
+def gfx_backend_sources(work, backend, vectors=False):
     """Resolve the selected archive family, retaining explicit custom C backends."""
     families={'gfx_backend_dhgr_mono_ref.c':'HGRC_DHGR_MONO_BACKEND',
               'gfx_backend_dhgr_color_ref.c':'HGRC_DHGR_COLOR_BACKEND'}
-    if backend not in families:return [DEV/'lib/gfx'/backend]
+    if backend not in families:
+        return [DEV/'lib/gfx'/name for name in ([backend,'gfx_line.s','gfx_rect.s'] if vectors else [backend])]
+    family = families[backend]
+    sources = '$(' + family + ')'
+    if vectors:
+        vector = family.replace('_BACKEND', '_VECTOR_SRCS')
+        sources += ' $(or $(' + vector + '),$(HGRC_GENERIC_VECTOR_SRCS))'
     mk=work/'gfx_backend.mk'
     mk.write_text(f'HGRC := {DEV}/lib/hgrc\nGFX := {DEV}/lib/gfx\n'
                   f'include {DEV}/lib/hgrc/hgrc.mk\n'
-                  'print:\n\t@echo $('+families[backend]+')\n')
+                  'print:\n\t@echo '+sources+'\n')
     return [Path(s) for s in run(['make','-s','-f',mk,'print']).split()]
 
 
-def build(work, fixture=None, extra_sources=(), gfx_backend=None, cflags=()):
+def build(work, fixture=None, extra_sources=(), gfx_backend=None, cflags=(), aflags=(), generic_line=False):
     # A tiny pre-shift bank: 10101 / 01110 / 11011, seven phases, two bytes/row.
     data = []
     for phase in range(7):
@@ -108,13 +114,18 @@ def build(work, fixture=None, extra_sources=(), gfx_backend=None, cflags=()):
     if gfx_backend:
         sources = [s for s in sources if not Path(s).name.startswith('gfx_backend_hgr')
                    and Path(s).stem != 'gfx_line_hgr']
-        sources.extend([DEV/'lib/gfx/gfx_line.s', *gfx_backend_sources(work,gfx_backend)])
+        # Keep the original archive order, including the shared gfx_rect.
+        # This also makes placements comparable with generic reference builds.
+        selected = gfx_backend_sources(work, gfx_backend, vectors=not generic_line)
+        line = next((p for p in selected if p.stem.startswith('gfx_line')), DEV/'lib/gfx/gfx_line.s')
+        sources.append(line)
+        sources.extend(p for p in selected if p != line and p.stem != 'gfx_rect')
     sources.extend(extra_sources)
     objects = []
     for source in sources:
         source = Path(source)
         obj = work / (source.stem + '.o')
-        compile_source(source, obj, ['-t', 'none', '-Oirs', *(cflags if source.suffix=='.c' else ()), '-I', DEV / 'lib/hgrc',
+        compile_source(source, obj, ['-t', 'none', '-Oirs', *(cflags if source.suffix=='.c' else aflags), '-I', DEV / 'lib/hgrc',
              '-I', DEV / 'lib/apple2c', '-I', DEV / 'lib/gfx',
              '--asm-include-dir', DEV / 'lib/apple2',
              '--asm-include-dir', DEV / 'lib/hgrc'])
@@ -185,7 +196,11 @@ def check_archive(work):
         ('hud8_text', 'hgr_hud8_field_t f; hgr_hud8_init(&f,0,0,5); hgr_hud8_putu(&f,12345); hgr_puts8(0,16,"A");',
          'hgr_text_addr.o', ('hgr_text16_asm.o', 'hgr_hud_asm.o')),
         ('gfx_plot', 'gfx_plot(139,95);', 'hgr_pixel_asm.o',
-         ('hgr_hline.o', 'hgr_vline.o', 'hgr_fill_span.o', 'gfx_backend_hgr.o')),
+         ('hgr_unplot.o', 'hgr_pixel_raw.o', 'hgr_hline.o', 'hgr_vline.o', 'hgr_fill_span.o', 'gfx_backend_hgr.o')),
+        ('unplot', 'hgr_unplot(279,191);', 'hgr_unplot.o',
+         ('hgr_plot.o', 'hgr_pixel_raw.o', 'gfx_backend_hgr_plot.o')),
+        ('raw_point', 'hgr_build_tables(); hgr_p_x=279; hgr_p_y=191; hgr_plot_asm();',
+         'hgr_pixel_raw.o', ('hgr_plot.o', 'hgr_unplot.o', 'gfx_backend_hgr_plot.o')),
         ('gfx_hline', 'gfx_hline(65535u,0,191);', 'hgr_hline.o',
          ('hgr_pixel_asm.o', 'hgr_vline.o', 'gfx_backend_hgr.o')),
         ('gfx_vline', 'gfx_vline(279,255,0);', 'hgr_vline.o',
@@ -224,12 +239,13 @@ def check_archive(work):
         ('blit_x2', 'hgr_blit_x2(0,0,bits,1,1,1,HGR_SET);', 'hgr_blit_x2.o',
          ('hgr_bitmap_asm.o', 'hgr_pixel_asm.o', 'hgr_font.o')),
         ('bitmap', 'hgr_blit(279u,191u,1u,1u,bits,HGR_SET);', 'hgr_bitmap_asm.o',
-         ('hgr_blit7.o', 'hgr_blit7_asm.o', 'hgr_preshift_asm.o', 'hgr_pixrect_asm.o',
+         ('hgr_bitmap_mask.o', 'hgr_blit7.o', 'hgr_blit7_asm.o', 'hgr_preshift_asm.o', 'hgr_pixrect_asm.o',
           'hgr_phases.o', 'hgr_tables.o')),
         ('preshift', 'static const hgr_sprite_t s={bits,1,1}; hgr_sprite(0,0,&s,HGR_SET);',
          'hgr_preshift_validate.o', ('hgr_preshift_xor.o', 'hgr_blit7.o', 'hgr_bitmap_asm.o', 'hgr_masks.o')),
         ('preshift_xor', 'static const hgr_sprite_t s={bits,1,1}; hgr_sprite_xor(0,0,&s);',
-         'hgr_preshift_validate.o', ('hgr_preshift.o', 'hgr_blit7.o', 'hgr_bitmap_asm.o', 'hgr_masks.o')),
+         'hgr_blit7_xor.o', ('hgr_preshift.o', 'hgr_blit7.o', 'hgr_blit7_asm.o',
+                             'hgr_bitmap_asm.o', 'hgr_masks.o')),
         ('number8', 'hgr_putu8(0,0,65535u);', 'hgr_num_prepare.o',
          ('hgr_num_unsigned.o', 'hgr_text16_asm.o', 'gfx_num_dec.o')),
         ('number16', 'hgr_putu(0,0,65535u);', 'hgr_num_prepare.o',
@@ -307,7 +323,7 @@ def check_archive(work):
     ]
     for name, call, required, excluded in cases:
         source = work / ('link_' + name + '.c')
-        source.write_text('#include "hgr.h"\n#include "hgr_x2.h"\n#include "gfx.h"\n#include "dhgr.h"\n'
+        source.write_text('#include "hgr.h"\n#include "hgr_internal.h"\n#include "hgr_x2.h"\n#include "gfx.h"\n#include "dhgr.h"\n'
                           'static const unsigned char bits[] = {127};\n'
                           'int main(void) {' + call + 'return 0;}\n')
         obj, binary, mapfile = source.with_suffix('.o'), source.with_suffix('.bin'), source.with_suffix('.map')

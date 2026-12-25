@@ -17,7 +17,6 @@ row = ptr3+1
 keep_tail = ptr4                ; columns 2/3; column 1 is always fully owned
 .bss
 _hgr_hud_cell_width: .res 1
-cells: .res 1
 shift: .res 1                   ; pen bit * 16
 .code
 ; Each edge is written once per row: expand in place to avoid JSR/RTS
@@ -46,7 +45,6 @@ _hgr_hud_cell_run:
         lda #0
         sta keep_tail
         sta keep_tail+1
-        sta row
         ldx _hgr_g_bit
         lda lowbits,x
         sta keep0
@@ -60,63 +58,57 @@ _hgr_hud_cell_run:
         clc
         adc _hgr_hud_cell_width
         ldx #0
-@divide:
-        inx
-        cmp #7
-        bcc @last
+        ; End at bit 16..24 relative to column 0. Column 2 owns
+        ; 1..7 bits unless column 3 is reached, then it owns all 7.
+        cmp #22
+        bcc :+
         sbc #7
-        bne @divide
-        ; End on byte boundary: last byte fully owned, no extra cell.
-        stx cells
-        jmp @rows
-@last:
-        stx cells
-        tay
-        lda lowbits,y
+        inx
+:       tay
+        lda lowbits-14,y
         eor #$7f
-        dex
-        sta keep_tail-2,x       ; last column is 2 or 3 (width 16/18)
+        sta keep_tail,x         ; a nonzero fourth mask implies four columns
+        ldy #0
 @rows:
-        hgr_glyph_row_pair row
-        ldy row
+        sty row
         lda (_hgr_g_glyph),y
         tax
+        hgr_glyph_row_pair
+        txa
+        bne @expand
+        ; A blank row still clears the opaque cell, including the gutter.
+        sta m0
+        sta m1
+        sta m2
+        beq @paint
+@expand:
         hgr_expand_glyph_row shift, m0, m1, m2
+@paint:
         ldy _hgr_g_col
         lda m0
-        and #$7f
         STORE_EDGE keep0
         iny
-        lda m0
-        asl
         lda m1
-        rol
         and #$7f
         ; The second column lies wholly inside every 16/18-pixel cell.
         sta (ptr1),y
         sta (ptr2),y
         iny
-        lda m1
-        asl
-        rol m2
-        asl
-        rol m2                  ; m2 now contains doubled bits 14..21
         lda m2
         and #$7f
         STORE_EDGE keep_tail
-        lda cells
-        cmp #4
-        bne @next
+        lda keep_tail+1
+        beq @next
         iny
         asl m2                  ; only doubled bit 21 reaches column 3
         lda #0
         rol
         STORE_EDGE keep_tail+1
 @next:
-        inc row
-        lda row
-        cmp #8
+        ldy row
+        iny
+        cpy #8
         beq @done
         jmp @rows
 @done:  rts
-lowbits: .byte 0,1,3,7,15,31,63
+lowbits: .byte 0,1,3,7,15,31,63,127

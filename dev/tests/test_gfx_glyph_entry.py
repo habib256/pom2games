@@ -3,7 +3,7 @@
 import argparse
 import tempfile
 from pathlib import Path
-from test_hgr import DEV, build, run, a2test
+from test_hgr import DEV, build, run, a2test, fonts, text
 
 
 def batches():
@@ -13,9 +13,42 @@ def batches():
     for case in ((0,0,0),(65,34,23),(255,255,255),(90,35,32)):yield [case]*256
 
 
+def check_cold_glyph(iie):
+    # Exercise the actual HGR renderer. The forwarding probe below replaces
+    # it, so it cannot detect scratch overwritten during lazy table setup.
+    font = bytes(fonts.glyphs(0x20, 0x7F))
+    for folded in (False, True):
+        with tempfile.TemporaryDirectory(prefix='gfx-glyph-cold-') as directory:
+            work = Path(directory)
+            fixture = work/'cold.c'
+            fixture.write_text('''#include "gfx.h"
+#include "apple2io.h"
+int main(void) {
+    gfx_cell_glyph('A', 1, 0);
+    gfx_cell_glyph('Z', 33, 23);
+    apple2_getkey();
+    return 0;
+}
+''')
+            flags = ('--asm-define','HGRC_X7_FOLDED=1') if folded else ()
+            disk = build(work,fixture,aflags=flags)
+            labels = a2test.labels(work/'test.lbl')
+            background = work/'video.bin'
+            screen = bytearray([0x80])*16384
+            background.write_bytes(screen)
+            steps = [labels.until('_main'),f'load:{background}@2000',
+                     labels.until('_apple2_getkey'),'peek:2000:16384']
+            actual = a2test.run(disk,steps,iie=iie)
+            text(screen,font,8,0,'A',1)
+            text(screen,font,264,184,'Z',1)
+            assert actual.dumps == [screen], ('cold glyph',iie,folded)
+    print('GFX glyph with real HGR renderer, lazy independent and folded tables OK.')
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--iie',action='store_true');args=parser.parse_args()
+    check_cold_glyph(args.iie)
     with tempfile.TemporaryDirectory(prefix='gfx-glyph-entry-') as directory:
         work=Path(directory);source=work/'entry.c'
         source.write_text('''#include "gfx.h"

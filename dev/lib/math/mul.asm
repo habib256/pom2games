@@ -2,7 +2,7 @@
 ; ============================================================================
 ; mul.asm -- quarter-square products, exact, for fixed-point physics
 ; ============================================================================
-;   mul_init      build the 2 KB of tables (once, at start). ~28 000 cycles.
+;   mul_init      build the 2 KB of tables (once, at start). ~23 000 cycles.
 ;                 MUL_INIT_BOOT = 1 before the include puts it in segment
 ;                 "INIT" (boot code that a buffer overwrites afterwards).
 ;   mul_u8u8      mul_p0..p1 = mul_x (low byte) * mul_y, unsigned. ~45 cycles
@@ -246,50 +246,45 @@ mul_init:
         LDA     #0
         STA     mul_p0                  ; f(n) = floor(n*n/4), n = 0..255
         STA     mul_p1
-        STA     mul_t
-        LDY     #0
-@s1:    LDA     mul_p0
+        TAY
+        LDX     #255
+        ; Y=n, X=255-n. Each iteration writes both quarter squares
+        ; and both mirrored entries. A carries the high byte of f(n).
+@s1:    STA     mul_sqr1_hi,Y
+        STA     mul_sqr2_hi,X
+        LDA     mul_p0
         STA     mul_sqr1_lo,Y
-        LDA     mul_p1
-        STA     mul_sqr1_hi,Y
+        STA     mul_sqr2_lo,X
         ; f(n+256) = f(n) + 128*n + 16384. C from the low sum
         ; enters the high sum; its intermediate is <=191, so no wrap.
-        TYA
-        LSR     A
-        TAX                             ; floor(n/2), C = n&1
-        LDA     #0
-        ROR     A                       ; 128*(n&1), C=0
-        ADC     mul_p0
-        STA     mul_sqr1_lo+256,Y
-        TXA
+        STY     mul_t
+        LSR     mul_t                   ; floor(n/2), C = n&1, A = low f(n)
+        BCC     :+
+        ADC     #127                    ; odd n adds 128 including carry
+:       STA     mul_sqr1_lo+256,Y
+        LDA     mul_t
         ADC     mul_p1
         ADC     #64
         STA     mul_sqr1_hi+256,Y
         TYA                             ; f(n+1) - f(n) = ceil(n/2)
         LSR     A
-        ADC     #0                      ; <=128, C=0 for the following sum
-        ADC     mul_p0
+        ADC     mul_p0                  ; C adds the odd half directly
         STA     mul_p0
+        STA     mul_sqr2_lo+256,Y       ; entry 256+n is f(n+1)
         BCC     @nc
         INC     mul_p1
-@nc:    INY
+@nc:    LDA     mul_p1
+        STA     mul_sqr2_hi+256,Y
+        DEX
+        INY
         BNE     @s1
-        LDX     #0
-        LDY     #255                    ; mirror first half while copying second
-        STY     mul_p1                  ; retain the former final scratch value
+        ; Preserve the documented scratch, registers and flags.
+        STY     mul_t
+        INX                             ; X wrapped to 255 on the last iteration
+        DEY
+        STY     mul_p1
         CLC
         CLV
-@s2:    LDA     mul_sqr1_lo,Y
-        STA     mul_sqr2_lo,X
-        LDA     mul_sqr1_hi,Y
-        STA     mul_sqr2_hi,X
-        LDA     mul_sqr1_lo+1,X
-        STA     mul_sqr2_lo+256,X
-        LDA     mul_sqr1_hi+1,X
-        STA     mul_sqr2_hi+256,X
-        DEY
-        INX
-        BNE     @s2
         LDA     #>mul_sqr1_lo
         STA     mul_s1l+1
         LDA     #>mul_sqr1_hi

@@ -2,27 +2,32 @@
 .include "dhgr_pixel_address.inc"
 .export dhgr_locate
 .import _dhgr_base, dhgr_rowlo, dhgr_rowhi, _dhgr_cellbyte, _dhgr_cellphase
-.importzp ptr1, tmp1, tmp2
+.importzp sp, ptr1, tmp1, tmp2
 .rodata
 ; Cell phase + (x & 3) = 0..9; bits 7..9 are bits 0..2 of the next byte.
 bitmask: .byte 1,2,4,8,16,32,64,1,2,4
 .code
-; In: A/X = x, Y = y. Out: C=1 off-screen. Otherwise C=0, A = tmp2 = mask,
-; X = 1 main / 0 aux, Y = page column, ptr1 = draw-page scanline; tmp1 used.
+; Private entry shared by read and write. A = scanline, Y = stack offset
+; of x high (low at Y-1). A=0/Z=1 off-screen. Otherwise A=tmp2=mask,
+; C=1 main or C=0 aux, Y=page column, ptr1=draw-page scanline.
 dhgr_locate:
-        cpy #192
+        cmp #192
         bcs @out
+        sta tmp1
+        lda (sp),y
+        tax
+        dey
+        lda (sp),y
         cpx #2
         bcc @in
-        bne @out                ; C=1
+        bne @out
         cmp #<560
         bcs @out
-@in:    sta tmp1
-        and #3
-        sta tmp2
+@in:    dhgr_pixel_cell
+        ldy tmp1
         dhgr_scanline_address
         sta ptr1+1
-        dhgr_pixel_cell_phase
+        dhgr_pixel_phase
         lda bitmask,y
         sta tmp2
         cpy #7                  ; C = the bit lies in the next byte
@@ -30,9 +35,7 @@ dhgr_locate:
         adc #0
         lsr                     ; C = odd byte = main bank
         tay
-        lda #0
-        rol
-        tax
-        lda tmp2                ; C=0
-@out:   rts
-
+        lda tmp2                ; a valid mask is always nonzero
+        rts
+@out:   lda #0
+        rts

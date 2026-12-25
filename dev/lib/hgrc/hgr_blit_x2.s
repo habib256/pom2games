@@ -3,8 +3,8 @@
 ; monoHi,y,xLo,xHi. Reject before reserving anything; source area <= 64 bytes.
 ; The doubled 256-byte buffer remains private to this optional archive member.
 .export _hgr_blit_x2
-.import _hgr_inflate_x2, _hgr_blit7, pusha, pushax
-.importzp sp, tmp1, tmp2, tmp3
+.import _hgr_inflate_x2, _hgr_blit7, decsp4
+.importzp sp, tmp1, tmp2, tmp3, _hgr_b_mode, _hgr_b_w, _hgr_b_h
 BUFFER_BYTES = 256
 MAX_SOURCE = BUFFER_BYTES / 4
 .assert MAX_SOURCE = 64, error, "bounded product requires the 256-byte x2 buffer"
@@ -31,13 +31,11 @@ _hgr_blit_x2:
         bcs rejected
         ldy #7
         lda (sp),y
-        cmp #2
-        bcs rejected
-        tax
+        lsr
+        bne rejected             ; x high >= 2
+        bcc coordinates_ready    ; x high = 0
         dey
         lda (sp),y
-        cpx #0
-        beq coordinates_ready
         cmp #24
         bcs rejected
 coordinates_ready:
@@ -63,53 +61,36 @@ rejected:
         inc sp+1
 :       rts
 accepted:
+        ; The first five slots already form the exact inflate frame.
+        ; Its kernel uses cc65 scratch but never touches the blit block.
         lda tmp3
-        jsr pusha               ; save mode: nine original argument bytes
-        ldy #5
+        sta _hgr_b_mode
+        ldy #1
         lda (sp),y
-        tax
-        dey
+        asl
+        sta _hgr_b_h
+        iny
         lda (sp),y
-        jsr pushax              ; source
-        ldy #5
-        lda (sp),y
-        jsr pusha               ; width
-        ldy #5
-        lda (sp),y
-        jsr pusha               ; height
-        ldy #5
-        lda (sp),y
-        jsr pusha               ; color
+        asl
+        sta _hgr_b_w
         lda #<buffer
         ldx #>buffer
         jsr _hgr_inflate_x2
-        ; Reuse the original frame as [bufferLo,bufferHi,2*h,2*w,y,xLo,xHi].
-        ldy #2
-        lda (sp),y
-        asl
-        iny
-        iny
+
+        ; Inflate popped five bytes, leaving y,xLo,xHi. Prepend four
+        ; bytes for blit7 without increasing the original stack peak.
+        jsr decsp4
+        ldy #3
+        lda _hgr_b_w
         sta (sp),y
         dey
-        lda (sp),y
-        asl
-        iny
-        iny
+        lda _hgr_b_h
         sta (sp),y
-        ldy #2
-        lda #<buffer
-        sta (sp),y
-        iny
+        dey
         lda #>buffer
         sta (sp),y
-        ldy #0
-        lda (sp),y
-        tax
-        clc
-        lda sp
-        adc #2
-        sta sp
-        bcc :+
-        inc sp+1
-:       txa
+        dey
+        lda #<buffer
+        sta (sp),y
+        lda _hgr_b_mode
         jmp _hgr_blit7

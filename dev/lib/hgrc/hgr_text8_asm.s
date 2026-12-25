@@ -1,6 +1,6 @@
 ; VERHILLE Arnaud — GPL-3.0 (see LICENSE at repository root).
 ; hgr_text8_asm.s — Apple II HGR kernel; linked independently from hgrc.lib.
-; _hgr_blit_glyph8: D=0; destroys A/X/Y, ptr1 and tmp1..tmp3.
+; _hgr_blit_glyph8: D=0; destroys A/X/Y, ptr1 and tmp1/tmp2.
 ; Glyph arguments, other scratch, banks and IRQ mask are preserved.
 ; The string entry also advances its private text/glyph parameter blocks.
 .include "hgr_text_run.inc"
@@ -8,28 +8,19 @@
 .import _hgr_rowhi, _hgr_rowlo
 .import glyph_addr
 .importzp _hgr_g_col, _hgr_g_glyph, _hgr_g_bit, _hgr_g_y, _hgr_t_bit, _hgr_t_col, _hgr_t_font, _hgr_t_n, _hgr_t_s
-.importzp ptr1, tmp1, tmp2, tmp3
+.importzp ptr1, tmp1, tmp2
 curmask = tmp2
-curbits = tmp3
 
 .segment "CODE"
 _hgr_blit_glyph8:
-; Row at a time: the 7 glyph pixels become bits bit..bit+6 of the 14-bit span
-; at columns g_col / g_col+1 (left = row << bit, right = row >> (7-bit)), ORed
-; in as two bytes. ~350 cycles per glyph against ~2 500 for the old
-; pixel-by-pixel pen walk.
-        ldx _hgr_g_y          ; current physical scanline
-        txa
-        clc
-        adc #8
-        sta tmp1              ; physical end, modulo 256
+; X walks physical scanlines and Y walks the eight source rows. Save Y
+; only for nonempty rows that borrow it for the pointer and shift count.
+        ldx _hgr_g_y
+        ldy #0
 @rowloop:
-        txa
-        sec
-        sbc _hgr_g_y
-        tay                    ; source row = (physical - top), 0..7
         lda (_hgr_g_glyph),y
         beq @next
+        sty tmp1
         ; Y builds the destination pointer without disturbing the glyph A.
         ldy _hgr_rowlo,x
         sty ptr1
@@ -40,30 +31,29 @@ _hgr_blit_glyph8:
         ldy #0
         sty curmask           ; high byte
         ldy _hgr_g_bit
-        beq @shifted
+        ; Shift one extra place so the upper byte starts at pixel 7.
+        ; The final LSR restores bits 0..6 and clears the palette bit.
 @shift: asl a
         rol curmask
         dey
-        bne @shift
-@shifted:
-        sta curbits           ; shifted 16-bit span, low byte
+        bpl @shift
         ldy _hgr_g_col
-        and #$7F
+        lsr a
         beq @right
         ora (ptr1),y
         sta (ptr1),y
-@right: lda curbits
-        asl a                 ; C = span bit 7
-        lda curmask
-        rol a                 ; span bits 7..13 -> next column
+@right: lda curmask
         ; An 8-bit row shifted by at most six occupies at most 14 bits:
         ; these upper seven bits cannot contain the palette bit.
-        beq @next             ; also keeps column 40 untouched (bit = 0 there)
+        beq @restore          ; also keeps column 40 untouched (bit = 0 there)
         iny
         ora (ptr1),y
         sta (ptr1),y
+@restore:
+        ldy tmp1
 @next:  inx
-        cpx tmp1
+        iny
+        cpy #8
         bne @rowloop
         rts
 

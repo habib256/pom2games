@@ -1,5 +1,330 @@
 # Current cc65 measurements
 
+## HGR and DHGR results for 834 programs
+
+The same cc65 2.18 `-Oirs` fixtures ran with matching emulators and ROMs.
+The first comparison starts at `9cc9e50`. The second starts at the end
+of the [first 834-program pass](#first-pass-across-834-programs).
+
+| Metric | Lower vs `9cc9e50` | Same | Higher | Lower vs first pass | Same | Higher |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Cycles | 675 | 157 | 2 | 115 | 719 | 0 |
+| Loaded bytes | 735 | 99 | 0 | 102 | 732 | 0 |
+| RAM | 238 | 596 | 0 | 0 | 834 | 0 |
+| Zero page | 146 | 688 | 0 | 0 | 834 | 0 |
+| C stack peak | 83 | 751 | 0 | 53 | 781 | 0 |
+| Hardware stack peak | 233 | 601 | 0 | 42 | 792 | 0 |
+
+All 16 frame budgets pass. The reference tightens 426 measurements
+without raising any limits. Each example below is a separate linked
+program. Adding the byte savings would count shared routines repeatedly.
+
+| Benchmark | First pass cycles | Current cycles | Loaded bytes saved |
+| --- | ---: | ---: | ---: |
+| `hgr_tile_restore_full` | 156,834 | 149,178 | 421 |
+| `hgr_tile_restore_bad_id` | 18,281 | 15,377 | 421 |
+| `hgr_tile_background` | 5,221 | 5,106 | 37 |
+| `gfx_dhgr_mono_line_shallow` | 199,845 | 55,356 | 257 |
+| `gfx_dhgr_mono_ellipse_wide` | 496,541 | 203,347 | 232 |
+| `gfx_dhgr_color_line_shallow` | 47,595 | 30,019 | 340 |
+| `gfx_dhgr_color_ellipse_full` | 240,000 | 160,138 | 337 |
+| `dhgr_clear` | 109,825 | 102,155 | 7 |
+| `dhgr_clear_rows192` | 136,337 | 133,621 | 14 |
+| `gfx_cursor_long` | 200,198 | 195,010 | 28 |
+| `gfx_glyph_origin` | 1,077 | 1,028 | 28 |
+| `hgr_rows_cold` | 3,901 | 3,783 | 0 |
+
+The DHGR cases use the matching monochrome or colour vector list.
+The [gfx tests](../lib/gfx/README.md) also execute the generic callback
+path on both backends. HGR tile restoration reads the map twice for
+counts below 256, validating the whole region before writing any pixels.
+The two CPU models each matched 503,429 source reads and 405,904 screen
+writes in order across 1,828 calls.
+
+The two slower programs against `9cc9e50` remain unchanged from the
+first pass. The raw point pair takes two extra cycles. The VBL loop
+takes eleven extra cycles including the wait and still spans two refreshes.
+
+Fourteen application builds were compared with the first pass. Robot
+Station and DHGR Action each save 14 resident bytes, and the DHGR demo
+saves 7. ChromaBreak uses the seven bytes released by the new clear
+routine as padding to keep its rendering tables at $B47A. The other
+ten main binaries keep their sizes.
+
+## First pass across 834 programs
+
+The same cc65 2.18 `-Oirs` fixtures run against `9cc9e50`, the library
+at the end of the 820-case pass, and the first 834-case build. The compiler,
+emulators and ROMs match. There are 512 NMOS 6502 cases and 322 Apple IIe
+cases, including nine PAL cases. The 14 additional programs cover eight
+raw DHGR transfers, four cursor jumps and two two-pixel diagonals.
+
+| Metric | Lower vs `9cc9e50` | Same | Higher | Lower vs previous pass | Same | Higher |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Cycles | 675 | 157 | 2 | 290 | 544 | 0 |
+| Loaded bytes | 735 | 99 | 0 | 338 | 496 | 0 |
+| RAM | 238 | 596 | 0 | 132 | 702 | 0 |
+| Zero page | 146 | 688 | 0 | 0 | 834 | 0 |
+| C stack peak | 52 | 782 | 0 | 19 | 815 | 0 |
+| Hardware stack peak | 193 | 641 | 0 | 22 | 812 | 0 |
+
+Each row below measures one linked program, including C arguments.
+The bytes saved are relative to the previous pass. Shared code appears
+in many programs, so adding the savings would count it more than once.
+
+| Benchmark | Previous cycles | Current cycles | Loaded bytes saved |
+| --- | ---: | ---: | ---: |
+| `hgr_tile_init_one` | 12,685 | 10,944 | 1 |
+| `hgr_diagonal_cold` | 29,237 | 28,865 | 6 |
+| `hgr_line_slope_shallow` | 14,269 | 13,712 | 6 |
+| `hgr_rect` | 4,421 | 4,409 | 3 |
+| `hgr_field_pad` | 11,379 | 11,354 | 13 |
+| `gfx_circle_wide` | 81,086 | 53,306 | 441 |
+| `gfx_ellipse_full` | 104,269 | 100,350 | 41 |
+| `gfx_dhgr_mono_ellipse_wide` | 557,809 | 496,541 | 53 |
+| `gfx_dhgr_mono_line_short` | 1,185 | 828 | 18 |
+| `gfx_dhgr_color_line_short` | 1,233 | 881 | 16 |
+| `dhgr_span` | 2,068 | 2,040 | 6 |
+| `dhgr_block` | 4,517 | 3,393 | 56 |
+| `dhgr_block_read` | 4,881 | 3,761 | 56 |
+| `dhgr_transfer_read_tall` | 51,653 | 36,646 | 56 |
+| `dhgr_sprite_partial` | 8,415 | 6,542 | 35 |
+| `dhgr_spr_merge_disjoint22` | 28,778 | 24,084 | 160 |
+| `dhgr_spr_vbl_move` | 21,759 | 21,739 | 160 |
+| `dhgr_cursor_move` | 7,761 | 6,141 | 160 |
+| `dhgr_cursor_gap_down` | 284,998 | 40,134 | 160 |
+
+All 16 absolute budgets pass. The checked reference tightens 1,138
+existing values and adds 14 cases. No previous reference value was
+raised. The two longer timings against `9cc9e50` are unchanged from the
+previous pass. `hgr_point_raw_pair` takes 159 instead of 157 cycles and
+`hgr_loop_vbl` takes 34,054 instead of 34,043, including the wait for
+vertical blank.
+
+The native tests also compare memory access order with and without
+periodic VIA interrupts. Without interrupts all 3,346 calls in each of
+the three transfer modes and all 2,520 spans improve on each CPU.
+With interrupts, individual timings vary with the interrupts serviced.
+The total cycles per CPU still fall in each mode.
+
+| With periodic IRQs | `9cc9e50` cycles | Current cycles | Longer calls per CPU |
+| --- | ---: | ---: | ---: |
+| Write | 16,354,568 | 13,105,068 | 131 |
+| Read | 19,932,982 | 16,793,056 | 132 |
+| Masked | 38,972,180 | 33,955,231 | 358 |
+| Span | 19,060,728 | 18,379,183 | 35 |
+
+The [projection](../lib/perspective/README.md) and
+[Verlet](../lib/physics/README.md) suites are separate from these 834
+programs. Run the full benchmark and native memory checks from the
+repository root.
+
+```sh
+python3 dev/bench/run.py --dhgr --check --out /tmp/graphics-current.json
+python3 dev/tests/test_dhgr_transfer_native.py --reference 9cc9e50 --negative
+python3 dev/tests/test_dhgr_span_native.py --reference 9cc9e50 --negative
+```
+
+To measure the earlier library with the current fixtures and tools, use
+a temporary directory. This leaves the working tree and baseline intact.
+
+```sh
+ref=$(mktemp -d)
+git archive 9cc9e50 dev/lib dev/cc65 | tar -xf - -C "$ref"
+ln -s "$PWD/dev/tests" "$ref/dev/tests"
+ln -s "$PWD/dev/tools" "$ref/dev/tools"
+python3 - "$ref/dev" --dhgr --out "$ref/previous.json" <<'PYREF'
+from pathlib import Path
+import sys
+sys.path.insert(0, 'dev/bench')
+import run as runner
+import test_hgr
+test_hgr.DEV = runner.DEV = Path(sys.argv.pop(1))
+runner.main()
+PYREF
+```
+
+## Previous 820-case pass
+
+The same 820 programs were built and run with cc65 2.18 `-Oirs` against the
+library at `9cc9e50`, the intermediate sprite and table changes described
+below, and the end of that pass. The runner, ROMs and emulators match
+across runs. The suite includes 512 NMOS cases and 308 IIe cases,
+including nine PAL cases. Timings include C arguments.
+
+| Metric against `9cc9e50` | Lower | Unchanged | Higher |
+| --- | ---: | ---: | ---: |
+| Cycles | 563 | 255 | 2 |
+| Loaded bytes | 630 | 190 | 0 |
+| RAM | 197 | 623 | 0 |
+| Zero page | 146 | 674 | 0 |
+| C stack peak | 33 | 787 | 0 |
+| Hardware stack peak | 170 | 650 | 0 |
+
+The intermediate build includes the earlier sprite and table changes.
+Relative to it, 508 timings improved, 311 stayed level and
+606 binaries shrank. The second pass tightened 2,174 values in the
+799 existing cases and added 21 cases. Each row below measures one linked program.
+Savings against `9cc9e50` include shared code and tables, so adding
+the rows would double-count some savings.
+
+| Benchmark | `9cc9e50` cycles | Intermediate cycles | Final cycles | Loaded bytes saved |
+| --- | ---: | ---: | ---: | ---: |
+| `hgr_rows_cold` | 6,921 | 6,921 | 3,901 | 5 |
+| `hgr_rows_cold_fixed` | 5,385 | 5,385 | 2,205 | 20 |
+| `hgr_page_flip` | 4,661 | 4,661 | 3,141 | 41 |
+| `hgr_line_slope_shallow` | 15,926 | 15,927 | 14,269 | 127 |
+| `hgr_byte_rect` | 7,081 | 7,081 | 6,504 | 2 |
+| `hgr_plot` | 249 | 249 | 194 | 49 |
+| `hgr_point_cold` | 15,681 | 12,187 | 9,178 | 49 |
+| `hgr_point_c_pair` | 501 | 500 | 394 | 37 |
+| `hgr_point_raw_pair` | 157 | 159 | 159 | 67 |
+| `hgr_point_mixed` | 659 | 658 | 552 | 11 |
+| `hgr_bitmap_solid` | 6,285 | 4,130 | 4,130 | 58 |
+| `hgr_sprite7_full_set` | 172,849 | 171,802 | 171,354 | 44 |
+| `hgr_preshift_phase6` | 2,114 | 1,939 | 1,909 | 124 |
+| `hgr_inflate_wide_blue` | 84,083 | 76,503 | 64,880 | 23 |
+| `hgr_damage_reverse_chain` | 18,485 | 18,485 | 7,816 | 154 |
+| `hgr_hud8_digit` | 2,113 | 2,113 | 1,328 | 176 |
+| `hgr_hud_right_tail` | 4,597 | 4,597 | 2,684 | 127 |
+| `hgr_hud8_right_tail` | 2,247 | 2,247 | 1,306 | 217 |
+| `hgr_tile_restore_full` | 168,856 | 168,856 | 156,840 | 93 |
+| `hgr_game_compact` | 14,593 | 14,315 | 12,906 | 306 |
+| `gfx_ellipse_full` | 136,250 | 136,340 | 104,269 | 222 |
+| `gfx_circle_large` | 158,827 | 158,697 | 122,208 | 180 |
+| `gfx_dhgr_mono_line_shallow` | 283,625 | 283,625 | 230,506 | 83 |
+| `gfx_dhgr_mono_ellipse_wide` | 686,788 | 686,788 | 557,809 | 170 |
+| `dhgr_bit_rect_full` | 237,115 | 237,115 | 225,320 | 45 |
+| `dhgr_clear` | 112,391 | 112,391 | 109,825 | 1 |
+| `dhgr_text` | 31,658 | 31,658 | 28,666 | 17 |
+| `t80_fill_edge` | 11,107 | 11,107 | 215 | 11 |
+
+The seven compact game phases take 12,706–13,000 cycles. After
+reserving 6,000 cycles for logic, audio and interrupts, the tightest
+phase leaves 15,060 cycles in two NTSC refreshes or 21,560 in PAL.
+All 16 absolute budgets pass. The loop that waits for vertical blank
+(`hgr_loop_vbl`) measures 34,043 → 34,051 → 34,054 cycles including the
+wait. It stays at two refreshes. The native point pair takes two more cycles than
+`9cc9e50` and matches the intermediate build.
+
+Compared with the intermediate build, one program grows. The
+`hgr_point_mixed` fixture links both C point operations and both
+internal assembler entries. It grows by 14 bytes and drops from
+658 to 552 cycles. Restricting the same program to the two C operations
+saves 12 bytes and takes 394 instead of 500 cycles. Calling just the
+two native entries saves 42 bytes at the same 159 cycles.
+
+The [DHGR span tests](../lib/hgrc/README.md#dhgr-clearing-with-irq-servicing)
+also time 2,520 native calls on each CPU. All are faster with interrupts
+disabled. When a periodic interrupt is injected, 42 calls per CPU take
+longer. The total including interrupts drops by 564,532 cycles per CPU.
+
+The checked reference tightens 2,585 existing metric values relative to
+`9cc9e50` without increasing any of them. The 27 new cases cover six
+bitmap and byte sprite calls, five point cases, six right-aligned HUD updates on page 2,
+four line slopes, four DHGR colour positions and cold/warm row setup
+with `HGRC_ROWLO_FIXED`.
+
+## Whole programs
+
+Sizes below are the main linked `.bin` files in bytes, excluding disk
+packaging. Each clean build used the same cc65 installation and the
+default target profile. The starting column includes the earlier sprite
+and table changes. The previous column is the end of the 820-case pass.
+The last column reports the additional bytes saved in this pass.
+All 14 targets passed `make test`. The longer CUTROPE test also covered
+all 25 levels, with the most expensive tick at 30,564 cycles against a
+33,000-cycle limit.
+
+| Target | Starting bytes | Previous bytes | Current bytes | Saved this pass |
+| --- | ---: | ---: | ---: | ---: |
+| `games/snake` | 9,735 | 9,707 | 9,694 | 13 |
+| `games/light3dball` | 10,642 | 10,582 | 10,582 | 0 |
+| `games/robotspacestation` | 22,203 | 22,137 | 22,070 | 67 |
+| `games/chromabreak` | 23,279 | 23,279 | 23,279 | 0 |
+| `games/cutrope` | 12,200 | 12,183 | 12,166 | 17 |
+| `games/dirtbike` | 13,714 | 13,697 | 13,697 | 0 |
+| `demos/hgr` | 7,898 | 7,682 | 7,679 | 3 |
+| `demos/dhgr` | 8,257 | 8,069 | 7,622 | 447 |
+| `demos/dhgr_action` | 11,203 | 11,202 | 11,165 | 37 |
+| `demos/perspective` | 6,770 | 6,651 | 6,611 | 40 |
+| `demos/catapult` | 10,593 | 10,574 | 10,557 | 17 |
+| `demos/halfpipe` | 8,557 | 8,540 | 8,525 | 15 |
+| `demos/lander` | 8,923 | 8,906 | 8,892 | 14 |
+| `demos/rope` | 6,585 | 6,568 | 6,551 | 17 |
+
+Chromabreak returns seven bytes to its placement reserve. Its linker
+assertions keep the renderer, tables and variables at `$8924`, `$B47A`
+and `$BBDC`. Rope and Catapult include multiplication after the video
+timing code so their 13-cycle polls fit within one page. The placement
+assertions remain active. The Robot Space Station and Chromabreak
+overlays remain at 10,775 and 1,869 bytes.
+
+## HGR sprites and lookup tables
+
+This first pass compared `9cc9e50` with the intermediate build using the
+same cc65 2.18 `-Oirs` toolchain, II+ emulator and benchmark calls. They
+include the C arguments and calls. Loaded sizes refer to isolated linked
+programs. A program using multiple entries can share tables and kernels.
+
+| Case | Previous cycles | First pass cycles | Loaded bytes saved |
+| --- | ---: | ---: | ---: |
+| `hgr_bitmap_{set,clear,xor}_phase0..6` | 5,628–6,013 | 3,966–4,511 | 53 |
+| `hgr_bitmap_empty` | 4,613 | 3,602 | 53 |
+| `hgr_bitmap_solid` | 6,285 | 4,130 | 53 |
+| `hgr_bitmap_cold` | 15,971 | 12,456 | 53 |
+| `hgr_sprite7_clip` | 435 | 387 | 40 |
+| `hgr_sprite7_eight_rows` | 2,123 | 2,050 | 40 |
+| `hgr_sprite7_full_set` | 172,849 | 171,802 | 40 |
+| `hgr_preshift_phase0` | 1,919 | 1,743 | 120 |
+| `hgr_preshift_phase6` | 2,114 | 1,939 | 120 |
+| `hgr_preshift_general_cold` | 17,436 | 14,096 | 59 |
+| `hgr_masked_generic_draw` | 2,813 | 2,732 | 26 |
+| `hgr_masked_generic_save` | 1,712 | 1,639 | 26 |
+| `hgr_inflate_sprite_white` | 10,608 | 9,794 | 21 |
+| `hgr_inflate_blit_1` | 13,523 | 12,372 | 109 |
+| `hgr_masks_cold` | 4,520 | 1,976 | 10 |
+| `hgr_phases_cold` | 4,440 | 1,978 | 6 |
+| `hgr_scene_cold` | 29,671 | 23,195 | 36 |
+
+The [packed bitmap kernel](../lib/hgrc/README.md#packed-bitmaps) uses
+25.0–29.9% fewer cycles across the 21 mixed 16×8 calls. It saves one
+zero-page byte and reduces the hardware stack peak from eight to six bytes.
+The byte blitter keeps the scanline in X, sharing row setup between SET
+and CLEAR. XOR-only preshifted clients omit both modes. The ×2 blitter
+reuses its caller's arguments, reducing its C-stack peak from 14 to eight
+bytes. All three independent x/7 builders together use 105 code bytes,
+down from 130. The optional folded builder uses 60, down from 74.
+
+The six added cases use x=31 and width 8. They measure an empty height,
+a start just below the screen and an eight-row SET draw for both entries.
+Code and data alignment can change cycle counts when a 6502 branch or
+indexed load crosses a 256-byte page. Across 121 targeted cases, all
+binaries shrink, 111 timings improve and ten stay equal. Run the same selection on the current build with
+
+```sh
+python3 dev/bench/run.py --check \
+  --only hgr_bitmap_,hgr_sprite7,hgr_inflate_,hgr_preshift_,hgr_masked_,hgr_columns_,hgr_masks_,hgr_phases_,hgr_scene_cold,hgr_hud_cold,hgr_diagonal_cold,hgr_rect_cold
+```
+
+The wider check covers 505 distinct programs and all 16 frame budgets.
+Compared with the first bitmap pass, 375 programs shrink, 130 retain
+their loaded size and none require more RAM, zero page or stack space.
+The seven compact game phases save 270–291 cycles per frame. Of the 505
+timings, 239 improve, 227 stay equal and 39 increase. The largest relative
+increase is `hgr_damage_one` at 5,754 cycles versus 5,694 (+1.05%).
+The largest absolute increase is `hgr_hud_warm` at 28,096 versus 27,977
+(+0.43%). Both stay within the existing limits. The reference update
+tightens 667 existing limits and adds six cases without raising a limit.
+
+```sh
+make bench-check
+python3 dev/bench/run.py --check --dhgr \
+  --only hgr_loop_vbl,hgr_game_compact_pal,hgr_isolated_damage_pal,hgr_game_compact_phase,hgr_tile_background_pal
+```
+
+## Earlier measurements
+
 Second November 6 audit (through 11:00 Réunion), **seven optimization
 series**, source `87bdf89` versus `bc489d8`: **793 passing cases and 16
 frame budgets**. 217 timings improve, 570 stay equal and six have documented
@@ -11,7 +336,7 @@ identity exactly. Complete HGR/DHGR suites pass on the frozen final source;
 tools and affected games pass too. A clean rebuild reproduces every tracked
 disk and all 18 WOZ pairs. See [the consolidated audit](HISTORY.md#bilan-du-chantier-jusquà-11-h--6-novembre-2026).
 
-Selected current measurements, including C arguments/calls:
+Selected measurements from that audit include C arguments and calls.
 
 | Case | Cycles | Loaded bytes | RAM bytes |
 | --- | ---: | ---: | ---: |
@@ -26,8 +351,8 @@ Selected current measurements, including C arguments/calls:
 | `hgr_hud8_same` | 265 | 3,251 | 340 |
 
 The session summaries and implementation narratives below record intermediate
-measurements. The table and consolidated audit above describe the current
-source; `baseline.json` retains the tightened regression references.
+measurements. The table and consolidated audit above describe the November 6
+source. `baseline.json` retains the tightened regression references.
 
 The thirty-seventh-session gate passes **793 cases and 16 frame budgets**:
 **25 HUD8 clients save 12 CODE/loaded bytes and two RAM bytes and accelerate**;
@@ -991,21 +1316,6 @@ reversed **918 instead of 1,175**, clipped **912 instead of 1,181**.
 The full-height vertical takes **11,302 instead of 11,401**, reversed
 **11,311 instead of 11,485**, clipped **11,312 instead of 11,492**. Point
 spans take **479 / 441 cycles** (549 / 525). Every direct axis case improves.
-
-Packed MSB-first bitmap blits (`hgr_blit`, 16×8 pixels) now take
-**5,686–6,071 cycles** across SET/CLEAR/XOR and phases 0/3/6. The native
-argument/clipping entry saves **193 loaded bytes** in isolated clients
-and reduces C-stack use from **10 to 7 bytes**, with unchanged RAM, zero
-page and hardware stack. It keeps the original source stride using
-`((width-1)>>3)+1` after rejecting zero width. The bottom/right-clipped
-XOR takes **930 instead of 1,206 cycles**; empty/solid bitmaps take
-**4,671/6,343**, previously 4,925/6,597.
-
-The earlier kernel changes used a sentinel bit in the source shift
-register and `ptr2`'s high byte as the source index, saving six code bytes
-and one zero-page byte. Sharing mode stores and stopping before a final
-refill had already saved eight code bytes. These kernels are unchanged
-by the native-entry conversion.
 
 Byte rectangles traverse each row backwards, using Y as both the offset
 and loop counter. Pairs take 19 instead of 21 cycles and an odd width

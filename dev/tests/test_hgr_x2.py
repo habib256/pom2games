@@ -4,7 +4,10 @@ from pathlib import Path
 import tempfile
 import test_hgr
 
-SIZES = [(1, 128), (1, 255), (3, 16), (8, 8), (128, 1), (255, 2)]
+# At width 128 the output index wraps on the last pair of bytes.
+# Neighbouring widths exercise both sides of that boundary across rows.
+SIZES = [(1, 128), (1, 255), (3, 16), (8, 8), (128, 1), (255, 2),
+         (127, 3), (128, 3), (129, 3)]
 
 
 def inflated(w, h, color):
@@ -25,6 +28,8 @@ def inflated(w, h, color):
 
 
 def check(work):
+    conversions = 6 * len(SIZES)
+    last = conversions + 7
     entries = ','.join('{%du,%du}' % size for size in SIZES)
     source = work / 'x2.c'
     source.write_text('''#include "hgr.h"
@@ -50,19 +55,19 @@ int main(void) {
     hgr_inflate_x2(source,0u,255u,1u,output+1);
     hgr_inflate_x2(source,255u,0u,1u,output+1);
     hgr_inflate_x2(source,255u,255u,1u,output+1);
-    scene=36u; apple2_getkey();
+    scene=c*6u; apple2_getkey();
     for (color=0; color<6u; ++color) {
         hgr_set_draw_page(1u); hgr_clear(42u);
         hgr_set_draw_page(2u); hgr_clear(42u);
         hgr_blit_x2(14u,180u,source,3u,16u,color,HGR_SET);
-        scene=37u+color; apple2_getkey();
+        ++scene; apple2_getkey();
     }
     hgr_set_draw_page(2u); hgr_clear(42u);
     hgr_set_draw_page(1u);
     hgr_blit_x2(0u,0u,source,255u,255u,1u,HGR_SET);
     hgr_blit_x2(65535u,0u,source,3u,16u,1u,HGR_SET);
     hgr_blit_x2(0u,192u,source,3u,16u,1u,HGR_SET);
-    scene=43u;
+    ++scene;
     for (;;) {}
     return 0;
 }
@@ -70,35 +75,35 @@ int main(void) {
     disk = test_hgr.build(work, source)
     labels = test_hgr.a2test.labels(work / 'test.lbl', strip=True)
     steps = ['wait:1100']
-    for scene in range(44):
+    for scene in range(last + 1):
         steps += [labels.peek('scene'),
-                  labels.peek('output', 2042) if scene < 37 else 'peek:2000:16384']
-        if scene < 43:
+                  labels.peek('output', 2042) if scene <= conversions else 'peek:2000:16384']
+        if scene < last:
             steps += ['key: ', 'wait:60']
     data = test_hgr.a2test.run(disk, steps).data
     pos = 0
-    for scene in range(44):
+    for scene in range(last + 1):
         assert data[pos] == scene, ('fixture did not finish', scene, data[pos])
         pos += 1
-        size = 2042 if scene < 37 else 16384
+        size = 2042 if scene <= conversions else 16384
         actual = data[pos:pos + size]
         pos += size
-        if scene < 36:
+        if scene < conversions:
             w, h = SIZES[scene // 6]
             pixels = inflated(w, h, scene % 6)
             expected = b'\xA5' + pixels + b'\xA5' * (2041 - len(pixels))
-        elif scene == 36:
+        elif scene == conversions:
             expected = b'\xA5' * size
         else:
             expected = bytearray([42]) * size
-            if scene < 43:
-                pixels = inflated(3, 16, scene - 37)
+            if scene < last:
+                pixels = inflated(3, 16, scene - conversions - 1)
                 for row in range(12):
                     start = 8192 + test_hgr.offset(180 + row) + 2
                     expected[start:start + 6] = bytes(v | 42 for v in pixels[row * 6:row * 6 + 6])
         assert actual == expected, ('x2 pixels or guards', scene)
     assert pos == len(data)
-    print('cc65 x2: 36 conversions, six colours, 510-byte strides, guards, invalid sizes and clipped page-2 blits OK.')
+    print(f'cc65 x2: {conversions} conversions, six colours, 510-byte strides, guards, invalid sizes and clipped page-2 blits OK.')
 
 
 if __name__ == '__main__':

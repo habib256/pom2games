@@ -26,6 +26,12 @@ the rightmost argument arrives in A or A/X, the others on the C stack. A
 one-byte result is in A, with X=0. From assembly, use the
 kernel's contract rather than assuming the other C arguments are in registers.
 
+Generic lines, circles and ellipses use cc65's callee-saved `regbank`.
+Each routine saves the bytes it borrows in its private C frame and restores
+them before return. Custom assembly backends must preserve register variables
+across calls, just as a cc65 function does. They can still overwrite all
+volatile `ptr1..ptr4` and `tmp1..tmp4` bytes.
+
 The drawing primitives share their parameters and their scratch; they
 are not reentrant and must not be called from an IRQ. An
 application IRQ handler must preserve the registers and ZP it
@@ -34,12 +40,12 @@ uses, without calling these primitives or changing their banks.
 | Family | State effect and caller obligation |
 |---|---|
 | HGR C | Tables built on demand; drawing on the chosen page; no implicit VBL wait |
-| gfx lines | HGR: ASM kernel; DHGR: native generic Bresenham (`gfx_line.s`, `HGRC_GENERIC_VECTOR_SRCS`) selected explicitly at link time; no dynamic allocation |
+| gfx lines | Select one of `HGRC_VECTOR_SRCS` (HGR), `HGRC_DHGR_MONO_VECTOR_SRCS` (560 dots), `HGRC_DHGR_COLOR_VECTOR_SRCS` (140 cells) or `HGRC_GENERIC_VECTOR_SRCS` (custom callbacks). The two DHGR kernels reuse the five input bytes and cc65 scratch. |
 | HGR C ASM kernels | Prepare all tables with `hgr_build_tables` before direct access; Light3dball's native renderer follows this contract |
 | Included HGR ASM | `.ifref` requires the references before the include; scratch possibly aliased; kernel bounds must be respected |
 | DHGR | I state preserved; exit in main RAM; displayed page preserved unless explicitly presented |
-| `dhgr_clear` | Both banks, holes included; IRQs masked one 256-byte page at a time (~1,750 cycles; ~114,000 in all) |
-| `dhgr_clear_rows` | Visible lines; main banks and IRQ mask restored between lines; kernel <1,300 cycles per line |
+| `dhgr_clear` | Fills both banks including holes in 102,155 cycles. Only the auxiliary writes for one 256-byte page mask IRQs |
+| `dhgr_clear_rows` | Visible lines only. Restores main writes and the IRQ mask before the main half of each line. Kernel <1,300 cycles per line |
 | Saved sprites | Restore before changing the background or redefining a shape; keep one background per page |
 | DHGR compositor (`dhgr_spr_*`, `dhgr_cursor`) | Opt-in `HGRC_DHGR_SPR_SRCS`; each changed byte of the area written once with its final value; IRQs masked only around each group's two aux stores (~30 cycles); borrowed canvas used only inside the update; invalidate background changes in the area; overlay hidden while the screen outside the area changes |
 | DHGR compositor, two pages (`DHGR_SPR_DOUBLE`) | Updates store only into the hidden (draw) page, each byte once; `dhgr_spr_present` flips at a VBL edge (bounded wait, IRQs enabled on the //c) and swaps the draw page; start with draw page ≠ shown page and invalidate the area |
@@ -107,10 +113,14 @@ After an outside write into the box, invalidate that page's history.
 A value that is too wide is rejected with 255, without changing the field. The legacy
 `hgr_putu_field` API keeps no history and allows its old overflow to the right.
 Double buffering keeps both values and digit contents separately.
+On a cached increase by one or two the renderer propagates the carry in
+a temporary buffer. It validates the whole suffix before writing pixels
+or updating that page. Other value changes use full conversion.
 
-The HGR tables keep their format and address; the flip is unrolled
-over eight groups of lines, with no scratch change. The fixed-base strategy
-is tested as a prototype, without changing the contract of the current ASM kernels.
+The mutable HGR row tables keep their format. A page flip updates all 192
+high bytes by computing the 32 distinct results once and storing each in
+six rows. The kernel preserves Y and cc65 scratch. The fixed-base prototype
+is tested separately.
 
 The maximum number of sprites can be set with `HGR_SPR_MAX` (1..8).
 Compile the application and its library with the same value; the default
@@ -202,7 +212,7 @@ Options of this kind (measurements: hgrc bench, or the commit that introduced th
 
 | Option | Module | Effect of the option (against the default) | Programs |
 |---|---|---|---|
-| `HGRC_X7_FOLDED` | hgrc `hgr_columns.s` | One 74 B builder instead of 130 B for three; always reserves all three tables (841 B BSS, −2 B if all are used). Compared with the default grouped builders, current cold HUD/scene calls save 56 code bytes and 2,633/2,618 cycles. A two-table diagonal saves 14 code bytes but costs +279 B BSS and +1,652 cold cycles. | none (bench `*_x7folded`) |
+| `HGRC_X7_FOLDED` | hgrc `hgr_columns.s` | Builds all three tables in 60 code bytes and 841 B BSS. With all three tables this saves 45 code bytes and 2 B BSS. The cold HUD saves 90 cycles and the cold scene costs 22 more in the benchmark builds. A two-table diagonal saves 9 code bytes at a cost of 279 B BSS and 2,013 cold cycles. | none (bench `*_x7folded`) |
 | `HGR_PAGES_ORA` | `hgr_pages.inc/.asm` | No `hgr_hi2` (−192 B BSS); +2 cycles per line read, ~4 per site on page selection | light3dball (dirtbike: default) |
 | `HGR_LINE_DIV7` / `HGR_LINE_MOD7` | `hgr_line.asm` | Two reads from the program's 256 B tables instead of two 32 B tables and a correction; use it when the program already has these tables | dirtbike |
 | `HGR_FULL_WIDTH_TABLES` | `hgr_plot_tables.inc` | Columns 0..279 instead of 0..255: +48 B of tables; required by `hgr_plot16`/`hgr_line16` | logo |
@@ -254,7 +264,7 @@ Options of this kind (measurements: hgrc bench, or the commit that introduced th
 | `apple2tone.s` (object) | `apple2c` | `a2_tone` alone, in place of `apple2game_asm.s`: 24 B instead of 131 | robotspacestation |
 | `apple2fmfile.s` (object) | `apple2c` | `a2_fm_load` / `a2_fm_save` alone (whole binary files, error codes), in place of `apple2dos_asm.s` + `apple2dosbin.s`: 570 B code + 36 B variables against ~300 B code + 298 B BSS | snake |
 | `CRT0_ZP_SAVE` | `dev/cc65/crt0_prodos.s` | Zero-page bytes saved for the way back to ProDOS (default `$50`: `$00-$4F`; 256 = all): −176 B of RAM | chromabreak, wargalagaii, robotspacestation, mbtracker (default) |
-| `HGRC_ROWLO_FIXED` | hgrc `hgr_build_rows.s` | `_hgr_rowlo` is `hgr_fixed_rows.s`'s constant table: −192 B BSS, −5 B, 1,344 cycles less to build (a program that does not link the fixed table would load 192 B more) | light3dball |
+| `HGRC_ROWLO_FIXED` | hgrc `hgr_build_rows.s` | Shares the immutable low bytes, saving 192 B BSS, 20 code bytes and 1,696 cold cycles. If the fixed rows were absent, their two tables add 384 loaded bytes. | light3dball |
 | `AUXMEM_CHUNK_NATIVE` | `apple2/auxmem.asm` | `aux_fetch_chunked` / `aux_store_chunked` through an 18-byte zero-page loop instead of the ROM's AUXMOVE: 45.4 → 18.5 cycles a byte on a //e (64-byte chunks), +18 B of zero page | wargalagaii, mbtracker |
 | `HGR_SCANLINE_HI2` / caller's `hgr_lo` | `hgr_scanline_ram.asm` | The boot loop also fills `hgr_hi2` (+9 B there, no resident `hgr_pages_init`: −17 B) / the tables are the caller's own | dirtbike, wargalagaii |
 | `FM_RETRY_HOOK` | `apple2/fm.asm` | `fm_bload_retry`: the program's routine after a failed load (message, key; C = 0 tries again): 22 B + the hook | arkabreakout |

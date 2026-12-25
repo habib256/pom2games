@@ -16,15 +16,6 @@ _dhgr_fill_rect:
 valid:
         txa
         jsr _dhgr_prepare_pattern
-        ldy #3
-        lda #140
-        sec
-        sbc (sp),y
-        ldy #1
-        cmp (sp),y
-        bcs clipped
-        sta (sp),y             ; width=min(width,140-x), before multiplying
-clipped:
         ldy #0
         lda (sp),y
         tax                    ; height survives the frame expansion in X
@@ -33,15 +24,22 @@ clipped:
         dec sp+1
 room:
         dec sp                 ; now: spare,height,width,y,x
+        ldy #4
+        lda #140
+        sec
+        sbc (sp),y
         ldy #2
+        cmp (sp),y
+        bcc clipped            ; width=min(width,140-x), kept in A
         lda (sp),y
+clipped:
         asl a
         sta tmp1
         lda #0
         rol a
         asl tmp1
         rol a                  ; A/tmp1 = 16-bit width*4
-        ldy #1
+        dey
         sta (sp),y
         dey
         lda tmp1
@@ -58,7 +56,6 @@ room:
         rol a
         asl tmp1
         rol a                  ; A/tmp1 = 16-bit x*4
-        ldy #4
         sta (sp),y
         dey
         lda tmp1

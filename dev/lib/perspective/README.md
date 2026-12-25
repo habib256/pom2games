@@ -52,7 +52,7 @@ on the last row. The X computation handles the 255→256 transition without a
 This module projects a plane, not an arbitrary 3D scene; it does not scale
 sprites and does not handle depth ordering.
 
-The default native entry occupies **257 code bytes**, with no private RAM,
+The default native entry occupies **223 code bytes**, with no private RAM,
 zero page, tables or self modification. It consumes the five argument bytes
 on every path, returns normalized 0/1 in AX, and shares cc65's `ptr1..ptr4`
 and `tmp1..tmp4`. Output is written only after every check succeeds.
@@ -60,21 +60,27 @@ Its eight-step multiply computes the high byte of the low-X product, then
 adds the high-X contribution. Depths 128..191 carry into the shift-table
 pointer explicitly. Bank selection and the IRQ mask remain unchanged.
 
-Compared with the retained C entry, an isolated linked client saves **456
-loaded bytes**. The x=279, scale=255, shift=0 wrapper takes **631 instead of
-1,543 cycles**; all 7,167 boundary profiles improve by 616..1,002 cycles.
-C stack peaks drop from 15 to five bytes and hardware peaks by two or three,
-with unchanged RAM and zero page. `test_perspective_entry.py` checks **71,680
-public products plus 196,608 parameter-domain calls per CPU**, with independent
-integer arithmetic, output guards, C/hardware stack restoration, IRQ states
-and bank selection. `--reference PATH` selects the same harness's C entry;
-`--iie` selects the 65C02 and `--out PATH` records identities and snapshots.
-The older rational-camera grid also runs both native and C target entries.
+The screen table pointer lives in adjacent scratch bytes until the
+screen row has been read. The depth check subtracts the depth with
+carry clear after validating the row count. The high byte of X stays
+in the processor's X register through the multiply. This removes 34
+code bytes from the previous native entry and saves 11–44 cycles on
+each of 7,167 boundary calls on both CPUs. Of the 14 additional
+validation profiles, six are faster and eight unchanged.
 
-Centering the rejection return makes all branches short and saves another
-12 code bytes and 2..5 cycles in the 7,167 profiles. Of 14 dedicated early
-rejections, 13 improve; a NULL output costs two extra cycles (167 → 169).
-`test_perspective_bounds.py --invalid` exposes these paths separately.
+For x=279, scale=255 and shift=0 the complete wrapper takes 587 cycles,
+down from 631. In the same fixture the retained C entry takes 1,542.
+The native client saves 490 loaded bytes and 630–1,012 cycles across
+the boundary profiles compared with C. The C stack peak drops from
+15 to five bytes with no additional RAM or zero page.
+
+`test_perspective_entry.py` checks **71,680 public products and 196,608
+parameter-domain calls per CPU** with independent integer arithmetic,
+output guards, C and hardware stack restoration, IRQ states and bank
+selection. `--reference PATH` selects a C or assembly source, `--iie`
+selects the 65C02 and `--out PATH` records identities and snapshots.
+`test_perspective_bounds.py --invalid` reports the extra validation
+profiles separately.
 
 The retained C entry was first simplified as follows:
 After validating the shift, projection adds it once and checks the sum.

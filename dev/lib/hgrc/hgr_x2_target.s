@@ -23,6 +23,10 @@ _hgr_inflate_x2:
         lda (sp),y
         beq done
         sta tmp1
+        cmp #65                 ; width <= 64 implies w*h <= 64*255
+        bcc valid
+        and tmp2
+        bmi done                ; both dimensions >= 128 imply w*h >= 16384
         lda #0
         ldx #8
 product:
@@ -36,7 +40,7 @@ rotate:
         bne product
         cmp #64
         bcs done
-        ldy #3
+valid:  iny
         lda (sp),y
         sta ptr1
         iny
@@ -44,7 +48,7 @@ rotate:
         sta ptr1+1
         lda tmp1
         asl
-        ldy #3
+        dey
         sta (sp),y
         iny
         lda #0

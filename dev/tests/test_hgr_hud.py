@@ -27,7 +27,7 @@ static hgr_hud_field_t field, narrow;
 static const struct { unsigned char page; unsigned value; unsigned char invalidate, clear; } ops[]={'''+
             ','.join('{%d,%d,%d,%d}'%op for op in OPS)+'''};
 int main(void) {
-    unsigned x;
+    unsigned x,prior;
     unsigned char phase,i,n;
     hgr_init();
     for (phase=0;phase<7;++phase) {
@@ -87,6 +87,16 @@ int main(void) {
         if(hgr_hud_putu(&field,10)!=(phase==1 ? HGR_HUD_INVALID : 2)) return 13;
         if(hgr_hud_putu(&field,12)!=(phase==1 ? HGR_HUD_INVALID : 1)) return 14;
         if(hgr_hud_putu(&field,phase==1 ? 9 : 12)!=0) return 15;
+        /* Right-align on page 2. Carry through the whole suffix, including
+         * a leading space for wide fields. A failed +2 must not alter
+         * history, then +1 must hit the last cell at x >= 256. */
+        hgr_set_draw_page(2);
+        x=282u-18u*phase;
+        prior=phase==1 ? 8 : phase==2 ? 98 : phase==3 ? 998 : 9998;
+        if(!hgr_hud_init(&field,x,144,phase) || hgr_hud_putu(&field,prior)!=phase) return 16;
+        if(hgr_hud_putu(&field,prior+2)!=(phase<5 ? HGR_HUD_INVALID : 5)) return 17;
+        if(phase>=5) prior+=2;
+        if(hgr_hud_putu(&field,prior)!=0 || hgr_hud_putu(&field,prior+1)!=1) return 18;
         apple2_getkey();
     }
     return 0;
@@ -96,7 +106,8 @@ int main(void) {
                               .replace('0,177,1','0,185,1').replace('0,0,15','0,0,6')
                               .replace('258u+phase,176','266u+phase,184')
                               .replace('x<=264','x<=272').replace('x,176,1','x,184,1')
-                              .replace('phase<=14','phase<=5'))
+                              .replace('phase<=14','phase<=5')
+                              .replace('282u-18u*phase','280u-8u*phase'))
         pitch, height = (8,8) if args.compact else (18,16)
         origins = 281-height
         widths = 5 if args.compact else 14
@@ -148,6 +159,10 @@ int main(void) {
             pages=[bytearray([0xaa])*8192,bytearray([0x55])*8192]
             for cell,ch in enumerate(('9' if width==1 else '12'.rjust(width))):
                 draw_cell(pages[0],7+cell*pitch,144,ch,height if cell==width-1 else pitch,height)
+            right = 280-height-(width-1)*pitch
+            value = '9'*width if width<5 else '10001'.rjust(width)
+            for cell,ch in enumerate(value):
+                draw_cell(pages[1],right+cell*pitch,144,ch,height if cell==width-1 else pitch,height)
             assert result.dumps[end+width-1]==pages[0]+pages[1],(width,'HUD length/carry/overflow')
     print(f'HGR HUD {height}x{height}: {7*len(OPS)} page-aware updates, seven phases, decimal carry/wrap, invalidation, overflow and colored backgrounds and 70 right/bottom edge glyphs OK.')
     print(f'All {origins} one-cell origins and widths 1..{widths}: division boundaries, digit counts, cached +1/+2 and overflow OK.')

@@ -45,9 +45,19 @@ entry:
     sta _hgr_b_src
     lda #$90
     sta _hgr_b_src+1
-    lda #1
+    lda $1006
     sta _hgr_b_mask
     jsr blit
+    lda _hgr_b_y
+    sta $1007
+    lda _hgr_b_h
+    sta $1008
+    lda _hgr_b_src
+    sta $1009
+    lda _hgr_b_src+1
+    sta $100a
+    lda _hgr_b_w
+    sta $100b
     lda #1
     sta $1003
 @done: jmp @done

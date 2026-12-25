@@ -15,7 +15,11 @@ from test_dhgr_spr import Model, OVBITS, SOURCES, STORE, MARKERS, VIA_IRQ
 
 
 def cases():
-    result = []
+    # Both orders of a large horizontal gap, a one-row offset and two
+    # nonoverlapping row ranges. Match the benchmark geometry with real bits.
+    result = [(0, 20, 4, 31), (76, 20, 4, 31), (0, 20, 4, 31),
+              (76, 150, 4, 31), (0, 20, 4, 31), (76, 20, 4, 31),
+              (0, 21, 4, 31), (0, 0, 0, 0)]
     for width in range(1, 81):
         height = 127//width
         result += [(0, 0, width, height),

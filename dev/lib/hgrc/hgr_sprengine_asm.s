@@ -9,10 +9,9 @@
 .import _hgr_ms_restore_run, _hgr_msu_run, _hgr_ms_block
 .importzp _hgr_ms_x, _hgr_ms_y, _hgr_ms_spr, _hgr_ms_under
 .bss
-pagebit: .res 1
+selected: .res 1              ; bit per slot in this restore/draw pass
 first: .res 1
 id: .res 1
-pool: .res 2
 under: .res 2
 .code
 _hgr_spr_render:
@@ -21,29 +20,15 @@ _hgr_spr_render:
         rts
 initialized:
         lda _spr_drawpage
-        ldx #0
         jsr _hgr_set_draw_page
-        lda #0
-        sta spr_pgbase
-        sta first
-        ldy #0
-        lda #1
-        sta pagebit
-        lda _spr_drawpage
+        ldx #0
+        stx first
+        lda _spr_drawpage       ; initialized to 1 or 2, also the invalidation bit
         cmp #2
-        bne page_selected
-        lda _spr_slots
-        sta spr_pgbase
-        ldy #2
-        lda #2
-        sta pagebit
-page_selected:
-        lda _spr_under,y
-        sta pool
-        lda _spr_under+1,y
-        sta pool+1
-        lda _spr_invalid
-        and pagebit
+        bne :+
+        ldx _spr_slots
+:       stx spr_pgbase
+        and _spr_invalid
         bne dirty
 prefix:
         ldx first
@@ -57,35 +42,48 @@ prefix:
 dirty:
         lda _spr_damage_fn
         ora _spr_damage_fn+1
-        beq ready
+        bne damage
+        lda #$ff                ; default engine redraws the entire suffix
+        bne ready
+damage:
         jsr damage_call
         lda #0
         sta first
+        lda _spr_dirty
 ready:
-        lda pagebit
-        eor #$ff
+        sta selected
+        ldy #0
+        lda _spr_drawpage
+        cmp #2
+        bne :+
+        ldy #2
+:       eor #$ff
         and _spr_invalid
         sta _spr_invalid
-        lda pool
+        lda _spr_under,y
         sta under
-        lda pool+1
+        lda _spr_under+1,y
         sta under+1
+        ; Start on the last slot, not one past the end of the pool.
         ldx _spr_count
+        dex
+        stx id
+        beq restored_pointer
         jsr add_under_n
-        lda _spr_count
-        sta id
+        jmp restored_pointer
 restore:
-        dec id
-        sec
+        dec id                  ; id > first left C=1
         lda under
         sbc _spr_capacity
         sta under
         bcs restored_pointer
         dec under+1
 restored_pointer:
-        jsr is_dirty
+        ldx id
+        lda selected
+        and spr_bits,x
         beq restored
-        lda id
+        txa
         clc
         adc spr_pgbase
         tay
@@ -112,34 +110,25 @@ restored:
         lda id
         cmp first
         bne restore
-        lda pool
-        sta under
-        lda pool+1
-        sta under+1
-        ldx first
-        beq draw_start
-        jsr add_under_n
-draw_start:
-        lda first
-        sta id
+        ; The reverse pass left both id and under at the first slot.
+        ; Walk the very same addresses forwards, including skipped slots.
 draw:
-        jsr is_dirty
-        beq drawn
         ldx id
+        lda selected
+        and spr_bits,x
+        beq drawn
         jsr spr_visible
         beq drawn
         lda _spr_y,x
         sta _hgr_ms_y
         lda _spr_block,x
         sta _hgr_ms_block
-        txa
-        asl
-        tay
+        ; spr_visible left 2*id in Y.
         lda _spr_x,y
         sta _hgr_ms_x
         lda _spr_x+1,y
         sta _hgr_ms_x+1
-        jsr parameters
+        jsr shape_at_y
         jsr _hgr_msu_run
         lda id
         clc
@@ -161,27 +150,17 @@ draw:
         lda _spr_x+1,x
         sta _spr_px+1,y
 drawn:
-        jsr add_under
         inc id
         lda id
         cmp _spr_count
-        bcc draw
-        rts
-is_dirty:
-        lda _spr_damage_fn
-        ora _spr_damage_fn+1
-        bne optional_dirty
-        lda #1
-        rts
-optional_dirty:
-        ldx id
-        lda _spr_dirty
-        and spr_bits,x
-        rts
+        bcs added
+        jsr add_under
+        jmp draw
 parameters:
         lda id
         asl
         tay
+shape_at_y:
         lda _spr_shape,y
         sta _hgr_ms_spr
         lda _spr_shape+1,y
@@ -194,7 +173,7 @@ parameters:
 add_under:
         ldx #1
 ; X positive slots: accumulate the low pointer in A and store it once.
-; All callers discard X; first=0 bypasses this entry in the draw setup.
+; Both callers discard X. The single-slot setup bypasses this loop.
 add_under_n:
         lda under
 @slot:  clc
@@ -212,13 +191,11 @@ _hgr_spr_present:
         lda _spr_dbuf
         beq added
         lda _spr_drawpage
-        ldx #0
         jsr _hgr_set_draw_page
         jsr _hgr_show_page
         lda _spr_drawpage
         eor #3
         sta _spr_drawpage
-        ldx #0
         jmp _hgr_set_draw_page
 _hgr_spr_update:
         jsr _hgr_spr_render

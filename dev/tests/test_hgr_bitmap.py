@@ -27,6 +27,9 @@ def main():
     args = parser.parse_args()
     boxes = [(28+phase, 63, width, 3, 0)
              for phase in range(7) for width in (1, 7, 8, 9, 14, 15, 16, 17)]
+    # 279-x crosses 256 at x=24. A 255-pixel row fits through x=25,
+    # then clips while the next row must still start 32 bytes later.
+    boxes += [(x, 62, 255, 3, 0) for x in range(27)]
     boxes += [(x, 127, width, 3, 0)
               for x in (252, 255, 256, 272, 273, 279) for width in (1, 8, 16, 255)]
     boxes += [(0, 0, 255, 255, 0), (279, 191, 255, 255, 0),
@@ -43,9 +46,9 @@ def main():
     with tempfile.TemporaryDirectory(prefix='hgr-bitmap-') as directory:
         work = Path(directory)
         source = work / 'bitmap.c'
-        source.write_text('''#include "hgr.h"
+        source.write_text('''#include "hgr_internal.h"
 void painted(void); void cold_ready(void); void cold_done(void);
-unsigned char cold_index,cold_mode;
+unsigned char cold_index,cold_mode,preload;
 static unsigned char data[6400];
 #pragma bss-name(push,"LOWBSS")
 static unsigned char all_bytes[256];
@@ -65,6 +68,9 @@ int main(void) {
     for (i=0; i<256; ++i) all_bytes[i]=(unsigned char)i;
     for (i=0x2000; i<0x6000; ++i) *(unsigned char *)i=0xA5;
     cold_ready();
+    if (preload & 1) hgr_build_rows();
+    if (preload & 2) hgr_build_columns();
+    if (preload & 4) hgr_build_masks();
     hgr_blit(cold[cold_index].x,cold[cold_index].y,cold[cold_index].w,
              cold[cold_index].h,data+127,cold_mode);
     cold_done();
@@ -108,16 +114,21 @@ int main(void) {
         labels = a2test.labels(work / 'test.lbl')
         for base in (0,0x40):
             for index,box in enumerate(cold):
-                for mode in (0,1,2,255):
+                initial = [(mode,0) for mode in (0,1,2,255)]
+                if index == 0 and base == 0x40:
+                    # Check the fast path with each proper subset already built.
+                    initial.extend((2,mask) for mask in range(1,7))
+                for mode,preload in initial:
                     steps=[labels.until('_cold_ready'),labels.poke('_cold_index',index),
                            labels.poke('_cold_mode',mode),labels.poke('_hgr_base',base),
+                           labels.poke('_preload',preload),
                            labels.until('_cold_done'),'peek:2000:16384',
                            labels.peek('_hgr_rowlo',192),labels.peek('_hgr_rowhi',192),
                            labels.peek('_hgr_col7',280),labels.peek('_hgr_mask7',280)]
                     result=a2test.run(disk,steps,iie=args.iie)
                     pages=[bytearray([0xA5])*8192 for _ in range(2)]
                     bitmap(pages[base==0x40],*box,0,mode,127)
-                    assert result.mem(0x2000,16384)==pages[0]+pages[1],('cold',base,box,mode)
+                    assert result.mem(0x2000,16384)==pages[0]+pages[1],('cold',base,box,mode,preload)
                     addresses=[((base or 0x20)<<8)+offset(y) for y in range(192)]
                     for name,shift in (('_hgr_rowlo',0),('_hgr_rowhi',8)):
                         assert result.mem(labels[name],192)==bytes(a>>shift&255 for a in addresses),('cold',name)
@@ -135,7 +146,7 @@ int main(void) {
                 assert result.dumps[frame] == pages[0]+pages[1], (
                     page+1, x, y, width, height, pattern, mode)
                 frame += 1
-    print(f'HGR bitmaps: {frame} warm SET/CLEAR/XOR and {len(cold)*8} cold cases, seven phases, '
+    print(f'HGR bitmaps: {frame} warm SET/CLEAR/XOR, {len(cold)*8} cold and 6 preload cases, seven phases, '
           f'folded={args.folded}, IIe={args.iie};')
     print('all 256 source bytes, source boundaries/stride, clipping, both pages, palette and holes OK.')
 

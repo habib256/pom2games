@@ -105,7 +105,9 @@ int main(void) {
     return 0;
 }
 ''')
-        helpers=work/'helpers.s';helpers.write_text('''.export _ready,_line_done,resume,_align_call,_set_grid
+        helpers=work/'helpers.s'
+        guard=(DEV/'tests/gfx_regbank_guard.inc').read_text()
+        helpers.write_text(guard+'''.export _ready,_line_done,resume,_align_call,_set_grid
 .import _gfx_line,_x0,_x1,_y0,_y1,_stack_low,_gridw,_gridh,pushax,pusha
 .importzp sp
 .bss
@@ -137,8 +139,7 @@ _align_call:
  lda _x1
  ldx _x1+1
  jsr pushax
- lda _y1
- jsr _gfx_line
+ guarded_vector_call _y1, _gfx_line
  lda sp
  cmp _stack_low
  bne fail
@@ -160,7 +161,7 @@ _align_call:
  rts
 fail: jmp fail
 ''')
-        build(work,source,extra_sources=(helpers,),gfx_backend='gfx_backend_dhgr_mono_ref.c')
+        build(work,source,extra_sources=(helpers,),gfx_backend='gfx_backend_dhgr_mono_ref.c',generic_line=True)
         # Replace the dummy grid setter for the final link, alongside the sinks.
         text=helpers.read_text().replace('_set_grid: rts','''_set_grid:
  lda _gridw

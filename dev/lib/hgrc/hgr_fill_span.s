@@ -5,11 +5,10 @@
 .export _hgr_fill_span
 .import _hgr_build_rows, _hgr_build_columns, _hgr_build_masks, _hgr_pixrect_asm
 .importzp _hgr_r_mode
+.include "hgr_prepare.inc"
 .code
 _hgr_fill_span:
-        jsr _hgr_build_rows
-        jsr _hgr_build_columns
-        jsr _hgr_build_masks
+        hgr_prepare_tables hgr_masks_ready, _hgr_build_masks
         lda #1
         sta _hgr_r_mode
         jmp _hgr_pixrect_asm

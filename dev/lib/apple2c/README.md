@@ -269,12 +269,14 @@ text and zero/one-row scrolls, with and without the pointer. Zero rows
 are a no-op; scroll ranges must fit in the 24-row page. Both memory banks
 and the screen holes are checked.
 
-Character output keeps its byte in X across the row-address helper; fills
-keep their count in `tmp2` across the writer. This removes one code byte
-and one hardware-stack byte on nonempty calls. An 80-column normal fill
-takes 5,562 instead of 5,883 cycles, or 6,654 instead of 6,974 with the
-pointer enabled. Individual characters save three cycles. The bounds test
-also covers every byte count/character in all modes and every column.
+A fill encodes the character once and keeps it in X, including across
+the optional pointer inversion. A successful write increments the cursor
+to 1..80, leaving Z clear. The clipped path sets Z, so the fill stops at
+the first invisible column even for a raw zero character. A normal row
+drops from 5,562 to 4,617 cycles, or from 6,647 to 5,783 with
+pointer support. A count of 255 at column 79 takes 215 cycles
+(11,107 previously). The bounds test covers every count,
+character byte, mode and column.
 
 The pointer's character inversion uses a mask for $80..$DF, preserving the
 original carry and all other output flags. It saves nine code bytes without
@@ -283,16 +285,18 @@ runs the pointer bounds/bank checks; 96 inputs save 3..7 cycles, the rest
 keep their timing. `--reference PATH --bench --out PATH` records comparable
 measurements and source/compiler/environment identities.
 
-Scrolling keeps the direction in X until dispatch. With pointer support,
-a hidden pointer falls straight into scrolling; a visible one is hidden,
-scrolled and restored through a tail call. This saves **two code bytes plain,
-four with pointer support**. The 1,593 seeded/repeated scroll cases all
-improve: 1..2 cycles plain, 39..41 hidden-pointer and 8..9 visible-pointer.
-Hardware stack peaks stay equal plain and fall by three/one bytes respectively.
-The 22 text output/fill timings are unchanged. `test_t80_scroll.py` checks
-up/down/nonzero directions, 0/1-row no-ops, both banks and holes, pointer state,
-PAGE1 exit and both IRQ-mask states. `--reference PATH --bench --out PATH`
-records source/compiler/emulator identities and the full scroll/text matrix.
+Scrolling uses one bank-copy routine for both directions. X holds
+the source row and Y the destination. The source becomes the next
+destination and the routine publishes the final row once. A hidden pointer
+needs no extra stack work. A visible pointer is hidden during the copy
+and restored through a tail call. The complete text module saves 11 bytes
+without the pointer and eight with pointer support. Across 1,593 repeated
+scroll calls, the plain build saves 1..155 cycles and the pointer build
+1..1,059 cycles with unchanged measured hardware stack peaks.
+`test_t80_scroll.py` checks both directions, 0/1-row no-ops, both banks,
+screen holes, pointer state, PAGE1 exit and both IRQ-mask states.
+`--reference PATH --bench --out PATH` records the scroll matrix and
+source, compiler and emulator identities.
 
 Initialization walks the two text banks in a single loop, preserving the
 eight video-switch accesses and writing every visible cell exactly once.

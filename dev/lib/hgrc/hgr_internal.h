@@ -21,6 +21,8 @@ extern void hgr_blit_glyph(void);      /* 16x16, white or tinted by hgr_z_* */
 extern unsigned char hgr_f_y0, hgr_f_rows, hgr_f_col0, hgr_f_cols, hgr_f_val;
 extern void hgr_fill_rect_asm(void);
 
+/* Native points require initialized tables and valid coordinates. Set both
+ * inputs before use. The C point entries can reuse the block as scratch. */
 extern unsigned hgr_p_x;
 extern unsigned char hgr_p_y;
 extern void hgr_plot_asm(void);

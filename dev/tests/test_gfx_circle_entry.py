@@ -75,7 +75,9 @@ int main(void) {
     return 0;
 }
 ''')
-        helpers=work/'helpers.s';helpers.write_text('''.export _ready,_circle_done,resume,_align_call,_set_grid
+        helpers=work/'helpers.s'
+        guard=(DEV/'tests/gfx_regbank_guard.inc').read_text()
+        helpers.write_text(guard+'''.export _ready,_circle_done,resume,_align_call,_set_grid
 .import _gfx_circle,_xc,_yc,_radius,_stack_low,_gridw,_gridh,pushax,pusha
 .importzp sp
 .bss
@@ -104,8 +106,7 @@ _align_call:
  jsr pushax
  lda _yc
  jsr pusha
- lda _radius
- jsr _gfx_circle
+ guarded_vector_call _radius, _gfx_circle
  lda sp
  cmp _stack_low
  bne fail

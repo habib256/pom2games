@@ -9,12 +9,13 @@
 .importzp ptr1, ptr2, ptr3, ptr4, tmp2, tmp3, tmp4
 ; spr_changed only borrows tmp1; spr_visible does not write scratch.
 id = tmp2
-other = tmp3
+candidate = tmp3
 id_offset = tmp4
 ; The column builder finishes before these flags are initialized. No
 ; subsequent callee touches ptr1, and the closure itself makes no calls.
 all = ptr1
-changed = ptr1+1
+pending = ptr1+1
+box_end = ptr2                  ; width is dead after building all boxes
 ; Geometry survives only spr_visible (no scratch writes) and add_box.
 ; The shape pointer in ptr3 is dead once width/height have been read;
 ; the same pair then holds the old or new x coordinate.
@@ -53,6 +54,7 @@ initialize_box:
         lda id
         asl
         asl
+        sta id_offset
         tay
         lda #40
         sta _spr_box,y
@@ -97,10 +99,7 @@ new_box:
         jsr spr_visible
         beq next_box
         lda _spr_y,x
-        sta ypos
-        txa
-        asl
-        tay
+        sta ypos                ; spr_visible returned 2*id in Y
         lda _spr_x,y
         sta xpos
         lda _spr_x+1,y
@@ -113,37 +112,43 @@ next_box:
         bcs closure
         jmp boxes
 closure:
-        lda #0
-        sta changed
-        sta id
-outer:
-        ldx id
+        ; Process each dirty box once. A newly reached box joins the
+        ; pending mask regardless of its position in the layer order.
+        ; An invalidated page already contains every slot.
+        lda all
+        bne complete
+        lda id                  ; id == count (1..8)
+        asl
+        asl
+        sta box_end
         lda _spr_dirty
-        and spr_bits,x
-        beq next_id
+        sta pending
+take:
+        lda pending
+        beq complete
+        ldx #$ff
+find:
+        inx
+        lsr
+        bcc find
+        lda pending
+        eor spr_bits,x
+        sta pending
         txa
         asl
         asl
         tax
-        stx id_offset
         lda _spr_box,x
         cmp _spr_box+2,x
-        bcs next_id
-        lda #0
-        sta other
+        bcs take
+        ldy #0
+        lda #1
+        sta candidate
 inner:
-        ldx other
         lda _spr_dirty
-        and spr_bits,x
+        and candidate
         bne next_other
-        txa
-        asl
-        asl
-        tay
-        lda _spr_box,y
-        cmp _spr_box+2,y
-        bcs next_other
-        ldx id_offset
+        ; Empty boxes have right=0 and fail the first comparison.
         lda _spr_box,x
         cmp _spr_box+2,y
         bcs next_other
@@ -156,27 +161,21 @@ inner:
         lda _spr_box+1,y
         cmp _spr_box+3,x
         bcs next_other
-        ldx other
-        lda spr_bits,x
+        lda candidate
         ora _spr_dirty
         sta _spr_dirty
-        lda #1
-        sta changed
+        lda candidate
+        ora pending
+        sta pending
 next_other:
-        inc other
-        lda other
-        cmp _spr_count
+        asl candidate
+        iny
+        iny
+        iny
+        iny
+        cpy box_end
         bcc inner
-next_id:
-        inc id
-        lda id
-        cmp _spr_count
-        bcs closure_pass_done
-        jmp outer
-closure_pass_done:
-        lda changed
-        beq complete
-        jmp closure
+        bcs take
 complete:
         rts
 add_box:
@@ -189,11 +188,7 @@ high_x:
         lda _hgr_col7+256,x
 column:
         sta left
-        lda id
-        asl
-        asl
-        tay
-        lda left
+        ldy id_offset
         cmp _spr_box,y
         bcs top
         sta _spr_box,y

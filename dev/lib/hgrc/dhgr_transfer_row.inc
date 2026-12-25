@@ -27,7 +27,7 @@
 .endmacro
 
 ; The row kernel may overwrite scratch. Keep height and y in the cc65
-; argument frame, leaving y on the last visible row when height reaches zero.
+; argument frame. If another row is visible, X = its scanline, C = 0.
 .macro dhgr_next_transfer_row height_slot, y_slot, done
         ldy #height_slot
         lda (sp),y
@@ -37,9 +37,9 @@
         beq done
         ldy #y_slot
         lda (sp),y
-        clc
-        adc #1
-        sta (sp),y
+        adc #0                  ; height was positive, so SBC left C set
+        sta (sp),y              ; visible y + 1 fits in a byte
+        tax
 .endmacro
 
 ; Both rejection and completion consume the entire caller frame.

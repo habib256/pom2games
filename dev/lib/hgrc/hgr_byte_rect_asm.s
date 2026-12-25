@@ -3,7 +3,7 @@
 .export _hgr_fill_rect_asm
 .exportzp _hgr_f_y0, _hgr_f_rows, _hgr_f_col0, _hgr_f_cols, _hgr_f_val
 .import _hgr_rowhi, _hgr_rowlo
-.importzp ptr1, tmp1, tmp2, tmp3
+.importzp ptr1, tmp2, tmp3
 
 .segment "ZEROPAGE"
 _hgr_f_y0:    .res 1        ; top scanline of the rectangle
@@ -14,33 +14,40 @@ _hgr_f_val:   .res 1        ; fill byte (0 = erase)
 
 .segment "CODE"
 _hgr_fill_rect_asm:
-        lda _hgr_f_y0
-        sta tmp1             ; current scanline
+        ldx _hgr_f_y0         ; physical scanline
         lda _hgr_f_rows
         sta tmp2             ; rows remaining
         lda _hgr_f_cols
-        and #1               ; an odd width starts with a single byte
+        lsr
+        ror
+        ror                  ; BIT reads width bits 1 and 0 in N and V
         sta tmp3
+        clc                  ; stores and loop counters leave C clear
 @frow:
-        ldy tmp1
-        lda _hgr_rowlo,y
-        clc
+        lda _hgr_rowlo,x
         adc _hgr_f_col0       ; clipped row offset + column <= $F7: no carry
         sta ptr1
-        lda _hgr_rowhi,y
+        lda _hgr_rowhi,x
         sta ptr1+1
         ldy _hgr_f_cols
         dey                  ; Y counts backwards from the last byte
         lda _hgr_f_val
-        ldx tmp3
-        bne @fsingle
-@fpair: sta (ptr1),y          ; 19 cycles per pair; Y is also the counter
+        bit tmp3
+        bmi @two_or_three
+        bvs @one
+@four:  sta (ptr1),y          ; 35 cycles per group of four bytes
         dey
-@fsingle:
-        sta (ptr1),y
+@three: sta (ptr1),y
         dey
-        bpl @fpair
-        inc tmp1             ; next scanline
+@two:   sta (ptr1),y
+        dey
+@one:   sta (ptr1),y
+        dey
+        bpl @four
+        inx                  ; next scanline
         dec tmp2
         bne @frow
         rts
+@two_or_three:
+        bvs @three
+        bvc @two
