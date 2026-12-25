@@ -1,6 +1,6 @@
 ; VERHILLE Arnaud — GPL-3.0 (see LICENSE at repository root).
 .segment "GZP": zeropage
-; fauna_accept can page OUTDOOR in and then reload TRAVEL in mid-scan.
+; fauna_accept can page TREE in and then reload TRAVEL in mid-scan.
 ; The phase must survive that reload or high encounter rates repeat forever.
 resource_phase: .res 1
 .segment "TRAVEL"
@@ -248,21 +248,33 @@ module_walk_prepare:
         jmp     animal_attack   ; resident loader: TRAVEL is replaced by OUTDOOR
 :
         jsr     weather_random
-        jsr     travel_pounds
-        fop     FADD, trv_adjust
-        fst     t1
-        lda     body_weight+1
-        ldy     body_weight
-        jsr     GIVAYF
-        fop     FDIV, t1
-        fop     FMULT, trv_180
-        fst     t1
-        fld     walk_speed
+        jsr     travel_load_factor
+        ldy     #3
         lda     verb
         cmp     #V_RUN
-        bne     :+
-        fld     walk_run_speed
-:       fop     FDIV, t1
+        beq     @fast
+        cmp     #V_SWIM
+        bne     @speed
+        ; Native T08/S07. A river uses the local slope class at entry
+        ; for the entire command. Still water uses the normal speed.
+        ldy     #1
+        lda     fauna_env+2
+        cmp     #30
+        bne     @speed
+        ldy     #3
+        lda     fauna_env+4
+        cmp     #5
+        bcc     @speed
+        ldy     #5
+        cmp     #10
+        bcc     @speed
+        ldy     #7
+        cmp     #16
+        bcc     @speed
+@fast:  ldy     #9
+@speed: lda     #0
+        jsr     GIVAYF
+        fop     FDIV, t1
         fst     walk_factor
         jmp     module_swim_prepare
 
@@ -276,7 +288,9 @@ module_walk_step:
         sbc     g1
         bcc     :+
         sta     walk_rise
-:       lda     weather_sky
+:
+travel_weather:
+        lda     weather_sky
         clc
         adc     #5
         tay
@@ -355,15 +369,13 @@ module_walk_climb:
         fst     s_spent
 @done:  rts
 
-walk_speed: .byte $82,$40,0,0,0 ; 3 miles/hour
-walk_run_speed: .byte $84,$10,0,0,0 ; 9
-walk_nine = walk_run_speed
+walk_nine: .byte $84,$10,0,0,0
 walk_eleven: .byte $84,$30,0,0,0
 walk_slope_unit: .byte $85,$4C,$3A,$FB,$7E ; native 25.5288
 walk_rise_cost: .byte $7D,$19,$99,$99,$9A ; .075
 walk_climb_energy = f_0_2
 walk_scale: .res 5
-walk_height: .res 5
+walk_height = t3
 .segment "GDATA"
 resource_seen: .byte 0
 walk_factor: .res 5
@@ -509,7 +521,7 @@ trv_half_pi: .byte $81,$49,$0F,$DA,$D5
 module_swim_land:
         jsr     native_here_travel
         bpl     @entry
-        lda     #1
+        lda     #2
         sta     travel_shore
         sec
         rts
@@ -575,10 +587,8 @@ module_swim_land:
 @done:  rts
 trv_admitted: .byte 0
 
-; Normal swimming, T08/S07 $5B51 and T09/S00 $5909-$59CC.
-; Default original modifiers: $4BBE=2, $4B49=1, $4B4C=0.
-; Terrain/equipment and illness changes to those modifiers remain to port.
-module_swim_step:
+; T08/S07 $5B51 common load adjustment for land and water.
+travel_load_factor:
         jsr     travel_pounds
         fop     FADD, trv_adjust
         fst     t1
@@ -588,6 +598,18 @@ module_swim_step:
         fop     FDIV, t1
         fop     FMULT, trv_180
         fst     t1
+        rts
+
+module_swim_step:
+        lda     MAP+37
+        beq     @generated
+        lda     #15             ; strenuous effort caps each interval
+        sta     health_period
+        lda     #0
+        sta     walk_rise
+        jmp     travel_weather
+@generated:
+        jsr     travel_load_factor
         fld     s_health
         jsr     FSQR
         fst     t2

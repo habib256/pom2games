@@ -17,6 +17,7 @@ module_game_init:
         jsr     module_native_clothes_init
         jsr     module_dist_goal       ; D0 = distance to the outpost at the start
         fst     s_d0
+        jsr     hud_init               ; both compass and SIM are still resident
         jmp     game_init_environment
 
 .segment "ENVIRON"
@@ -32,7 +33,7 @@ game_init_restore:
         lda     MAP+31
         sta     wind
 :
-        jmp     game_init_hud
+        jmp     ui_monitor
 
 
 .segment "ADVENTURE"

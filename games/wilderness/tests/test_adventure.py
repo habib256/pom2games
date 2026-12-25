@@ -345,7 +345,10 @@ class Driver:
         for _ in range(16):
             self.session.step('wait:1')
             targets = (0xB0E2, 0xFD1B) if self.original else (L['idle'], L['number_idle'], L['wait_key'])
-            result = self.session.step('until:'+','.join(f'{a:04X}' for a in targets)+':20000')
+            # A night of rain can require 14 half-hour simulation steps
+            # and repeated DOS loads on a 48K machine after midnight.
+            frames = 70000 if command in ('REST', 'WAIT', 'CAMP') else 20000
+            result = self.session.step('until:'+','.join(f'{a:04X}' for a in targets)+f':{frames}')
             pc = int(re.search(r'PC=([0-9A-F]{4})', result.out)[1], 16)
             mem = self.observed_state(self.memory())
             text = screen(mem)

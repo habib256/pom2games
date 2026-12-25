@@ -37,9 +37,10 @@ def main():
     reads = [int.from_bytes(r.mem(L['overlay_reads'], 2, k), 'little') for k in range(7)]
     check('resident LOOK and screen shortcuts avoid redundant overlays', current == [15, 1, 1, 16, 15, 15, 2])
     print(f'  cumulative overlay reads: {reads}')
-    # Measured on both pre-transition and current native-rule builds.
+    # No animal here. REST skips the TREE round trip on both the initial
+    # interval cap and the health check. Count the following menu too.
     check('module reads stay bounded across LOOK, STATUS, transfers and REST',
-          reads == [4, 5, 5, 8, 12, 22, 24])
+          reads == [4, 5, 5, 8, 12, 18, 20])
     check('clock remains correct through module swaps',
           abs(fp(r.mem(L['s_hour'], 5)) - 10) < 1e-6
           and abs(fp(r.mem(L['s_elap'], 5)) - 3) < 1e-6)

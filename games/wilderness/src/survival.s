@@ -260,6 +260,8 @@ module_health:
 :       jsr     module_medical_cap
         sta     health_period
 module_fauna_cap:
+        ldx     animal_kind     ; no TREE read or restore on an empty trail
+        beq     @done
         lda     overlay_current
         pha
         lda     #20
@@ -267,11 +269,37 @@ module_fauna_cap:
         jsr     module_tree_fauna_cap
         pla
         jmp     overlay_load    ; a TRAVEL caller must regain its running window
+@done:  rts
+
+; T0A/S0C: hard activity advances the rest deficit on the health tick.
+; Backdate the last rest as well so the next clock update keeps the credit.
+.segment "WATER"
+module_fatigue:
+        lda     body_weight+1
+        ldy     body_weight
+        jsr     GIVAYF
+        fop     FMULT, sv_effort
+        fop     FCOMP, s_metabolic
+        cmp     #$FF
+        bne     @done
+        fop     FDIV, s_metabolic
+        fop     FMULT, sv_fatigue
+        fst     t3
+        fop     FSUB, s_last+10
+        fst     s_last+10
+        fld     t3
+        fop     FADD, s_rest
+        fst     s_rest
+        fld     t3
+        fop     FADD, s_defr
+        fst     s_defr
+@done:  rts
+sv_effort:  .byte $7C,$23,$D7,$0A,$3E   ; .04
+sv_fatigue: .byte $81,$26,$66,$66,$66   ; 1.3
 
 .segment "TREE"
 module_tree_fauna_cap:
         ldx     animal_kind
-        beq     @done
         lda     fauna_alert
         cmp     #1
         bne     @limit

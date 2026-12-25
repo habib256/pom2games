@@ -76,6 +76,10 @@ test-maps: all $(A2RUN)
 test-endurance: preview $(A2RUN)
 	$(PYTHON) tests/test_endurance.py
 
+.PHONY: test-routes
+test-routes: all $(A2RUN)
+	$(PYTHON) tests/test_routes.py
+
 $(BUILD)/wild.o: src/medical.s src/hazards.s src/care.s
 $(BUILD)/wild.o: src/clock.inc
 $(BUILD)/wild.o: src/overlay_codec.s
@@ -184,6 +188,7 @@ $(DISK): $(BIN) $(MAPBIN) $(BUILD)/boot.bin $(BUILD)/wildsav.bin $(SPRITE_BINS) 
 # rewritten only when it changes, through a rename).
 TEST_JOBS ?=
 FAST_TESTS := \
+	'tests/test_reference_flux.py' \
 	'tests/test_scenery.py' \
 	'tests/test_boot.py' \
 	'tests/test_mapgen.py' \
@@ -199,6 +204,7 @@ FAST_TESTS := \
 	'tests/test_swim_energy.py' \
 	'tests/test_swim_raster.py'
 LONG_TESTS := \
+	'tests/test_animal_reactions.py' \
 	'tests/test_replay.py' \
 	'tests/test_transfer.py' \
 	'tests/test_interrupt.py' \

@@ -473,6 +473,9 @@ module_look_az:
         ldx     #>look_az_range
         jmp     message
 @valid:
+        lda     MAP+37
+        jne     native_azimuth
+        ; Preserve the course of existing generated journeys and saves.
         lda     msgnum+1
         ldy     msgnum
         jsr     GIVAYF

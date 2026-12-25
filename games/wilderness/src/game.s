@@ -327,8 +327,7 @@ travel_delta: .res 5
 ; game_start -- after the view engine's initialisation
 ; ----------------------------------------------------------------------------
 game_start:
-        lda     #21
-        jsr     overlay_load
+        jsr     adventure_load
         jsr     module_game_init
         jsr     show_view
         lsr     view_loading+1  ; subsequent redraws use the clean curtain
@@ -351,8 +350,7 @@ main:   lda     dead
         jmp     main
 
 the_end:
-        lda     #21
-        jsr     overlay_load
+        jsr     adventure_load
         jmp     module_ending
 
 ; BLOAD replaces the ending at $5800. Return via resident code, re-arm
@@ -1206,20 +1204,38 @@ do_tree:
         jsr     overlay_load
         jmp     module_tree_command
 
-magnetic_heading:
+adventure_load:
+        lda     #21
+        jmp     overlay_load
+compass_load:
         jsr     simulation_load
-        lda     #12
-        jsr     overlay_load
+        jmp     adventure_load
+magnetic_heading:
+        jsr     compass_load
         jmp     module_magnetic_heading
+native_azimuth:
+        jsr     compass_load
+        jsr     module_native_azimuth
+        jmp     show_view
 game_init_environment:
         jsr     env_day
         jsr     env_hour
         jmp     game_init_restore
-game_init_hud:
-        jsr     hud_init
-        jmp     ui_monitor
-.segment "TRAVEL"
-module_magnetic_heading:
+.segment "ADVENTURE"
+module_native_azimuth:
+        ; On Sierra round the sum to one of 560 headings. Rounding
+        ; 49 degrees and the 15-degree offset separately loses a tick.
+        jsr     compass_offset
+        fst     compass_error
+        lda     msgnum+1
+        ldy     msgnum
+        jsr     GIVAYF
+        fop     FADD, compass_error
+        lda     #0
+        sta     heading
+        sta     heading+1
+        beq     magnetic_turn
+compass_offset:
         ; T10/S0C adds TOPO $60A9 to magnetic cardinal directions.
         lda     it_place+53
         cmp     #3
@@ -1245,6 +1261,10 @@ module_magnetic_heading:
         lda     #$FF
 :       jsr     GIVAYF
         fop     FADD, compass_error
+        rts
+module_magnetic_heading:
+        jsr     compass_offset
+magnetic_turn:
         fop     FMULT, f_deg_heading
         fop     FADD, f_half    ; nearest port azimuth, not a biased truncation
         jsr     AYINT
@@ -1396,14 +1416,13 @@ do_walk:
         sta     used
         bcc     :+
         inc     used+1
-:       lda     nx
-        sta     px
-        lda     nx+1
-        sta     px+1
-        lda     ny
-        sta     py
-        lda     ny+1
-        sta     py+1
+:       ldx     #3
+@swap:  ldy     px,x
+        lda     nx,x
+        sta     px,x
+        sty     nx,x
+        dex
+        bpl     @swap
         lda     verb
         cmp     #V_SWIM
         beq     :+
@@ -1412,6 +1431,21 @@ do_walk:
         lda     stepmin
         ldx     #1
         jsr     spend
+        ; On Sierra, charge the last stroke and survey the shore, then
+        ; leave the swimmer at the water's edge for the next command.
+        lda     travel_shore
+        cmp     #2
+        bne     @progress
+        lda     MAP+37
+        beq     @progress
+        ldx     #3
+@bank_pos:
+        lda     nx,x
+        sta     px,x
+        dex
+        bpl     @bank_pos
+        lda     #20
+        sta     health_period
 @progress:
         jsr     update_moving_map
         lda     used
@@ -1429,7 +1463,7 @@ do_walk:
         ora     fauna_alert
         bne     @stop
         lda     travel_shore
-        bne     @shore
+        bne     @reason         ; 1 arriving at water, 2 reaching land
         lda     night
         bne     :+
         lda     minutes
@@ -1437,24 +1471,18 @@ do_walk:
         beq     @stop           ; do not probe another step after the budget ends
         jmp     @cell
 :       lda     #3
-        sta     travel_reason
-        jmp     @stop
-@shore: lda     #2
-        sta     travel_reason
-        jmp     @stop
+        bne     @reason
 @edge:  lda     #4
-        sta     travel_reason
-        jmp     @stop
+        bne     @reason
 @pace:  lda     #7
-        sta     travel_reason
-        jmp     @stop
+        bne     @reason
 @time_end:
         lda     minutes
         ora     minutes+1
         beq     @stop
         lda     #9
+@reason:
         sta     travel_reason
-        jmp     @stop
 @stop:  lda     used
         sta     msgnum
         lda     used+1
@@ -2616,8 +2644,7 @@ oz_times:
 ; mul60 -- minutes = msgnum (hours, byte) * 60
 .segment "GCODE"
 mul60:
-        lda     #21
-        jsr     overlay_load
+        jsr     adventure_load
         jmp     module_mul60
 .segment "ADVENTURE"
 module_mul60: lda     msgnum
@@ -2800,6 +2827,7 @@ immersion:
 @swimming:
         lda     #2
         rts
+stationary_resources:
 native_finish_resources:
         lda     act
         cmp     #4              ; native animal reactions do not discover resources
@@ -2848,9 +2876,6 @@ native_nature:
         jmp     native_stationary_resources
 
 .segment "GCODE"
-stationary_resources:
-        jmp     native_finish_resources
-
 ; spend_energy -- integer kcal for this step, matching m098. The most
 ; recently computed shivering flag contributes .04*body weight kcal/min.
 ; s_metabolic retains the base rate used by the thermal thresholds.
@@ -2884,7 +2909,7 @@ module_spend_energy:
 @walk:  lda     verb
         cmp     #V_SWIM
         bne     @land
-        jsr     swim_metabolic
+        jsr     module_swim_metabolic
         jmp     @base
 @land:  jsr     module_land_metabolic
 @base:  fst     s_metabolic
@@ -2909,42 +2934,37 @@ module_spend_energy:
         rts
 
 .segment "GCODE"
-swim_metabolic:
-        jsr     simulation_load
-        jmp     module_swim_metabolic
-
 ; Shore probes need native_here in SIM even before the first step.
 travel_modules:
         jsr     simulation_load
+travel_load:
         lda     #12
         jmp     overlay_load
 swim_step:
         jsr     travel_modules
         jmp     module_swim_step
 swim_prepare:
+        lda     MAP+37
+        bne     walk_prepare    ; on Sierra the current sets the travel speed
         jsr     travel_modules
         jmp     module_swim_prepare
 walk_prepare:
         jsr     travel_modules
         jmp     module_walk_prepare
 walk_step:
-        lda     #12
-        jsr     overlay_load
+        jsr     travel_load
         jmp     module_walk_step
 walk_climb:
-        lda     #12
-        jsr     overlay_load
+        jsr     travel_load
         jmp     module_walk_climb
 
 swim_next:
-        lda     #12
-        jsr     overlay_load
+        jsr     travel_load
         jmp     module_swim_next
 
 .segment "LOWCODE"
 swim_land:
-        lda     #12
-        jsr     overlay_load
+        jsr     travel_load
         jmp     module_swim_land
 .segment "SCRATCH"
 travel_shore: .res 1
@@ -2953,13 +2973,15 @@ travel_shore: .res 1
 ; health -- H = Hmax x (1 - (Dw/190)^2) (1 - (Df/480)^2) (1 - (Dr/68)^2), each
 ; factor at least 0; dead under 0.3
 health: jsr     simulation_load
-        jmp     module_health
+        lda     MAP+37
+        beq     :+
+        lda     #4
+        jsr     overlay_load
+        jsr     module_fatigue
+:       jmp     module_health
 
 injury_health:
-        lda     #18
-        jsr     overlay_load
-        jsr     module_medical_clothing
-        jsr     module_medical_apply
+        jsr     medical_apply
         jsr     module_hazards
         lda     #17
         jsr     overlay_load
@@ -3163,14 +3185,12 @@ f_temp_frequency: .byte $7B,$19,$30,$BE,$0E ; .0187 radians/hour
 .segment "GCODE"
 ; dist_goal -- FAC = distance from the player to the outpost, in map units
 dist_goal:
-        lda     #21
-        jsr     overlay_load
+        jsr     adventure_load
         jmp     module_dist_goal
 
 ; STATUS runs at $5800 too: return through resident code after restoring it.
 goal_pct:
-        lda     #21
-        jsr     overlay_load
+        jsr     adventure_load
         jsr     module_progress
         pha
         lda     #16

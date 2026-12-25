@@ -21,10 +21,10 @@ def main():
             previous = int.from_bytes(s.step(L.peek('overlay_reads', 2)).data, 'little')
             s.step('key:4\r')
             s.step('wait:1')
-            # Native half-cell pace: the health/weather update after step 13
+            # Native half-cell pace: the health/weather update after step 24
             # slows this flat-ground fixture from 9 to 10 minutes per step.
-            # Three minutes remain after step 25, below floor(10/2).
-            step_minutes = (9,) * 13 + (10,) * 12
+            # Four minutes remain after step 26, below floor(10/2).
+            step_minutes = (9,) * 24 + (10,) * 2
             elapsed = 0
             drew_map = True
             map_reads = 0
@@ -35,10 +35,16 @@ def main():
                 reads = int.from_bytes(s.step(L.peek('overlay_reads', 2)).data, 'little')
                 # TRAVEL replaces MAP only after a redraw. The first step also
                 # prepares the raster and loads SIM. A health update loads
-                # MEDICAL and restores the environment/travel modules.
+                # MEDICAL then TRAVEL. TREE stays on disk without an animal.
                 medical_read = int(bool(s.step(L.peek('health_due')).data[0]))
-                assert medical_read == int(step in (2, 13, 23))
-                expected = int(drew_map) + 2 * int(step == 1) + 4 * medical_read
+                assert medical_read == int(step in (2, 13, 24))
+                expected = int(drew_map) + 2 * int(step == 1) + 2 * medical_read
+                if step == 26:
+                    # Two wild food draws share one TREE read. Neither
+                    # stops generated-map travel or changes the cabin.
+                    assert s.step(L.peek('resource_seen')).data == b'\x05'
+                    assert s.step(L.peek('overlay_current')).data == b'\x14'
+                    expected += 1
                 assert reads - previous == expected, (step, previous, reads, expected)
                 previous = reads
                 assert s.step(L.peek('stepmin')).data == bytes((duration,))
@@ -79,15 +85,15 @@ def main():
                 assert s.step(L.peek('shown')).data == b'\0'
                 s.step('wait:1')
             s.step(L.until('idle', 6000))
-            assert map_reads == 13
-            assert int.from_bytes(s.step(L.peek('minutes', 2)).data, 'little') == 3
+            assert map_reads == 14
+            assert int.from_bytes(s.step(L.peek('minutes', 2)).data, 'little') == 4
             screen = text_screen(s.step('peek:0400:1024').data)
-            assert 'TRAVEL: 237 MINUTES.' in '\n'.join(screen), screen
+            assert 'TRAVEL: 236 MINUTES.' in '\n'.join(screen), screen
             # The game stays at the command prompt without more disk work.
             before = s.step(L.peek('overlay_reads', 2)).data
             s.step('wait:600')
             assert s.step(L.peek('overlay_reads', 2)).data == before
-    print('WALK 4: 25 half-steps, 13 map loads, exact changed characters and intact simulation OK')
+    print('WALK 4: 26 half-steps, 14 map loads, exact changed characters and intact simulation OK')
 
 
 if __name__ == '__main__':
