@@ -12,12 +12,12 @@ from common import HERE, L, a2test, hgr_rows, text_screen
 from preview import ARCHIVE, verify
 from test_release import check_dos, number, screen, value
 from test_save import A, B, AREAS, LOADED, SAVED, SIZE, record
+from test_trip import TO_BANK, TO_BEAR, TO_POST
 
 
 def first_leg(disk, checkpoint):
     steps = [L.until('idle', 30000)]
-    for key in ('USE COMPASS', 'LOOK AZ', '68', 'RUN 2 H', 'SAVE', 'SWIM 3 H',
-                'RUN 2 H', 'RUN 2 H', 'RUN 2 H', 'SWIM 3 H', 'RUN 2 H', 'SAVE'):
+    for key in TO_BANK + ('SAVE',) + TO_BEAR + ('SAVE',):
         target = 'input_number_idle' if key == 'LOOK AZ' else 'idle'
         steps += ['key:' + key, 'press:\r', 'wait:1', L.until(target, 70000)]
         if key == 'SAVE':
@@ -45,7 +45,7 @@ def first_leg(disk, checkpoint):
 def finish(checkpoint, latest, picture):
     with a2test.Session(checkpoint, timeout=900) as s:
         s.step(L.until('idle', 30000))
-        for key in ('RESTORE', 'LOOK AZ', '65', 'IGNORE', 'IGNORE', 'IGNORE', 'RUN 2 H'):
+        for key in ('RESTORE',) + TO_POST:
             s.step('key:' + key)
             s.step('press:\r')
             s.step('wait:1')
@@ -57,11 +57,12 @@ def finish(checkpoint, latest, picture):
                                 for addr, _, count in AREAS) == latest
                 assert hgr_rows(s.step('peek:2000:8192').data) == picture
                 assert number(s, 'animal_kind') == 6 and number(s, 'nature_frequency') == 1
-                assert round(value(s, 's_elap') * 60) == 600
-                print('  Same state, image and bear after cold restore at minute 600.', flush=True)
+                assert round(value(s, 's_elap') * 60) == 584
+                print('  Same state, image and bear after cold restore at minute 584.', flush=True)
         assert number(s, 'won') and 'RANGER OUTPOST REACHED' in screen(s), screen(s)
         assert number(s, 'journey_steps', 2) == 130
-        assert round(value(s, 's_elap') * 60) == 703
+        assert round(value(s, 's_elap') * 60) == 662
+        assert 'FINAL HEALTH: 76%' in screen(s) and 'WILDLIFE ENCOUNTERS: 1' in screen(s)
         s.step('wait:2')
         s.step(f'shot:{HERE}/build/preview-victory.png')
         print(screen(s))

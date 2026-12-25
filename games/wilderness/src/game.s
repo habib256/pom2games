@@ -34,6 +34,8 @@ FADD    = $E7BE                 ; FAC <- (A,Y) + FAC
 FSUB    = $E7A7                 ; FAC <- (A,Y) - FAC
 FMULT   = $E97F                 ; FAC <- (A,Y) * FAC
 FDIV    = $EA66                 ; FAC <- (A,Y) / FAC
+FDIVT   = $EA69                 ; FAC <- ARG / FAC
+FACNORM = $E82E                 ; normalize FAC including its guard byte
 FCOMP   = $EBB2                 ; A <- 1, 0, $FF as FAC >, =, < (A,Y)
 GIVAYF  = $E2F2                 ; FAC <- signed A (hi), Y (lo)
 AYINT   = $E10C                 ; FAC -> signed int, $A0 (hi) $A1 (lo)
@@ -43,6 +45,10 @@ FATN    = $F09E
 FEXP    = $EF09
 FAC     = $9D
 FACSGN  = $A2
+ARG     = $A5
+ARGSGN  = $AA
+ARISGN  = $AB
+FACEXT  = $AC
 CLREOP  = $FC42
 
 M_GOALX  = MAP + 8              ; goal cell
@@ -120,19 +126,18 @@ scr_inventory:
         jsr     overlay_load
         jmp     module_inventory
 env_day:
-        lda     #3
-        jsr     overlay_load
+        jsr     simulation_load
         jmp     module_env_day
 env_hour:
-        lda     #3
-        jsr     overlay_load
+        jsr     simulation_load
         jmp     module_env_hour
 
 thermal:
-        lda     #3
-        jsr     overlay_load
+        jsr     simulation_load
         jmp     module_thermal
 
+simulation_load:
+        lda     #3
 overlay_load:
         cmp     #18
         bne     :+
@@ -349,6 +354,13 @@ the_end:
         lda     #21
         jsr     overlay_load
         jmp     module_ending
+
+; BLOAD replaces the ending at $5800. Return via resident code, re-arm
+; DOS's original RESET vector and ZP, and start the same loader as HELLO.
+replay:
+        jsr     dos_cmd_run
+        jsr     exit_restore
+        jmp     $5800
 
 ; ----------------------------------------------------------------------------
 ; command line
@@ -1195,8 +1207,7 @@ do_tree:
         jmp     module_tree_command
 
 magnetic_heading:
-        lda     #3
-        jsr     overlay_load
+        jsr     simulation_load
         lda     #12
         jsr     overlay_load
         jmp     module_magnetic_heading
@@ -1502,8 +1513,7 @@ do_rest:
         lda     msgnum
         sta     used
         jsr     prepare_minutes
-        lda     #3
-        jsr     overlay_load
+        jsr     simulation_load
         jsr     module_rest_prepare
         ldx     #0
         stx     msgnum
@@ -1619,8 +1629,7 @@ do_eat:
         bcs     @food
         jmp     do_medical
 @food:
-        lda     #3
-        jsr     overlay_load
+        jsr     simulation_load
         jmp     module_eat
 .segment "ENVIRON"
 module_eat: lda     noun
@@ -1661,8 +1670,7 @@ module_eat: lda     noun
         fst     t1
         fop     FADD, s_eaten
         fst     s_eaten
-        lda     #3
-        jsr     overlay_load
+        jsr     simulation_load
         jsr     module_meal_prepare
         lda     #<m_ate
         ldx     #>m_ate
@@ -1689,8 +1697,7 @@ do_drink:
         bcs     @water
         jmp     do_medical
 @water:
-        lda     #3
-        jsr     overlay_load
+        jsr     simulation_load
         jmp     module_drink
 .segment "ENVIRON"
 module_drink:
@@ -1785,9 +1792,23 @@ water_hazard:
         lda     water_drinking_untreated
         bne     :+
         rts
-:       lda     #22
+:       lda     MAP+37
+        jne     native_water_hazard
+        lda     #22
         jsr     overlay_load
         jmp     module_water_hazard
+.segment "ENVIRON"
+native_water_hazard:
+        jsr     native_here
+        and     #127
+        clc
+        adc     M_BASE
+        pha
+        lda     #22
+        jsr     overlay_load
+        pla
+        jmp     module_native_drink
+.segment "GCODE"
 animal_attack:
         lda     #22
         jsr     overlay_load
@@ -2140,8 +2161,7 @@ save_item:
 ; The small food multiplier is 1..3 (checked by gendata.py). Every 16-bit
 ; overflow sets load_bad rather than wrapping into apparent free capacity.
 load_totals:
-        lda     #3
-        jsr     overlay_load
+        jsr     simulation_load
         jmp     module_load_totals
 
 .segment "ENVIRON"
@@ -2718,7 +2738,7 @@ spend:  stx     act
 :       fld     t4
         fop     FADD, s_elap
         fst     s_elap
-        fld     t5              ; date += minutes / 525600
+        fld     t5              ; T09/S05 stores 0.0000019026 year/minute
         fop     FMULT, f_inv_year
         fop     FADD, s_date
         fst     s_date
@@ -2728,14 +2748,11 @@ spend:  stx     act
         fld     f_one
         fop     FSUB, s_date    ; s_date - 1
         fst     s_date
-:       lda     #3
-        jsr     overlay_load
+:       jsr     simulation_load
         jsr     module_survival_clock
         jsr     spend_energy
         lda     newday
         beq     :+
-        lda     #0
-        sta     newday
         lda     #22
         jsr     overlay_load
         jsr     module_medical_day
@@ -2743,11 +2760,7 @@ spend:  stx     act
 :       ; Fauna only reads the new clock and terrain, not air temperature.
         ; Keep ENV loaded for its checks instead of loading THERM, then ENV,
         ; then THERM again when health is due. DOS reads dominate real travel.
-        jsr     native_here
-        asl     a               ; water bit -> carry
-        lda     #0
-        rol     a
-        asl     a               ; 0 dry / 2 immersed, no persistent wetness
+        jsr     immersion
         sta     wet_mode
         jsr     weather_wet
         jsr     env_hour
@@ -2769,18 +2782,37 @@ spend:  stx     act
         jmp     ui_monitor
 
 .segment "ENVIRON"
+immersion:
+        jsr     native_here     ; refresh terrain for the next encounter scan
+        ldx     MAP+37
+        beq     @generated
+        lda     verb            ; WALK stops on the river bank in Sierra
+        cmp     #V_SWIM
+        beq     @swimming
+        lda     #0
+        rts
+@generated:
+        asl     a               ; water bit -> carry
+        lda     #0
+        rol     a
+        asl     a
+        rts
+@swimming:
+        lda     #2
+        rts
 native_finish_resources:
         lda     act
         cmp     #4              ; native animal reactions do not discover resources
         bne     :+
-        lda     #0
+@skip:  lda     #0
         sta     scene_minutes   ; subsequent VIEW must not rescan the reaction
         rts
 :       cmp     #5
         bne     :+
         lda     #22
         jsr     overlay_load
-        jsr     module_wound_retention
+        jsr     module_scare_retention
+        bne     @skip           ; the same animal remains, no new scan
 :       cmp     #1
         beq     native_finish_travel
 native_stationary_resources:
@@ -2807,12 +2839,9 @@ native_restore_travel:
         rts
 .segment "GCODE"
 native_resource_results:
-        lda     MAP+36
-        beq     @done
-        lda     #21
+        lda     #20             ; resource rolls share WILDTRE
         jsr     overlay_load
         jmp     module_resource_results
-@done:  rts
 .segment "ENVIRON"
 native_nature:
         jsr     fauna_age
@@ -2826,8 +2855,7 @@ stationary_resources:
 ; recently computed shivering flag contributes .04*body weight kcal/min.
 ; s_metabolic retains the base rate used by the thermal thresholds.
 spend_energy:
-        lda     #3
-        jsr     overlay_load
+        jsr     simulation_load
         jmp     module_spend_energy
 .segment "ENVIRON"
 module_spend_energy:
@@ -2882,14 +2910,12 @@ module_spend_energy:
 
 .segment "GCODE"
 swim_metabolic:
-        lda     #3
-        jsr     overlay_load
+        jsr     simulation_load
         jmp     module_swim_metabolic
 
 ; Shore probes need native_here in SIM even before the first step.
 travel_modules:
-        lda     #3
-        jsr     overlay_load
+        jsr     simulation_load
         lda     #12
         jmp     overlay_load
 swim_step:
@@ -2926,8 +2952,7 @@ travel_shore: .res 1
 
 ; health -- H = Hmax x (1 - (Dw/190)^2) (1 - (Df/480)^2) (1 - (Dr/68)^2), each
 ; factor at least 0; dead under 0.3
-health: lda     #3
-        jsr     overlay_load
+health: jsr     simulation_load
         jmp     module_health
 
 injury_health:
@@ -3062,11 +3087,10 @@ module_env_day:
         fop     FMULT, f_half
         fop     FADD, t1                ; T0
         fst     s_t0
-        jsr     weather_daily
         jsr     native_here
         and     #127
         sta     weather_day_level
-        rts
+        jmp     weather_daily
 
 ; env_hour -- period of the day (night, dawn, am, pm, dusk) and the air
 ; temperature at this hour and altitude, from env_day's values

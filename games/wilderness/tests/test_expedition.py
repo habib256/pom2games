@@ -15,17 +15,17 @@ from test_save import AREAS, LOADED, SAVED, SIZE, field, minutes, same
 
 # Each tuple ends with a milestone and the command that actually reached it.
 LEGS = (
-    (539, ('USE COMPASS', 'LOOK AZ', '68', 'WALK 3 H', 'DRINK WATER 8 OZ',
+    (521, ('USE COMPASS', 'LOOK AZ', '68', 'WALK 3 H', 'DRINK WATER 8 OZ',
            'FILL CANTEEN', 'BOIL WATER', 'SWIM 3 H', 'DRINK WATER 10 OZ',
            'EAT CHEESE 8 OZ', 'WALK 340 MIN', 'STATUS', 'ESC')),
-    (1608, ('ENTER SHELTER', 'DRINK WATER 12 OZ', 'EAT CHEESE 8 OZ', 'REST 14 H',
+    (1588, ('ENTER SHELTER', 'DRINK WATER 12 OZ', 'EAT CHEESE 8 OZ', 'REST 14 H',
             'STATUS', 'ESC', 'DRINK WATER 14 OZ', 'EAT EGGS 16 OZ',
             'EXIT SHELTER', 'RUN 3 H', 'STATUS', 'ESC')),
-    (1823, ('RUN 1 H', 'DRINK WATER 12 OZ', 'FILL CANTEEN', 'BOIL WATER',
+    (1815, ('RUN 1 H', 'DRINK WATER 12 OZ', 'FILL CANTEEN', 'BOIL WATER',
             'EAT CHEESE 8 OZ', 'USE TENT', 'REST 2 H', 'STATUS', 'ESC')),
-    (1975, ('EXIT TENT', 'SWIM 3 H', 'DRINK WATER 12 OZ', 'RUN 1 H', 'STATUS', 'ESC')),
-    (2031, ('LOOK AZ', '65', 'RUN 2 H', 'STATUS', 'ESC')),
-    (2065, ('RUN 1 H',)),
+    (1961, ('EXIT TENT', 'SWIM 3 H', 'DRINK WATER 12 OZ', 'RUN 1 H', 'STATUS', 'ESC')),
+    (1997, ('LOOK AZ', '65', 'RUN 2 H', 'STATUS', 'ESC')),
+    (2009, ('RUN 1 H',)),
 )
 
 MESSAGES = {
@@ -33,7 +33,7 @@ MESSAGES = {
     'FILL CANTEEN': 'UNTREATED. BOIL WATER', 'BOIL WATER': 'WATER BOILED.',
     'SWIM 3 H': 'YOU HAVE REACHED LAND.', 'REST 14 H': 'YOU RESTED 14 HOURS.',
     'USE TENT': 'TENT UP.', 'REST 2 H': 'YOU RESTED 2 HOURS.',
-    'RUN 2 H': 'RATTLESNAKE. MOVE OR IGNORE.',
+    'WALK 340 MIN': 'BEAR. SCARE OR IGNORE.', 'RUN 2 H': 'BEAR. SCARE OR IGNORE.',
 }
 
 
@@ -58,7 +58,7 @@ def leg(disk, actions, previous, destination):
         data = data[1027:]
         assert MESSAGES.get(key, '') in page, (key, page)
         if key == 'STATUS' and keys[index-1] == 'REST 14 H':
-            assert 'DATE MAY7' in page and 'TIME 6:15A' in page, page
+            assert 'DATE MAY7' in page and 'TIME 5:57A' in page, page
         if key in ('SAVE', 'RESTORE') or index == len(keys)-1:
             frame = page, hgr_rows(data[:8192]), data[8192:8192+SIZE]
             data = data[8192+SIZE:]
@@ -82,14 +82,14 @@ def main():
             assert minutes(previous) == expected, (i, minutes(previous))
             assert field(previous, 'water_untreated') == b'\0'
             assert field(previous, 'shelter_inside') == bytes([2 if i == 3 else 0])
-            assert field(previous, 'animal_kind') == bytes([8 if i == 5 else 0])
+            assert field(previous, 'animal_kind') == bytes([6 if i in (1, 5) else 0])
             print(f'  Leg {i} at minute {expected} OK', flush=True)
             disk = output
         result = previous[0]
-        for line in ('RANGER OUTPOST REACHED', 'TRAVEL STEPS: 130', 'FINAL HEALTH: 43%',
-                     'WATER LEFT: 52 OZ', 'FOOD LEFT: 152 OZ', 'WILDLIFE ENCOUNTERS: 1'):
+        for line in ('RANGER OUTPOST REACHED', 'TRAVEL STEPS: 130', 'FINAL HEALTH: 82%',
+                     'WATER LEFT: 52 OZ', 'FOOD LEFT: 152 OZ', 'WILDLIFE ENCOUNTERS: 2'):
             assert line in result, result
-        print('  Two rivers, treated water, cabin, tent, snake, five cold resumes and victory OK')
+        print('  Two rivers, treated water, cabin, tent, bears, five cold resumes and victory OK')
 
 
 if __name__ == '__main__':

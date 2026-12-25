@@ -95,8 +95,8 @@ def main():
         image = archive.read('WILDERNESS.dsk')
         verify(image)
         start.write_bytes(image)
-        compare(start, ROUTE, 703)
-        compare(start, (key for _, group in LEGS for key in group), 2065)
+        compare(start, ROUTE, 662)
+        compare(start, (key for _, group in LEGS for key in group), 2009)
         assert start.read_bytes() == image
         print('  Both journeys match uninterrupted play at every action OK')
 

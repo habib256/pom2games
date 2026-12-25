@@ -33,8 +33,9 @@ def main():
             for line in ('LOST IN THE WILDERNESS', 'HEALTH TOO LOW.', 'HEALTH PENALTIES (%)',
                          f'WATER {100-kept[0]}  FOOD {100-kept[1]}  REST {100-kept[2]}',
                          f'BODY TEMP {100-round(100*thermal)}  MEDICAL {100-round(100*medical)}',
-                         'JOURNEY TIME: 3990 MINUTES', 'FINAL HEALTH: 3%', 'REBOOT TO REPLAY.',
-                         'PRESS A KEY TO RETURN TO DOS'):
+                         'JOURNEY TIME: 3990 MINUTES', 'FINAL HEALTH: 3%',
+                         'ROUTE DONE: 0%  LEFT: 67 CELLS',
+                         'R: NEW GAME    RETURN: BACK TO DOS'):
                 assert line in page, page
             s.step('wait:2')
             s.step(f'shot:{HERE}/build/preview-defeat.png')

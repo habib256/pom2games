@@ -102,14 +102,14 @@ module_outdoor:
         jsr     outdoor_roll
         bcs     @stays
         jsr     outdoor_injure
-        lda     MAP+37
-        beq     :+
-        lda     #5              ; a wound returns through native clock/resources
-        sta     outdoor_act
-:
         lda     #11
-        bne     @result
+        bne     @retention
 @stays: lda     #12
+@retention:
+        ldx     MAP+37
+        beq     @result
+        ldx     #5              ; native failed noise returns via T0A/S05
+        stx     outdoor_act
         bne     @result
 @scared:
         lda     #9
@@ -117,12 +117,6 @@ module_outdoor:
         stx     animal_kind
 @result:
         sta     outdoor_result
-        lda     MAP+37
-        beq     @done
-        lda     verb
-        cmp     #18
-        bne     @done
-        jsr     outdoor_scare_theft
 @done:  rts
 
 ; T06/S04 noise effort: 1.65 + .02 * (body pounds + carried ounces / 16).
@@ -152,8 +146,8 @@ outdoor_scare_effort:
         sta     outdoor_act
         rts
 
-; A failed noise attempt still evaluates the species' food-theft risk.
-outdoor_scare_theft:
+; T06/S04 theft check when moving away from a sighting.
+outdoor_walk_theft:
         lda     animal_kind
         beq     @done
         cmp     #8
@@ -181,21 +175,28 @@ module_native_walk_reaction:
         bcs     :+
         jsr     outdoor_injure
 :
-        jsr     outdoor_scare_theft
+        jsr     outdoor_walk_theft
         lda     #0
         sta     animal_kind
         sta     animal_age
         jmp     walk_prepare    ; reload TRAVEL; the cleared sighting prevents recursion
 
-; T0A/S05 evaluates the existing animal before scanning after a new wound.
-module_wound_retention:
+; T0A/S05 after failed noise, with or without a wound. A retained
+; sighting suppresses the resource scan. Return zero on departure.
+module_scare_retention:
         jsr     weather_random
         fop     FCOMP, out_0_7
         cmp     #$FF
         bne     @done
         lda     #0
         sta     animal_kind
-@done:  lda     #5
+        sta     animal_age
+        ldx     outdoor_result
+        cpx     #12
+        bne     @done
+        ldx     #7
+        stx     outdoor_result
+@done:  lda     animal_kind
         rts
 out_0_7: .byte $80,$33,$33,$33,$33
 
@@ -494,11 +495,29 @@ outdoor_begin_injury:
 @present:
         rts
 
-; River-water contamination is a port rule: independent RNG, 1/8 per drink.
+; T0F/S00 draws from the shared stream on consumption of untreated
+; water. Risk = .2 / (elevation in hundreds of feet / 10).
+module_native_drink:
+        cmp     #1
+        bcs     :+
+        lda     #1              ; saturate below the first elevation level
+:       tay
+        lda     #0
+        jsr     GIVAYF
+        jsr     $EA55           ; Applesoft /10
+        fop     FDIV, f_0_2
+        fst     t2
+        jsr     weather_random
+        fop     FCOMP, t2
+        cmp     #1
+        beq     water_check_stock
+        bne     water_illness
+
+; Generated river-water contamination: independent RNG, 1/8 per drink.
 ; A refill neither hydrates the player nor starts illness before consumption.
 module_water_hazard:
         lda     water_drinking_untreated
-        beq     @done
+        beq     water_check_done
         lda     water_rng
         bne     @step
         lda     #$B7
@@ -507,20 +526,23 @@ module_water_hazard:
         eor     #$B8
 :       sta     water_rng
         cmp     #32
-        bcs     @stock
+        bcs     water_check_stock
+water_illness:
         ldx     #11             ; GIARDIA; native incubation and FLAGYL treatment
         jsr     outdoor_begin_injury
-@stock: lda     it_pack_lo+N_WATER
+water_check_stock:
+        lda     it_pack_lo+N_WATER
         ora     it_pack_hi+N_WATER
         bne     :+
         lda     #0
         sta     water_untreated
 :       lda     it_gnd_lo+N_WATER
         ora     it_gnd_hi+N_WATER
-        bne     @done
+        bne     water_check_done
         lda     #0
         sta     water_ground_untreated
-@done:  rts
+water_check_done:
+        rts
 
 module_outdoor_report:
         lda     fauna_alert
@@ -535,19 +557,20 @@ module_outdoor_report:
         pla
         jmp     message
 @done:  rts
-out_message_lo: .byte <out_no_water,<out_no_canteen,<out_full,<out_filled,<out_heavy,<out_no_animal,<out_calm,<out_weapon,<out_scared,<out_defended,<out_injured,<out_noise_failed,<out_watching,<out_attack_failed,<out_stolen_msg,<out_protected,<out_wounded_win
-out_message_hi: .byte >out_no_water,>out_no_canteen,>out_full,>out_filled,>out_heavy,>out_no_animal,>out_calm,>out_weapon,>out_scared,>out_defended,>out_injured,>out_noise_failed,>out_watching,>out_attack_failed,>out_stolen_msg,>out_protected,>out_wounded_win
+out_message_lo: .byte <out_no_water,<out_no_canteen,<out_full,<out_filled,<out_heavy,<out_no_animal,<out_calm,<out_weapon,<out_scared,<out_defended,<out_injured,<out_noise_failed,<out_watching,<out_attack_failed,<out_stolen_msg,<out_protected,<out_wounded_win,<out_refilled
+out_message_hi: .byte >out_no_water,>out_no_canteen,>out_full,>out_filled,>out_heavy,>out_no_animal,>out_calm,>out_weapon,>out_scared,>out_defended,>out_injured,>out_noise_failed,>out_watching,>out_attack_failed,>out_stolen_msg,>out_protected,>out_wounded_win,>out_refilled
 out_no_water: .byte "REFILL NEEDS A NEARBY BANK.|USE FILL CANTEEN.",0
 out_no_canteen: .byte "CARRY A CANTEEN FIRST.",0
 out_full: .byte "YOUR 2QT CANTEEN IS FULL: 64 OZ.",0
 out_filled: .byte "CANTEEN FILLED TO 64 OZ. 10 MINUTES.|UNTREATED. BOIL WATER.",0
+out_refilled: .byte "WATER COLLECTED.|UNTREATED. BOIL WATER.",0
 out_heavy: .byte "REFILL REFUSED: WEIGHT OR VOLUME.|DROP GEAR AND RETRY.",0
 out_no_animal: .byte "NO MATCHING ANIMAL HERE.",0
 out_calm: .byte "THE ANIMAL LEAVES.",0
 out_weapon: .byte "ATTACK NEEDS ACCESSIBLE AXE OR KNIFE.",0
 out_scared: .byte "YOU DRIVE THE ANIMAL AWAY.",0
 out_defended: .byte "YOU DEFEND YOURSELF. ANIMAL GONE.",0
-out_injured: .byte "THE ANIMAL INJURES YOU AND STAYS.|STATUS M: CHECK WOUNDS AND CARE.",0
+out_injured: .byte "THE ANIMAL INJURES YOU.|STATUS M: CHECK WOUNDS AND CARE.",0
 out_noise_failed: .byte "NOISE FAILS. ANIMAL STAYS.",0
 out_watching: .byte "ANIMAL STILL WATCHING YOU.|SCARE, IGNORE OR MOVE AWAY.",0
 out_attack_failed: .byte "ATTACK FAILS. ANIMAL STAYS.|MOVE AWAY OR TRY AGAIN.",0

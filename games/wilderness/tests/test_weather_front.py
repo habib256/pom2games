@@ -8,10 +8,14 @@ from gendata import fp as encode
 from test_thermal import call, poke
 from test_weather_cycle import probe_disk
 
-SEEDS = [1, 2, 8191, 8192, 67099546, 66279098, 1234567]
-CASES = [(t, span, short, old_short) for t in
+SEEDS = [1, 2, 8191, 8192, 67099546, 66279098, 1234567, 5579510, 8732224]
+CASES = [(t, span, short, old_short, 1, 231, 3.5) for t in
          (0, 150, 190, 200, 229, 230, 231, 250, 270, 300, 350, 355, 356)
          for span, short, old_short in ((125, 0, 0), (90, 1, 0), (125, 0, 1))]
+# Go past the end of the storm, with a large enough random gap to exceed
+# the minimum 40 minutes. First case is Sierra, command 92 on the long walk.
+CASES += [(360, 125, 0, 0, seed, 231.02875566482544, 3.516730966977775)
+          for seed in (5313622, 12554413, 9999, 1234567)]
 
 
 def wind_walk(original):
@@ -50,25 +54,41 @@ def main():
     original = '--original' in sys.argv
     idle = L.until('idle', 20000)
     done = f'until:{L["idle"]+3:04X}:6000'
-    steps = [idle] + call(['env_hour']) + [done, idle] + call(['weather_random'])
+    # Store FAC through MOVMF. The integer state alone does not constrain
+    # precision of the fractional result consumed by the next front.
+    store = bytes.fromhex('A2 00 A0 09 20 2B EB')  # MOVMF $0900
+    draw = bytes((0x20,)) + L['weather_random'].to_bytes(2, 'little') + store
+    loop = draw + bytes((0x4C,)) + L['idle'].to_bytes(2, 'little')
+    step = f'until:{L["idle"]+len(draw):04X}:6000'
+    steps = [idle] + call(['env_hour']) + [done, idle] + a2test.pokes(L['idle'], loop)
     expected = []
     for seed in SEEDS:
         steps += L.poke('weather_seed', seed.to_bytes(4, 'little'))
         for _ in range(8):
             seed = seed * 8192 % 67099547
             expected.append(seed)
-            steps += [done, L.peek('weather_seed', 4), 'peek:009D:6', idle]
+            steps += [step, L.peek('weather_seed', 4), 'peek:0900:5', idle]
     r = a2test.run(DISK, steps, emulator=a2test.A2SHOT, timeout=900)
     states = [int.from_bytes(r.mem(L['weather_seed'], 4, i), 'little') for i in range(len(expected))]
     assert states == expected, list(zip(states, expected))
-    # FAC has an unpacked mantissa; normalize through a tiny MOVMF driver
-    # for native RNG comparison rather than decoding the live accumulator.
+    fractions = [r.mem(0x900, 5, i) for i in range(len(expected))]
+    assert fractions == [bytes(encode(((s << 27) // 67099547) / 2**27)) for s in expected]
+    if original:
+        rng = (HERE / 'build/re/smalldos_lo.bin').read_bytes()[0x21:0x9D]
+        driver = bytes.fromhex('20 21 03') + store + bytes.fromhex('4C 00 08')
+        disk = probe_disk(HERE / 'build/re_random', b'\x60', driver, [('RNG', rng, 0x0321)])
+        steps = ['until:0800:20000']
+        for seed in SEEDS:
+            steps += a2test.pokes(0x03B9, seed.to_bytes(4, 'little'))
+            steps += ['until:080A:2000', 'peek:0900:5', 'until:0800:2000'] * 8
+        native = a2test.run(disk, steps, emulator=a2test.A2SHOT, timeout=900)
+        assert fractions == [native.mem(0x900, 5, i) for i in range(len(expected))]
     steps = [idle] + call(['env_hour']) + [done, idle] + call(['weather_front', 'weather_conditions'])
     end = f'until:{L["idle"]+6:04X}:6000'
-    for t, span, short, old_short in CASES:
-        steps += poke('weather_clock', t) + poke('weather_start', 231) + poke('weather_previous', -150)
-        steps += poke('weather_frequency', 3.5)
-        steps += L.poke('weather_seed', (1).to_bytes(4,'little'))
+    for t, span, short, old_short, seed, start, frequency in CASES:
+        steps += poke('weather_clock', t) + poke('weather_start', start) + poke('weather_previous', -150)
+        steps += poke('weather_frequency', frequency)
+        steps += L.poke('weather_seed', seed.to_bytes(4,'little'))
         steps += [L.poke('weather_duration', span), L.poke('weather_duration', 0, 1),
                   L.poke('weather_previous_duration', 100), L.poke('weather_previous_duration', 0, 1),
                   L.poke('weather_short', short), L.poke('weather_previous_short', old_short),
@@ -90,11 +110,11 @@ def main():
         rng = (HERE / 'build/re/smalldos_lo.bin').read_bytes()[0x21:0x9D]
         disk = probe_disk(out, module, bytes.fromhex('20 B6 58 20 1D 5A 4C 00 08'), [('RNG', rng, 0x0321)])
         steps = ['until:0800:20000', 'poke:4B49:FF', 'poke:00D4:00', 'poke:60A1:00']
-        for t, span, short, old_short in CASES:
-            for addr, data in ((0xF6, encode(t)), (0x4C9D, encode(231)), (0x4CA2, encode(-150)),
+        for t, span, short, old_short, seed, start, frequency in CASES:
+            for addr, data in ((0xF6, encode(t)), (0x4C9D, encode(start)), (0x4CA2, encode(-150)),
                                (0x4BFE, span.to_bytes(2, 'little')), (0x4C00, (100).to_bytes(2, 'little')),
                                (0x4B7F, bytes([short])), (0x4B7E, bytes([old_short])),
-                               (0x4C43, encode(3.5)), (0x03B9, (1).to_bytes(4,'little')),
+                               (0x4C43, encode(frequency)), (0x03B9, seed.to_bytes(4,'little')),
                                (0x4C0C, (40).to_bytes(2, 'little')), (0x4B9B, bytes([42]))):
                 steps += a2test.pokes(addr, data)
             steps += ['until:0806:1000', 'peek:4C1C:2', 'peek:4B91:1', 'peek:4B4C:2',
@@ -115,7 +135,7 @@ def main():
         (out / 'results.json').write_text(json.dumps([
             dict(case=c, state=v.hex()) for c, v in zip(CASES, values)], indent=2)+'\n')
     assert all(24 <= v[2] <= 240 and int.from_bytes(v[:2], 'little') in (30,120,360) for v in observations)
-    print(f'{len(expected)} Lehmer states and {len(CASES)} front/visibility/health-cap cases OK' +
+    print(f'{len(expected)} Lehmer states and fractions, {len(CASES)} front/visibility/health-cap cases OK' +
           (' (fronts compared to original ROM)' if original else ''))
     wind_walk(original)
 

@@ -262,27 +262,20 @@ module_health:
 module_fauna_cap:
         lda     overlay_current
         pha
-        lda     #22
+        lda     #20
         jsr     overlay_load
-        jsr     module_outdoor_fauna_cap
+        jsr     module_tree_fauna_cap
         pla
         jmp     overlay_load    ; a TRAVEL caller must regain its running window
 
-.segment "OUTDOOR"
-module_outdoor_fauna_cap:
+.segment "TREE"
+module_tree_fauna_cap:
         ldx     animal_kind
         beq     @done
         lda     fauna_alert
         cmp     #1
         bne     @limit
-        ldy     @offsets-6,x
-        ldx     #0
-@copy:  lda     @stops,y
-        sta     m_fauna_stop,x
-        iny
-        inx
-        cmp     #0
-        bne     @copy
+        jsr     tree_animal_message
 @limit:
         lda     #60
         sec
@@ -291,6 +284,16 @@ module_outdoor_fauna_cap:
         bcs     @done
         sta     health_period
 @done:  rts
+tree_animal_message:
+        ldy     @offsets-6,x
+        ldx     #0
+@copy:  lda     @stops,y
+        sta     m_fauna_stop,x
+        iny
+        inx
+        cmp     #0
+        bne     @copy
+        rts
 @offsets: .byte 0, @cougar-@stops, @snake-@stops
 @stops: .byte "BEAR. SCARE OR IGNORE.",0
 @cougar: .byte "COUGAR. SCARE OR IGNORE.",0

@@ -1,5 +1,5 @@
 {
-  "scope": "Native Sierra crash to bear and rattlesnake encounters, failed SCARE, venom and snakebite treatment; no ranger arrival, cabin or swimming claim.",
+  "scope": "Sierra on foot from the crash, two species, snakebite treatment, a rainstorm, overnight rest, river water and the next compass bearing. No ranger arrival.",
   "commands": [
     {
       "command": "USE COMPASS",
@@ -442,6 +442,115 @@
     {
       "command": "WEAR PARKA",
       "answers": []
+    },
+    {
+      "command": "REST",
+      "answers": [
+        "12"
+      ]
+    },
+    {
+      "command": "REST",
+      "answers": [
+        "7"
+      ]
+    },
+    {
+      "command": "SCARE BEAR",
+      "answers": []
+    },
+    {
+      "command": "DRINK WATER",
+      "answers": {
+        "source": "C",
+        "river": "N",
+        "ounces": "8"
+      }
+    },
+    {
+      "command": "REST",
+      "answers": [
+        "5"
+      ]
+    },
+    {
+      "command": "EAT CHEESE",
+      "answers": [
+        "8",
+        "P"
+      ]
+    },
+    {
+      "command": "DRINK WATER",
+      "answers": {
+        "source": "C",
+        "river": "N",
+        "ounces": "8"
+      }
+    },
+    {
+      "command": "USE COMPASS",
+      "answers": []
+    },
+    {
+      "command": "LOOK AZ",
+      "answers": [
+        "73"
+      ]
+    },
+    {
+      "command": "WALK",
+      "answers": {
+        "hours": "1",
+        "straight": "Y",
+        "river": "N",
+        "shore": "N"
+      }
+    },
+    {
+      "command": "USE COMPASS",
+      "answers": []
+    },
+    {
+      "command": "LOOK AZ",
+      "answers": [
+        "73"
+      ]
+    },
+    {
+      "command": "WALK",
+      "answers": {
+        "hours": "1",
+        "straight": "Y",
+        "river": "N",
+        "shore": "N"
+      }
+    },
+    {
+      "command": "GET WATER",
+      "answers": {
+        "ounces": "48",
+        "source": "G",
+        "river": "Y"
+      }
+    },
+    {
+      "command": "DRINK WATER",
+      "answers": {
+        "source": "C",
+        "river": "N",
+        "ounces": "8"
+      }
+    },
+    {
+      "command": "USE COMPASS",
+      "answers": []
+    },
+    {
+      "command": "LOOK AZ",
+      "answers": [
+        "73"
+      ]
     }
   ]
 }

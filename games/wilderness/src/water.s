@@ -113,7 +113,7 @@ module_collect:
         lda     it_oz_hi+N_WATER
         adc     #0
         sta     it_oz_hi+N_WATER
-        bcs     @rollback       ; keep the 16-bit total atomic too
+        jcs     @rollback       ; keep the 16-bit total atomic too
         lda     #2
         sta     it_place+N_WATER
         lda     it_gnd_lo+N_WATER
@@ -165,10 +165,13 @@ module_collect:
         sta     it_y+N_WATER
         lda     #1
         sta     water_ground_untreated
+        lda     #18             ; Sierra GET WATER is instant and can be partial
+        bne     @report
 @success:
         lda     #4
+@report:
         sta     outdoor_result
-        jne     @done
+        bne     @done
 @rollback:
         lda     out_old_water
         sta     it_pack_lo+N_WATER

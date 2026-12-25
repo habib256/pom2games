@@ -196,6 +196,13 @@ resource_scan:
         jcc     @species
 @done:  lda     #0
         sta     scene_minutes   ; a subsequent VIEW must not reroll the activity
+        lda     MAP+36
+        bne     @results
+        lda     MAP+37
+        beq     @pause
+        lda     fauna_alert     ; a native storm may have no resource rolls
+        beq     @pause
+@results:
         jmp     native_resource_results
 @pause: rts
 .export resource_scan_species := @species

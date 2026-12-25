@@ -463,9 +463,8 @@ thermal_integrate:
 @store: fst     s_body
 @done:  rts
 
-; Our simplified condition activation: apply original untreated quadratic
-; losses whenever T deviates; treatments and original activation gates await
-; the injury/weather model. Factor is clamped at zero, as other conditions.
+; T0B/S0D conditions 20 and 21 use whole penalty points. Truncate
+; the loss before subtracting it. Temperature-specific care is separate.
 thermal_condition:
         fld     f_body
         fop     FSUB, s_body
@@ -475,12 +474,14 @@ thermal_condition:
         fop     FMULT, t1
         pla
         bmi     @hypo
-        fop     FMULT, th_0_027
+        fop     FMULT, th_1_2
         jmp     @factor
-@hypo:  fop     FMULT, th_0_012
+@hypo:  fop     FMULT, th_2_7
 @factor:
-        fop     FSUB, f_one
+        jsr     $EC23           ; Applesoft INT, positive loss remains in FAC
+        fop     FSUB, f_100
         jsr     clamp0
+        fop     FMULT, th_0_01
         fst     s_therm_factor
         rts
 

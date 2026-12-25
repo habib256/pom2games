@@ -199,6 +199,7 @@ FAST_TESTS := \
 	'tests/test_swim_energy.py' \
 	'tests/test_swim_raster.py'
 LONG_TESTS := \
+	'tests/test_replay.py' \
 	'tests/test_transfer.py' \
 	'tests/test_interrupt.py' \
 	'tests/test_splint.py' \
@@ -243,10 +244,12 @@ LONG_TESTS := \
 	'tests/test_items.py' \
 	'tests/test_load.py' \
 	'tests/test_thermal.py' \
+	'tests/test_temperature_health.py' \
 	'tests/test_medical.py' \
 	'tests/test_care.py' \
 	'tests/test_wind_energy.py' \
 	'tests/test_weather_front.py' \
+	'tests/test_front_event.py' \
 	'tests/test_swim_cadence.py' \
 	'tests/test_shore.py' \
 	'tests/test_wet.py'
@@ -284,8 +287,10 @@ test-original: all $(A2SHOT) $(A2RUN)
 	$(PYTHON) tests/test_care.py --original
 	$(PYTHON) tests/test_exposure.py --original
 	$(PYTHON) tests/test_temperature_wave.py --original
+	$(PYTHON) tests/test_temperature_health.py --original
 	$(PYTHON) tests/test_weather_cycle.py --original
 	$(PYTHON) tests/test_weather_front.py --original
+	$(PYTHON) tests/test_front_event.py --original
 	$(PYTHON) tests/test_weather_frequency.py --original
 	$(PYTHON) tests/test_resource_random.py --original
 	$(PYTHON) tests/test_geography.py
