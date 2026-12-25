@@ -24,7 +24,7 @@ include $(MOUSE)/mouse.mk
 
 DISK := $(DIST)/ROBOTSTATION.po
 SRCS := src/main.c src/ui.c src/board_ui.c src/zone.c src/sim.c src/title.c src/help.c src/hover.c src/sprites.c src/symbol.s \
-        src/pointer.s src/swap.s src/text.s src/overlay.s src/sprites_asm.s
+        src/pointer.s src/swap.s src/text.s src/overlay.s src/sprites_asm.s src/dhgr_tables.s
 LIB_SRCS := $(sort $(HGRC_DHGR_SRCS) $(HGRC_DHGR_SMALL_TEXT_SRCS) $(HGRC_DHGR_SPR_SRCS)) $(HGRC_DHGR_COLOR_BACKEND) \
             $(HGRC_DHGR_COLOR_VECTOR_SRCS) $(APPLE2C_SRCS) $(APPLE2C_FRAME_SRCS) $(APPLE2C_VBL_GATE_SRCS) \
             $(APPLE2C_AUX_SRCS) $(APPLE2C_AUXFETCH_SRCS) \
@@ -54,6 +54,11 @@ src/room.h $(BUILD)/RSS.ROOMS: tools/gen_room.py tools/model.py
 	@mkdir -p $(BUILD)
 	$(PYTHON) tools/gen_room.py $(BUILD)/RSS.ROOMS
 $(BUILD)/zone.o: src/room.h
+# The two title illustrations live in FRONT, already packed for DHGR.
+$(BUILD)/orbit.h: art/orbit.png tools/gen_title.py $(DEV)/tools/apple2img.py
+	$(PYTHON) tools/gen_title.py $@
+$(BUILD)/title.o: $(BUILD)/orbit.h
+$(BUILD)/title.o: CFLAGS += -I $(BUILD)
 # Every text (tools/gen_text.py): ids in src/text.h, the bank in RSS.TEXT1/2.
 src/text.h $(BUILD)/RSS.TEXT1 $(BUILD)/RSS.TEXT2: tools/gen_text.py tools/model.py
 	@mkdir -p $(BUILD)

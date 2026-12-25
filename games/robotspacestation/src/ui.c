@@ -23,7 +23,6 @@ static unsigned char shown, mouse_lx, mouse_ly, button_old, act_on, act_bx, act_
 static unsigned char ov_mode, ptr_h_shown;
 static unsigned char latched, latch_x, latch_y;
 static unsigned char vbl_gate;   /* //e: one mouse read a frame (apple2vblgate.s) */
-static unsigned char act_bg[4u * ACT_H];
 
 /* The pointer: a white arrow ORed into the 4 bytes x 6 rows under it,
  * saved first and written back by hide() (src/pointer.s), or in the room
@@ -32,6 +31,9 @@ static unsigned char act_bg[4u * ACT_H];
  * byte, the leftmost in bit 0), built once by pointer_init(). */
 static const unsigned char arrow_w[6] = {1, 2, 3, 4, 2, 1};
 #pragma bss-name (push, "LOW8BSS")      /* ($0800-$0FFF: not zeroed) */
+/* Four bits per colour pixel, up to six leading bits in the first byte. */
+#define SUIT_BYTES ((SUIT_W * 4u + 6u + 6u) / 7u)
+static unsigned char act_bg[SUIT_BYTES * SUIT_H];
 static unsigned char arrow_bits[7][6][4];
 /* With a part or a wire in hand (board_ui.c held_kind / held_part /
  * held_src): the arrow and a block of 2 x 3 pixels at its lower right. */
@@ -44,9 +46,12 @@ extern const unsigned char *ptr_bits;
 void pointer_draw(void);
 void pointer_restore(void);
 
-static void pointer_init(void)
+/* Only called once at boot, with the title overlay loaded. */
+#pragma code-name (push, "FRONTCODE")
+void pointer_init(void)
 {
     static unsigned char p, r, j, b, n;
+    vbl_gate = *(unsigned char *)0xFBC0 == 0xE0u;     /* enhanced //e */
     memset(arrow_bits, 0, sizeof arrow_bits);
     memset(carry_bits, 0, sizeof carry_bits);
     for (p = 0u; p < 7u; ++p)
@@ -62,6 +67,8 @@ static void pointer_init(void)
                 }
             }
 }
+
+#pragma code-name (pop)
 
 /* At px, py (shown). In the room: the rows inside it in one pass with
  * the room's update, the others (ptr_y, ptr_h: none, above or below)
@@ -149,12 +156,6 @@ void screen_clear(void)
 void ui_poll(void)
 {
     static unsigned char nx, ny, b;
-    static unsigned char ready;
-    if (!ready) {
-        pointer_init();
-        vbl_gate = *(unsigned char *)0xFBC0 == 0xE0u;     /* enhanced //e */
-        ready = 1u;
-    }
     nx = px; ny = py;
     pressed = 0u;
     if (test_click) {
@@ -219,6 +220,8 @@ void __fastcall__ msg(unsigned char id)
 
 unsigned char page_x, page_y;
 
+/* Only the help pages and briefing draw multi-line text. */
+#pragma code-name (push, "FRONTCODE")
 void __fastcall__ text_page(unsigned char id)
 {
     static unsigned char more;
@@ -229,6 +232,7 @@ void __fastcall__ text_page(unsigned char id)
         page_y += 9u;
     } while (more);
 }
+#pragma code-name (pop)
 
 void __fastcall__ text_at(unsigned char id, unsigned char x, unsigned char y)
 {
@@ -287,7 +291,7 @@ void actor_show(void)
     x = act_x; y = act_y;
     act_bx = (unsigned char)(((unsigned)x << 2) / 7u);
     act_by = y;
-    dhgr_read_block(act_bx, y, 4, ACT_H, act_bg, 4);
+    dhgr_read_block(act_bx, y, SUIT_BYTES, SUIT_H, act_bg, SUIT_BYTES);
     tech_paint(x, y);                                     /* src/sprites.c */
     act_on = 1u;
 }
@@ -301,7 +305,7 @@ void begin_draw(void)
 void actor_hide(void)
 {
     if (!act_on) return;
-    dhgr_write_block(act_bx, act_by, 4, ACT_H, act_bg, 4);
+    dhgr_write_block(act_bx, act_by, SUIT_BYTES, SUIT_H, act_bg, SUIT_BYTES);
     act_on = 0u;
 }
 

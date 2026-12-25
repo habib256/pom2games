@@ -31,8 +31,8 @@
 #define O_CELL 1u
 #define GOAL_CELL 1u
 #define GOAL_TECH 2u
-#define TECH_W 5u
-#define TECH_H 9u
+#define TECH_W ACT_W
+#define TECH_H ACT_H
 
 unsigned char mission, drone_n;
 unsigned char drone_x[DRONES], drone_y[DRONES];
@@ -114,6 +114,7 @@ static unsigned char __fastcall__ tile_at(unsigned char x, unsigned char y)
 {
     static unsigned char t;
     t = tile_raw(x, y);
+    if (t > T_TUNNEL) return T_WALL;   /* wall art variants from gen_room.py */
     if (t == T_DOOR) return door_open[0] ? T_FLOOR : T_WALL;
     if (t == T_DOOR2) return door_open[1] ? T_FLOOR : T_WALL;
     if (t == T_TUNNEL) return di == NONE ? T_FLOOR : T_WALL;
@@ -409,17 +410,25 @@ static void plan_exit(void)
  * plan_exit()'s order, centred on it. */
 unsigned char __fastcall__ tech_beside_drone(unsigned char d)
 {
+    /* N, E, S, W in collision coordinates, with a one-pixel gap. */
+    static const signed char out_x[] = {2, DRONE_W + 1, 2, -(int)ACT_W - 1};
+    static const signed char out_y[] = {-(int)ACT_H - 1, 1, DRONE_H + 1, 1};
     static unsigned char dx, dy, k, side, old_x, old_y;
     old_x = act_x; old_y = act_y;
     plan_exit();
     dx = drone_x[d]; dy = drone_y[d] + ROOM_Y;
     for (k = 0u; k < 4u; ++k) {
         side = exit_order[k];
-        act_x = side == E ? dx + DRONE_W + 1u : side == W ? dx - ACT_W - 1u : dx + 2u;
-        act_y = side == S ? dy + DRONE_H + 1u : side == N ? dy - ACT_H - 1u : dy + 1u;
-        if (side == W && dx <= ACT_W) continue;
-        if (side == N && dy <= ROOM_Y + ACT_H) continue;
-        if (tech_free(act_x, act_y) && !tech_touches_drone()) return 1u;
+        act_x = dx + out_x[side];
+        act_y = dy + out_y[side];
+        if (!tech_free(act_x, act_y) || tech_touches_drone()) continue;
+        /* When there is room, leave clearance for the helmet or aerial
+         * too. The two tested boxes overlap, so no wall can be skipped. */
+        if (side == S) act_y += SUIT_H - ACT_H;
+        else if (side == N) act_y -= DRONE_ART_H - DRONE_H;
+        else return 1u;
+        if (!tech_free(act_x, act_y) || tech_touches_drone()) act_y = dy + out_y[side];
+        return 1u;
     }
     act_x = old_x; act_y = old_y;
     return 0u;
@@ -435,10 +444,12 @@ unsigned char zone_hover(unsigned char x, unsigned char y)
         0u, 0u, T_R_GRATE, T_R_CHARGER, T_R_DOOR, T_R_PLATE, T_R_DOOR2, T_R_PLATE2, T_R_TUNNEL
     };
     if ((unsigned char)(y - ROOM_Y) >= ROOM_H || x >= ROOM_W) return 0u;
-    if ((unsigned char)(x - act_x) < ACT_W && (unsigned char)(y - act_y) < ACT_H) return T_R_TECH;
+    if ((unsigned char)(x + (SUIT_W - ACT_W) / 2u - act_x) < SUIT_W
+            && (unsigned char)(y + SUIT_H - ACT_H - act_y) < SUIT_H) return T_R_TECH;
     y -= ROOM_Y;
     for (d = 0u; d < drone_n; ++d)
-        if ((unsigned char)(x - drone_x[d]) < DRONE_W && (unsigned char)(y - drone_y[d]) < DRONE_H)
+        if ((unsigned char)(x - drone_x[d]) < DRONE_W
+                && (unsigned char)(y + DRONE_ART_H - DRONE_H - drone_y[d]) < DRONE_ART_H)
             return T_R_DRONE_A + d;
     for (i = 0u; i < obj_n; ++i)
         if ((unsigned char)(x - obj_x[i]) < OBJ_W && (unsigned char)(y - obj_y[i]) < OBJ_H)
@@ -449,7 +460,7 @@ unsigned char zone_hover(unsigned char x, unsigned char y)
 
 /* -- records (RSS3: persist.best) ------------------------------------------ */
 
-static char gate_text[29];
+static char gate_text[24];                 /* "128 GATES - NEW RECORD!" */
 
 const char *zone_won_text(void)
 {
@@ -465,13 +476,12 @@ const char *zone_won_text(void)
         if (!valid) return 0;
     }
     best = &persist.best[mission];
-    strcpy(gate_text, "DONE WITH ");
-    digits = gate_text + (gates >= 100u ? 10u : 9u);
-    format_gates(digits, gates);
-    strcpy(digits + 3, gates == 1u ? " GATE" : " GATES");
+    format_gates(gate_text, gates);
+    strcpy(gate_text + 3, gates == 1u ? " GATE" : " GATES");
     if (!*best || gates + 1u < *best) {     /* best = gates + 1 (0: never won) */
         *best = gates + 1u;
-        strcat(gate_text, gates >= 100u ? " - RECORD" : " - RECORD!");
+        strcat(gate_text, " - NEW RECORD!");
     }
-    return gate_text;
+    for (digits = gate_text; *digits == ' '; ++digits) {}
+    return digits;
 }

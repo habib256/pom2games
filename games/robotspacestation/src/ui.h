@@ -15,6 +15,7 @@
 #define S_TITLE 3u
 #define S_HELP 4u                      /* the title's help page */
 #define S_BRIEF 5u                     /* a mission's briefing and hints */
+#define S_WIN 6u                       /* timed congratulations */
 
 #define BOARD_TOP 10u
 #define BTN_Y 165u
@@ -26,6 +27,7 @@ extern unsigned char px, py;          /* pointer, color pixels */
 extern unsigned char pressed, key;    /* this frame: a click, a key (upper case) */
 extern unsigned char moved;           /* the pointer moved in this ui_poll() */
 
+void pointer_init(void);            /* once at boot in FRONT */
 void ui_poll(void);
 /* During a long drawing: remember a mouse click for the next ui_poll(). */
 void ui_latch(void);
@@ -47,7 +49,7 @@ extern char text_buf[32];
 /* src/overlay.s: one group of screens' code in $4000-$5FFF at a time,
  * copied from aux (src/game.cfg). Call it when a screen of the group opens. */
 #define OV_PLAY 1u                      /* zone.c, sprites.c: room and drones */
-#define OV_FRONT 2u                     /* title.c, help.c */
+#define OV_FRONT 2u                     /* title, help, boot and chip burner */
 void __fastcall__ overlay_use(unsigned char n);
 void __fastcall__ text_open(unsigned char id);
 unsigned char text_line(void);          /* into text_buf; 1: another line follows */
@@ -74,11 +76,13 @@ extern unsigned char hover_force, hover_sync;
 unsigned char hover_poll(void);
 void hover_draw(void);
 
-/* The technician: 5 x 9 color pixels. On the board screen (S_DRONE)
- * actor_show/actor_hide draw him with the background saved; in the room
- * he is a compositor sprite (src/sprites.c) and they do nothing. */
+/* In the room act_x,y locate the feet and torso (the simulation box).
+ * The suit extends one pixel either side and seven above it. On a
+ * drone board act_x,y are the top left of the whole suit. */
 #define ACT_W 5u
 #define ACT_H 9u
+#define SUIT_W 7u
+#define SUIT_H 16u
 extern unsigned char act_x, act_y;
 void actor_show(void);
 /* src/sprites.c: the technician in profile at x, y (facing his last walk). */

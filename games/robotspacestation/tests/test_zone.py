@@ -4,8 +4,7 @@ clicks go through the game's test hook (src/ui.c test_click).
 
 1. Mission 1 from a fresh disk: walk into the drone, wire a NOT to its
    west thruster, step it (positions against tools/model.py), run it to the
-   charger: won, saved; out of the drone, NEXT shows mission 2's briefing,
-   PLAY opens it.
+   charger: won, saved, congratulations then mission 2 without a click.
 2. Mission 4 from a save file made by the model (missions 1-3 won): wire the
    fetch-the-cell board from the inside, run it: the drone grabs the cell,
    brings it back and lets it go on the charger, tick for tick like the
@@ -26,8 +25,9 @@ sys.path.insert(0, str(HERE / 'tests'))
 sys.path.insert(0, str(HERE / 'tools'))
 from test_lab import POKE, SYNC, BOOT, title, MACHINE, SHOTS, PALETTE, cell, check, click, idle, pin_in, pin_out, run
 import a2test
+from apple2img import dhgr_to_rgb
 from model import (AND, BEST_SLOTS, CHIP0, NONE, FLIP, NOT, OR, MISSIONS, SAVE_SIZE, Board, Chip, Zone, compile_board, layout_bytes,
-                   room_start, save_bytes)
+                   WALL, room_start, room_tiles, save_bytes)
 
 ROOM_Y = 10
 WALK = 'wait:80'                # the technician crosses the board
@@ -35,7 +35,7 @@ EMPTY = [Chip() for _ in range(8)]
 
 
 def zone_button(i):
-    """RUN 0-14, STEP 18-37, RESET/NEXT 41-65, GOAL 69-88, MENU 92-111 /
+    """RUN 0-14, STEP 18-37, RESET 41-65, GOAL 69-88, MENU 92-111 /
     EXIT 41-60 (src/main.c)."""
     return click((6, 36, 60, 88, 110)[i], 167)
 
@@ -43,6 +43,16 @@ def zone_button(i):
 def brief_play():
     """PLAY on a briefing."""
     return click(8, 167) + ['wait:120']
+
+
+def victory(L, limit=3000):
+    """Capture the winning turn after the save, before the next room loads."""
+    return [L.until('_mission_complete', limit), idle(L, 3000)]
+
+
+def after_victory(L):
+    """No clicks or keys. Allow for the timer and the new screen drawing."""
+    return ['wait:320', idle(L, 3000)]
 
 
 def inside(*points):
@@ -78,20 +88,46 @@ def disk_with_save(data, name, rooms=True):
                                  drop=() if rooms else ('RSS.ROOMS',))
 
 
+def room_art(disk):
+    """Only walls can have alternate skins in the packed room data."""
+    data = a2test.prodos_files(disk)['RSS.ROOMS'][2]
+    seen = set()
+    for m, (name, _, room) in enumerate(MISSIONS):
+        packed = data[m * 256 + 19:m * 256 + 199]
+        tiles = [t for b in packed for t in (b & 15, b >> 4)]
+        seen.update(tiles)
+        logical = bytes(WALL if t in (9, 10, 11) else t for t in tiles)
+        if logical != room_tiles(room):
+            return check(f'{name} collision map', logical, room_tiles(room))
+    return check('hull panels, joints and lamps preserve all mission maps',
+                 bytes([seen.issuperset((WALL, 9, 10, 11))]), b'\x01')
+
+
 def mission_one(disk, L):
     fails = 0
     steps = [BOOT] + title(0) + [idle(L), L.peek('_screen'), L.peek('_mission')]
-    steps += enter_drone(L, 0)
+    steps += ['ram:main:2000:8192', 'ram:aux:2000:8192']
+    # Click on the raised aerial, above the drone's collision box.
+    dx, dy = room_start('D', MISSIONS[0][2])
+    dy += ROOM_Y
+    steps += click(dx + 2, dy - 4) + ['wait:150', idle(L), L.peek('_screen')]
     steps += click(PALETTE[NOT], 156) + inside(cell(0, 0)) + inside(pin_out(0, 0), sink(3))
     steps += [idle(L), L.peek('_wires', 4)]
     steps += ['key:P', 'wait:2', idle(L)] * 5 + [L.peek('_drone_x'), L.peek('_drone_y')]
-    steps += ['key:M', 'wait:900', idle(L, 3000), L.peek('_drone_x'), L.peek('_drone_y'), L.peek('_won', 2),
-              L.peek('_persist', 5), f'shot:{SHOTS}/m1_won.png']
-    steps += zone_button(2) + ['wait:150', idle(L), L.peek('_screen')]     # EXIT
-    steps += zone_button(2) + ['wait:60'] + brief_play() + [idle(L), L.peek('_mission'),   # NEXT
-                               f'shot:{SHOTS}/m2.png']
+    steps += ['key:M'] + victory(L) + [L.peek('_drone_x'), L.peek('_drone_y'), L.peek('_won', 2),
+              L.peek('_persist', 5), L.peek('_screen'), 'wait:75', idle(L), f'shot:{SHOTS}/m1_won.png']
+    steps += after_victory(L) + [L.peek('_screen'), L.peek('_mission'), L.peek('_won'),
+                                 L.peek('_running'), L.peek('_wires', 4), f'shot:{SHOTS}/m2.png']
     r = run(disk, steps)
-    screens = [r.mem(L['_screen'], 1, n)[0] for n in range(3)]
+    screens = [r.mem(L['_screen'], 1, n)[0] for n in range(4)]
+    pixels = dhgr_to_rgb(r.mem(0x2000, 8192), r.mem(0x2000, 8192, 1), range(16))
+    tx, ty = room_start('T', MISSIONS[0][2])
+    ty += ROOM_Y
+    fails += check('helmet, visor, boots and both drone eyes at spawn',
+                   bytes([pixels[ty - 7][tx + 2], pixels[ty - 4][tx + 3],
+                          pixels[ty + 8][tx], pixels[ty + 8][tx + 3],
+                          pixels[dy + 2][dx + 4], pixels[dy + 2][dx + 6]]),
+                   bytes([15, 14, 7, 15, 7, 7]))
 
     b = Board()
     i = b.place(NOT, 0, 0)
@@ -99,7 +135,7 @@ def mission_one(disk, L):
     z = Zone(0, compile_board(b, EMPTY))
     for _ in range(5):
         z.tick()
-    fails += check('lab -> zone -> drone -> zone', bytes(screens), bytes((1, 2, 1)))
+    fails += check('zone -> drone -> congratulations -> zone', bytes(screens), bytes((1, 2, 6, 1)))
     fails += check('wired inside', r.mem(L['_wires'], 4)[3:], bytes((8 + i * 4,)))
     fails += check('5 turns', (r.mem(L['_drone_x'], 1, 0) + r.mem(L['_drone_y'], 1, 0)), bytes((z.x, z.y)))
     t = 5
@@ -109,8 +145,9 @@ def mission_one(disk, L):
     fails += check(f'on the charger (turn {t})', (r.mem(L['_drone_x'], 1, 1) + r.mem(L['_drone_y'], 1, 1)), bytes((z.x, z.y)))
     fails += check('won and saved', r.mem(L['_won'], 2), b'\x01\x01')
     fails += check('mission 1 recorded', r.mem(L['_persist'], 5), b'RSS3\x01')
-    fails += check('NEXT, PLAY: mission 2', bytes(r.mem(L['_mission'], 1, n)[0] for n in range(2)),
-                   bytes((0, 1)))
+    fails += check('automatic mission 2, motors stopped, wiring kept',
+                   r.mem(L['_mission'], 1, 1) + r.mem(L['_won'], 1, 1) + r.mem(L['_running'], 1)
+                   + r.mem(L['_wires'], 4, 1), bytes((1, 0, 0)) + r.mem(L['_wires'], 4))
     return fails
 
 
@@ -146,11 +183,11 @@ def mission_four(disk, L):
                     src(3), pin_in(2, 1, 12), pin_out(1, 0), pin_in(3, 1, 9),
                     pin_out(2, 1), pin_in(3, 1, 16), pin_out(3, 1), sink(4))
     steps += [idle(L), L.peek('_parts', 48), L.peek('_wires', 72),
-              f'shot:{SHOTS}/m4_inside.png']
-    steps += ['key:M', 'wait:2400', idle(L, 3000), L.peek('_drone_x'), L.peek('_drone_y'), L.peek('_obj_x', 1),
+              f'shot:{SHOTS}/m4_inside.png', 'ram:main:2000:8192', 'ram:aux:2000:8192']
+    steps += ['key:M'] + victory(L) + [L.peek('_drone_x'), L.peek('_drone_y'), L.peek('_obj_x', 1),
               L.peek('_obj_y', 1), L.peek('_holding'), L.peek('_won', 2),
               L.peek('_persist', SAVE_SIZE), L.peek('_sfx_count'), L.peek('_sound_on')]
-    steps += zone_button(2) + ['wait:150', f'shot:{SHOTS}/m4_won.png']
+    steps += [f'shot:{SHOTS}/m4_won.png'] + after_victory(L) + [L.peek('_mission')]
     steps += ['key:S', 'wait:30', idle(L), L.peek('_sound_on')]
     r = run(disk, steps)
 
@@ -163,12 +200,30 @@ def mission_four(disk, L):
     fails += check('key 4: mission 4', r.mem(L['_mission'], 1), b'\x03')
     fails += check('fetch board wired', r.mem(L['_parts'], 48) + r.mem(L['_wires'], 72),
                    layout_bytes(b))
+    # The pointer is over CLAW. Only its wire from the AND should light
+    # up, even as it crosses the blue west motor wire.
+    pixels = dhgr_to_rgb(r.mem(0x2000, 8192), r.mem(0x2000, 8192, 1), range(16))
+    # Compare the white letters under the symbols to their toolbox buttons.
+    def letters(x, y):
+        return bytes(c == 15 for row in pixels[y:y + 5] for c in row[x:x + 14])
+    fails += check('drone AND, NOT and MEM labels match the toolbox',
+                   letters(84, 58) + letters(62, 32) + letters(40, 22),
+                   letters(1, 154) + letters(49, 154) + letters(65, 154))
+    fails += check('gate colours and OFF indicator for the claw',
+                   bytes((pixels[44][87], pixels[18][64], pixels[18][41],
+                          pixels[7][50], pixels[7][80])), bytes((12, 13, 7, 15, 0)))
+    fails += check('claw trace through the motor wire',
+                   bytes((pixels[50][103], pixels[76][103], pixels[94][119],
+                          any(all(pixels[y][x] == (6 if y % 16 < 4 else 15) for y in range(52, 94))
+                              for x in range(103, 121)))),
+                   bytes((15, 6, 15, 1)))
     fails += check(f'drone back (turn {t})', (r.mem(L['_drone_x'], 1) + r.mem(L['_drone_y'], 1)), bytes((z.x, z.y)))
     fails += check('cell on the charger', r.mem(L['_obj_x'], 1) + r.mem(L['_obj_y'], 1),
                    bytes(z.objects[0][1:]))
     fails += check('cell let go', r.mem(L['_holding'], 1), b'\xff')
     fails += check('won and saved', r.mem(L['_won'], 2), b'\x01\x01')
     fails += check('mission 4 recorded', r.mem(L['_persist'], 5), b'RSS3\x04')
+    fails += check('cell delivered inside A, straight to mission 5', r.mem(L['_mission'], 1, 1), b'\x04')
     best = r.mem(L['_persist'], SAVE_SIZE)[SAVE_SIZE - BEST_SLOTS:]
     fails += check('its record: 4 gates (+ 1)', best[:5], bytes((0, 0, 0, 5, 0)))
     # sounds: at least the claw's grab and drop, the contacts, the win
@@ -187,17 +242,18 @@ def doors(disk, L):
     steps += zone_button(2) + ['wait:150']                          # EXIT
     steps += click(62, 74) + ['wait:200', idle(L), L.peek('_door_open'),
                               f'shot:{SHOTS}/m5_plate.png']          # onto the plate
-    steps += ['key:M', 'wait:900', idle(L, 3000), L.peek('_drone_x'), L.peek('_drone_y'), L.peek('_won', 2),
+    steps += ['key:M'] + victory(L) + [L.peek('_drone_x'), L.peek('_drone_y'), L.peek('_won', 2),
               f'shot:{SHOTS}/m5_won.png']
     # Mission 6: the same board; the drone parks on the plate, he walks on.
-    steps += zone_button(2) + ['wait:60'] + brief_play() + [idle(L), L.peek('_mission')]   # NEXT
+    steps += after_victory(L) + [L.peek('_mission')]
     steps += enter_drone(L, 5) + zone_button(2) + ['wait:150']        # nothing to change
     steps += click(118, 66) + ['wait:250', idle(L), L.peek('_door_open'), L.peek('_act_x', 2),
                                L.peek('_won', 2)]                  # door closed: stuck
     steps += ['key:M', 'wait:600', idle(L, 3000), L.peek('_drone_x'), L.peek('_drone_y'), L.peek('_door_open'),
               f'shot:{SHOTS}/m6_parked.png']
-    steps += click(118, 66) + ['wait:250', idle(L, 3000), L.peek('_won', 2),
+    steps += click(118, 66)[:-1] + victory(L) + [L.peek('_won', 2),
                                L.peek('_persist', 5), f'shot:{SHOTS}/m6_won.png']
+    steps += after_victory(L) + [L.peek('_mission')]
     r = run(disk, steps)
     fails += check('5: plate pressed', r.mem(L['_door_open'], 1, 0), b'\x01')
     b = Board()
@@ -210,7 +266,8 @@ def doors(disk, L):
         t += 1
     fails += check(f'5: through the door (turn {t})', (r.mem(L['_drone_x'], 1, 0) + r.mem(L['_drone_y'], 1, 0)), bytes((z.x, z.y)))
     fails += check('5: won', r.mem(L['_won'], 1, 0), b'\x01')
-    fails += check('NEXT: mission 6', r.mem(L['_mission'], 1), b'\x05')
+    fails += check('automatic mission 6', r.mem(L['_mission'], 1), b'\x05')
+    fails += check('technician reached the goal, automatic mission 7', r.mem(L['_mission'], 1, 1), b'\x06')
     fails += check('6: door shut on him', r.mem(L['_door_open'], 1, 1) + r.mem(L['_won'], 1, 1),
                    b'\x00\x00')
     fails += check('6: drone parked, door open', (r.mem(L['_drone_x'], 1, 1) + r.mem(L['_drone_y'], 1, 1)) + r.mem(L['_door_open'], 1, 2),
@@ -240,8 +297,9 @@ def relay(disk, L):
     steps += inside(pin_out(0, 0), sink(2), src(0), sink(5))
     steps += [f'shot:{SHOTS}/m7_b.png']
     steps += zone_button(2) + ['wait:150']                          # out of B
-    steps += ['key:M', 'wait:3000', idle(L, 3000), L.peek('_drone_x', 2), L.peek('_drone_y', 2),
+    steps += ['key:M'] + victory(L, 4000) + [L.peek('_drone_x', 2), L.peek('_drone_y', 2),
               L.peek('_won', 2), L.peek('_persist', 5), f'shot:{SHOTS}/m7_won.png']
+    steps += after_victory(L) + [L.peek('_mission'), L.peek('_cur_drone')]
     steps += ['key:1', 'wait:150', idle(L), L.peek('_cur_drone'), L.peek('_fl_count')]
     r = run(disk, steps)
     from test_model import relay as boards
@@ -259,9 +317,30 @@ def relay(disk, L):
                    bytes((z.drones[0].x, z.drones[1].x, z.drones[0].y, z.drones[1].y)))
     fails += check('won and saved', r.mem(L['_won'], 2), b'\x01\x01')
     fails += check('seven missions', r.mem(L['_persist'], 5), b'RSS3\x07')
-    fails += check('single-drone replay counts A after editing B', r.mem(L['_cur_drone'], 1, 2)
+    fails += check('two drones to one, automatic mission 8 on A',
+                   r.mem(L['_mission'], 1, 1) + r.mem(L['_cur_drone'], 1, 2), b'\x07\x00')
+    fails += check('single-drone replay counts A after editing B', r.mem(L['_cur_drone'], 1, 3)
                    + r.mem(L['_fl_count'], 1), bytes((0, 3)))
     return fails
+
+
+def ending(L):
+    """STEP on the last charger ends the campaign and returns to the title."""
+    m = len(MISSIONS) - 1
+    disk = disk_with_save(save_bytes(EMPTY, reached=m), 'lastroom')
+    x, y = room_start('X', MISSIONS[m][2])
+    steps = [BOOT] + title(0) + [idle(L), L.poke('_drone_x', x), L.poke('_drone_y', y), 'key:P']
+    steps += victory(L) + [L.peek('_screen'), L.peek('_won', 2), L.peek('_persist', 5)]
+    # A click during the message must not trigger PLAY on the title.
+    steps += click(8, 167) + [idle(L), L.peek('_screen'), f'shot:{SHOTS}/ending.png']
+    steps += after_victory(L) + [L.peek('_screen'), L.peek('_mission'), L.peek('_title_page')]
+    r = run(disk, steps)
+    fails = check('last win saved', r.mem(L['_won'], 2) + r.mem(L['_persist'], 5),
+                  b'\x01\x01RSS3' + bytes([m + 1]))
+    return fails + check('congratulations, no room past the last, title page 2',
+                         bytes(r.mem(L['_screen'], 1, n)[0] for n in range(3)) +
+                         r.mem(L['_mission'], 1) + r.mem(L['_title_page'], 1),
+                         bytes((6, 6, 3, m, 1)))
 
 
 def module_two(disk, L):
@@ -317,7 +396,7 @@ def crate(disk, L):
                     pin_out(0, 0), pin_in(1, 1, 16), pin_out(1, 1), sink(4), pin_out(1, 1), sink(3),
                     pin_out(1, 0), sink(0))
     steps += [idle(L), L.peek('_parts', 48), L.peek('_wires', 72), f'shot:{SHOTS}/m13_inside.png']
-    steps += ['key:M', 'wait:1200', idle(L, 3000), L.peek('_drone_x'), L.peek('_drone_y'),
+    steps += ['key:M'] + victory(L) + [L.peek('_drone_x'), L.peek('_drone_y'),
               L.peek('_obj_x', 1), L.peek('_obj_y', 1), L.peek('_door_open', 1), L.peek('_won', 1),
               f'shot:{SHOTS}/m13_won.png']
     r = run(disk, steps)
@@ -492,7 +571,7 @@ def board_limits(L):
     r = run(disk, steps)
     pin = re.search(rf'^call {L["_source_value"]:04X} .*? A=(\w\w)', r.out, re.M)
     fails = check('board swap preserves the layout pin value', bytes.fromhex(pin[1]), b'\x01')
-    fails += check('two full boards display 128 gates', bytes([b'DONE WITH 128 GATES' in r.data]), b'\x01')
+    fails += check('two full boards display 128 gates', bytes([b'128 GATES - NEW RECORD!' in r.data]), b'\x01')
     return fails + check('65 gates disable all sinks, removing one restores the board',
                          r.mem(L['_fl_count'], 1) + r.mem(L['_fl_sinks'], 8) + r.mem(L['_fl_count'], 1, 1),
                          bytes([0] + [NONE] * 8 + [64]))
@@ -585,12 +664,14 @@ def main():
     # mouse itself is exercised by tests/test_lab.py.
     POKE[:] = [L]
     SHOTS.mkdir(parents=True, exist_ok=True)
-    fails = mission_one(args.disk, L)
+    fails = room_art(args.disk)
+    fails += mission_one(args.disk, L)
     fails += mission_four(disk_with_save(save_bytes(EMPTY, reached=3), 'reached3'), L)
     fails += doors(disk_with_save(save_bytes(EMPTY, reached=4), 'reached4'), L)
     fails += relay(disk_with_save(save_bytes(EMPTY, reached=6), 'reached6'), L)
     fails += module_two(disk_with_save(save_bytes(EMPTY, reached=11), 'reached11'), L)
     fails += crate(disk_with_save(save_bytes(EMPTY, reached=12), 'reached12'), L)
+    fails += ending(L)
     fails += board_limits(L)
     fails += blocked_exit(L)
     fails += help_page(args.disk, L)

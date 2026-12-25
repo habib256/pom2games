@@ -15,10 +15,31 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'dev/tools'))
 from fonts import write_if_changed  # noqa: E402
-from model import MISSIONS, OBJECTS, room_objects, room_start, room_tiles
+from model import MISSIONS, OBJECTS, WALL, room_objects, room_start, room_tiles
 
 RECORD = 256
 STARTS = 7 + 3 * OBJECTS
+RAIL, JOINT, LAMP = 9, 10, 11  # src/sprites.c, all solid walls in zone.c
+
+
+def hull_tiles(room):
+    """Skin the walls once, before packing the map. Leave all puzzle tiles alone."""
+    tiles = bytearray(room_tiles(room))
+    w, h = len(room[0]), len(room)
+    for y, row in enumerate(room):
+        for x, ch in enumerate(row):
+            if ch != '#':
+                continue
+            horizontal = 0 < x < w - 1 and row[x - 1] == row[x + 1] == '#'
+            vertical = 0 < y < h - 1 and room[y - 1][x] == room[y + 1][x] == '#'
+            if horizontal == vertical:
+                tile = JOINT
+            elif horizontal:
+                tile = LAMP if min(x, w - 1 - x) % 5 == 3 else WALL
+            else:
+                tile = LAMP if min(y, h - 1 - y) % 5 == 4 else RAIL
+            tiles[y * w + x] = tile
+    return tiles
 
 
 def record(room):
@@ -28,7 +49,7 @@ def record(room):
     for o in objs:
         starts += o
     starts += [0] * (STARTS - len(starts))
-    tiles = room_tiles(room)
+    tiles = hull_tiles(room)
     packed = [tiles[i] | tiles[i + 1] << 4 for i in range(0, len(tiles), 2)]
     data = bytes(starts + packed)
     assert len(data) <= RECORD

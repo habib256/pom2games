@@ -18,6 +18,29 @@
 
 ## Interface
 
+- [x] BRAVO! shows the gate count, new records and the next goal. The
+      next room loads automatically, including after a win inside a drone.
+      The last win returns to the title.
+- [x] Larger animated technician (7 × 16) and drones (10 × 16) with
+      separate collision boxes. The technician steps away from the wiring
+      after each edit. Metal rails, corner joints and recessed lights
+      follow the shape of the walls in all twenty rooms.
+- [x] Point at a wire to follow it with coloured dashes on a white line.
+      Point at a gate or one of its pins to watch all its input and output
+      levels change together below the buttons.
+- [x] [New title illustrations](art/README.md) and lettering. The drones
+      in the rooms have bright eyes and an orange claw. The wall panels,
+      crates, cells and charging pads have new markings.
+
+- [x] Gates now show their names and toolbox colours in the lab and both
+      drones. Live wires have yellow dots and lit pins. The key shows the
+      signal of a highlighted wire. Lab switches drive their wires instantly
+      while each gate still takes one turn.
+
+- [x] In the lab and both drones, wires now go around parts, including
+      feedback loops. Gaps mark crossings. Point at an input to trace
+      one wire in white or at a source to trace all its branches.
+
 - [x] Usability overhaul (2026-10-30, evening): everything in English, a
       briefing per mission (goal, what is new, two hints), the bottom line
       describes what the pointer shows or says what to do next, thrusters

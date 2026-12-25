@@ -6,8 +6,8 @@
 #define PAL_GATE_W 16u
 #define PAL_CHIP_X 80u
 #define PAL_CHIP_W 7u
-/* The drone's door, under the grid: walk there to get out. */
-#define DOOR_X 62u
+/* The drone's door, below the motors, clear of the last row of parts. */
+#define DOOR_X 124u
 #define DOOR_Y 145u
 #define DOOR_W 16u
 
@@ -24,8 +24,8 @@ void board_palette(void);
 void board_click(unsigned char x, unsigned char y);
 void board_drop(void);
 void __fastcall__ board_return_part(unsigned char i);
-/* The text id for what is under x, y (0: nothing). */
-unsigned char board_hover(unsigned char x, unsigned char y);
+/* Trace the wire or show the gate readings at px, py. Return the tip id. */
+unsigned char board_hover(void);
 unsigned char board_parts(void);
 void board_clear_all(void);
 /* main.c: write RSS.SAVE (1 = written). */

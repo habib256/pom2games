@@ -3,6 +3,7 @@
 #define TITLE_H
 
 void title_draw(void);
+void __fastcall__ victory_show(const char *score);
 /* The mission on screen row y if it may be played (won or next), or NONE. */
 unsigned char __fastcall__ title_mission_at(unsigned char x, unsigned char y);
 /* The same, locked missions included. */

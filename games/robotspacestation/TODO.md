@@ -22,17 +22,14 @@
 - [ ] A test by a player who discovers the game: are the briefings and
       hints enough? (especially missions 7, 15, 16, 20)
 
-## Memory (as of 2026-10-31: overlays)
+## Memory
 
-Done: page 2 (`$4000-$5FFF`) is an overlay window (PLAY = room and drones,
-FRONT = title, help, briefing, reading the save), stored in auxiliary
-memory (`RSS.OVL`) and copied back in 0.11 s on a screen change
-(docs/SPEC.md, "Memory"). Free: main 775 B, PLAY 225 B (with
-DHGRSPRCODE), FRONT ~5.6 KB, L8 ~260 B; `sprbuf.s` (unused) removed.
+Page 2 (`$4000-$5FFF`) holds the PLAY or FRONT overlay. For current
+allocations and free space see [docs/SPEC.md](docs/SPEC.md#mémoire).
 
 Reserves still unused, should more ever be needed:
-- [ ] auxiliary `$0800-$1FFF` (6 KB) and `$905E-$9FFF` (~4 KB): a third
-      overlay (the lab: burning, opening a chip, erasing) or data;
+- [ ] auxiliary `$0800-$1FFF` (6 KB) and `$917C-$9FFF` (~4 KB) for a third
+      overlay or data
 - [ ] auxiliary language card (16 KB + 4 KB): only as a data reserve
       (it needs ALTZP, hence a copy, no execution);
 - [ ] the save (`persist`, 2.1 KB at `$1400`) in auxiliary memory would

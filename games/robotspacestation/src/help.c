@@ -14,17 +14,33 @@ static const unsigned char symbol_y[4] = { 78, 132, 51, 96 };
 /* Page 2, the rooms: a sample of each tile (zone.c's colours), its rule. */
 /* x, y, width, height, colour */
 static const unsigned char swatch[][5] = {
-    {4, 15, 7, 8, DHGR_GRAY1},                                  /* wall */
+    {4, 15, 7, 8, DHGR_DARKBLUE}, {4, 15, 7, 1, DHGR_LIGHTBLUE}, /* wall */
+    {4, 16, 7, 3, DHGR_GRAY1}, {4, 19, 7, 1, DHGR_BLACK}, {4, 21, 7, 1, DHGR_BLUE},
     {4, 29, 7, 1, DHGR_DARKBLUE}, {4, 33, 7, 1, DHGR_DARKBLUE},  /* grate */
-    {4, 41, 7, 8, DHGR_GRAY1}, {6, 41, 3, 8, DHGR_BLACK},        /* tunnel */
+    {4, 41, 7, 8, DHGR_DARKBLUE}, {4, 41, 6, 7, DHGR_GRAY1},     /* tunnel */
+    {4, 42, 1, 5, DHGR_LIGHTBLUE}, {9, 42, 1, 5, DHGR_LIGHTBLUE}, {6, 41, 3, 8, DHGR_BLACK},
     {4, 54, 7, 8, DHGR_ORANGE}, {5, 69, 5, 4, DHGR_BROWN},       /* door, plate */
     {4, 80, 7, 8, DHGR_VIOLET}, {12, 82, 3, 4, DHGR_MAGENTA},    /* the second */
     {4, 93, 7, 8, DHGR_DARKGREEN}, {7, 95, 1, 4, DHGR_GREEN},    /* charger */
     {4, 106, 7, 8, DHGR_YELLOW}, {5, 109, 5, 2, DHGR_ORANGE},    /* cell */
     {4, 119, 7, 8, DHGR_BROWN},                                  /* crate */
-    {4, 131, 10, 12, DHGR_LIGHTBLUE}, {5, 132, 8, 10, DHGR_BLACK},   /* drones */
-    {86, 131, 10, 12, DHGR_AQUA}, {87, 132, 8, 10, DHGR_BLACK},
 };
+
+/* Use the actual resident sprite with each drone's idle palette. */
+extern const dhgr_shape_t drone_s;
+static void __fastcall__ legend_drone(unsigned char x, unsigned char body)
+{
+    static const unsigned char idle[] = {DHGR_GRAY2, DHGR_ORANGE, DHGR_GRAY1};
+    static const unsigned char *r;
+    static unsigned char n, c;
+    r = drone_s.data;
+    for (n = drone_s.n; n; --n, r += 5) {
+        c = r[4];
+        if (c == 16u) c = body;
+        else if (c > 16u) c = idle[c - 17u];
+        dhgr_fill_rect(x + r[0], 130u + r[1], r[2], r[3], c);
+    }
+}
 
 static void legend_draw(void)
 {
@@ -37,6 +53,8 @@ static void legend_draw(void)
         r = swatch[i];
         dhgr_fill_rect(r[0], r[1], r[2], r[3], r[4]);
     }
+    legend_drone(4u, DHGR_LIGHTBLUE);
+    legend_drone(74u, DHGR_AQUA);
 }
 
 void __fastcall__ help_draw(unsigned char page)

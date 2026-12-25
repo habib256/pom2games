@@ -7,6 +7,7 @@
 #define ROOM_H 144u
 #define DRONE_W 10u
 #define DRONE_H 12u
+#define DRONE_ART_H 16u         /* dome and aerial above the simulation box */
 #define OBJ_W 7u
 #define OBJ_H 8u
 #define OBJECTS 4u
@@ -51,8 +52,8 @@ unsigned char tech_touches_drone(void);
 /* Out of drone d (its board loaded): beside it, behind its way first. */
 unsigned char __fastcall__ tech_beside_drone(unsigned char d);
 
-/* The win: the drones' gates, a record (persist.best) if fewer, the text
- * "DONE WITH n GATES - RECORD!". */
+/* The win: gate count and record (persist.best) in resident memory,
+ * ready for the victory screen in FRONT. */
 const char *zone_won_text(void);
 /* The text id for screen point x, y in the room (0: nothing). */
 unsigned char zone_hover(unsigned char x, unsigned char y);

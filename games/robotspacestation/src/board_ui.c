@@ -25,7 +25,9 @@
 #define C_ZERO DHGR_BLUE
 #define C_PIN DHGR_GRAY2
 
-static const char gate_names[] = "ANDOR XORNOTMEM";   /* 3 characters each */
+static const char *const gate_names[] = {"AND", "OR", "XOR", "NOT", "MEM"};
+/* Also used by draw_symbol() in the editor and the electronics course. */
+const unsigned char gate_colors[] = {DHGR_GREEN, DHGR_AQUA, DHGR_PINK, DHGR_YELLOW, DHGR_LIGHTBLUE};
 static const char in_names[] = "NESWHR";      /* bumpers, HOLDING, RADIO */
 static const char out_names[] = "NESWCR";     /* motors (by row), CLAW, RADIO */
 
@@ -37,13 +39,17 @@ unsigned char held_src = NONE;        /* wire start (layout source), or NONE */
 
 /* Screen bookkeeping in low memory (LOWBSS, $1000-$1FFF). */
 #pragma bss-name (push, "LOWBSS")
-static unsigned char drawn[LAYOUT_IDS];
+static unsigned char drawn[LAYOUT_IDS];          /* signal colour or NONE */
 static unsigned char out_drawn[6], in_drawn[6];
 static unsigned char stub_drawn[PARTS * 4u];      /* output pin colors */
 static unsigned char x0, y0, x1, y1;  /* points from src_point/sink_point */
 static unsigned char gx0[LAYOUT_IDS], gy0[LAYOUT_IDS], gx1[LAYOUT_IDS], gy1[LAYOUT_IDS];
-static unsigned char gm[LAYOUT_IDS];   /* the column of each drawn wire's vertical */
+/* bend_x is the vertical column, or NONE for a detour. The first
+ * horizontal is on track_y (the source row unless detouring). */
+static unsigned char bend_x[LAYOUT_IDS], track_y[LAYOUT_IDS];
+static unsigned char active[LAYOUT_IDS];     /* visible wires, in sink order */
 #pragma bss-name (pop)
+static unsigned char count, trace, level, on_wire;
 static char label[4];
 
 /* -- geometry -------------------------------------------------------------- */
@@ -109,31 +115,49 @@ static unsigned char __fastcall__ sink_point(unsigned char s)
 
 /* -- drawing --------------------------------------------------------------- */
 
+/* A high pin has a bright cap above and below the signal. A low pin
+ * is just the thin blue lead. Remove both caps on a falling edge. */
+static void pin(unsigned char x, unsigned char y, unsigned char color)
+{
+    dhgr_fill_rect(x, y - 1u, 2, 3, color == C_ONE ? DHGR_YELLOW : DHGR_BLACK);
+    dhgr_fill_rect(x, y, 2, 1, color);
+}
+
+/* The trace stays white even on a busy board. Underline its actual
+ * level in the key above the board. No underline for an open input. */
+static void trace_level(void)
+{
+    static unsigned char color;
+    if (trace == NONE) color = NONE;
+    else if (trace & 128u) color = drawn[trace & 127u];
+    else color = source_value(trace) ? C_ONE : C_ZERO;
+    if (color == level) return;
+    level = color;
+    if (on_wire) hover_force = 1u;
+    begin_draw();
+    dhgr_fill_rect(41, 7, 57, 1, DHGR_BLACK);
+    if (color != NONE)
+        dhgr_fill_rect(color == C_ONE ? 73u : 41u, 7, color == C_ONE ? 24u : 29u, 1, DHGR_WHITE);
+}
+
 static void header(void)
 {
     dhgr_fill_rect(0, 0, 140, 8, DHGR_BLACK);
     text_at(screen == S_LAB ? T_H_LAB : cur_drone ? T_H_DRONE_B : T_H_DRONE_A, 0, 1);
-    dhgr_puts_small("GATES", 95, 1);
+    dhgr_fill_rect(41, 3, 5, 1, C_ZERO);
+    dhgr_puts_small("0 OFF", 47, 1);
+    dhgr_fill_rect(73, 3, 5, 1, C_ONE);
+    pin(75, 3, C_ONE);
+    dhgr_puts_small("1 ON", 79, 1);
+    level = NONE;
+    trace_level();
+    /* A full five-pixel cell must fit even for the last digit of >64. */
+    dhgr_puts_small("GATES", 100, 1);
     label[0] = '0' + fl_count / 10u;
     label[1] = '0' + fl_count % 10u;
     label[2] = 0;
     if (BOARD_VALID) dhgr_puts_small(label, 128, 1);
-    else dhgr_puts_small(">64", 124, 1);
-}
-
-/* A wire runs horizontally from its source, vertically at column m, then
- * horizontally into its sink: three rectangles, erased exactly in black. */
-static unsigned char m;
-static void wire_rects(unsigned char a, unsigned char ay, unsigned char b, unsigned char by,
-                       unsigned char color)
-{
-    static unsigned char lo, hi;
-    if (a < m) { lo = a; hi = m; } else { lo = m; hi = a; }
-    dhgr_fill_rect(lo, ay, hi - lo + 1u, 1, color);
-    if (ay < by) { lo = ay; hi = by; } else { lo = by; hi = ay; }
-    dhgr_fill_rect(m, lo, 1, hi - lo + 1u, color);
-    if (b < m) { lo = b; hi = m; } else { lo = m; hi = b; }
-    dhgr_fill_rect(lo, by, hi - lo + 1u, 1, color);
+    else dhgr_puts_small(">64", 125, 1);
 }
 
 /* Endpoints of a wired sink into x0,y0 (source) and x1,y1; 0 if none. */
@@ -142,54 +166,228 @@ static unsigned char __fastcall__ wire_ends(unsigned char sink)
     static unsigned char s;
     s = wires[sink];
     if (s == NONE || !sink_point(sink)) return 0u;
-    x1 = x0; y1 = y0;
-    return src_point(s);
+    x1 = x0 - 1u; y1 = y0;
+    if (!src_point(s)) return 0u;
+    ++x0;
+    return 1u;
 }
 
-/* The vertical's column: the middle, or the nearest one (2 pixels apart,
- * between the ends) that no other drawn wire's vertical uses on these
- * rows: wires from neighbouring pins no longer share their vertical. */
-static unsigned char __fastcall__ mid_free(unsigned char sink)
+/* The cached path starts just beyond each pin, so a change of signal
+ * never paints a pin or a component. Going forward, use one vertical
+ * between two horizontal runs. If there is no clear column (including
+ * feedback), go around the parts on a free row between two verticals. */
+static unsigned char pen, painting, stripe;
+
+/* A dry run of paint() probes exactly the runs we draw, including loops.
+ * The keyboard moves in steps of two, so allow a one-pixel miss. Exact
+ * hits win and the unbroken horizontal wins a tie at a crossing. */
+static unsigned char match, rank;
+static void probe(unsigned char delta, unsigned char score)
 {
-    static unsigned char lo, hi, ylo, yhi, j, k, c, ok;
-    if (x0 < x1) { lo = x0; hi = x1; } else { lo = x1; hi = x0; }
-    if (y0 < y1) { ylo = y0; yhi = y1; } else { ylo = y1; yhi = y0; }
-    m = (unsigned char)(((unsigned)lo + hi) >> 1);
-    for (k = 0u; k < 24u; ++k) {
-        c = k & 1u ? m - (k + 1u) : m + k;      /* m, m+2, m-2, m+4... */
-        if (c <= lo || c >= hi) continue;
-        ok = 1u;
-        for (j = 0u; j < LAYOUT_IDS; ++j)
-            if (j != sink && drawn[j] != NONE && gm[j] == c
-                && !(gy0[j] > yhi && gy1[j] > yhi) && !(gy0[j] < ylo && gy1[j] < ylo)) {
-                ok = 0u;
-                break;
-            }
-        if (ok) return c;
+    if (!delta) score += 2u;
+    else if (delta != 1u && delta != 255u) return;
+    if (score > rank) { rank = score; match = painting; }
+}
+
+static void horizontal(unsigned char a, unsigned char b, unsigned char y)
+{
+    static unsigned char x;
+    if (a > b) { x = a; a = b; b = x; }
+    if (pen == NONE) {
+        if (a <= px && px <= b) probe(py - y, 2u);
+        return;
     }
-    return m;
+    dhgr_fill_rect(a, y, b - a + 1u, 1, pen);
+    /* Bright dashes on live wires, signal-coloured dashes on white
+     * traces. Anchor to the grid so bridges and branches align. */
+    if (stripe)
+        for (x = (a + 7u) & 0xF8u; x <= b; x += 8u)
+            dhgr_fill_rect(x, y, x < b ? 2u : 1u, 1, stripe);
+}
+
+/* At a true crossing the horizontal passes over the vertical, leaving
+ * one black pixel on either side. Keep elbows and same-source branches
+ * joined. Reapply the gap whenever the lower wire changes colour. */
+static unsigned char vx, top_y, bottom_y, over;
+#pragma code-name (push, "L8CODE")
+static void __fastcall__ bridge(unsigned char y)
+{
+    if (y <= top_y + 1u || y + 1u >= bottom_y) return;
+    dhgr_plot_color(vx, y - 1u, DHGR_BLACK);
+    dhgr_plot_color(vx, y, drawn[over] == C_ONE && !(vx & 6u) ? DHGR_YELLOW : drawn[over]);
+    dhgr_plot_color(vx, y + 1u, DHGR_BLACK);
+}
+
+#pragma code-name (pop)
+
+static void vertical(unsigned char x, unsigned char from, unsigned char to)
+{
+    static unsigned char k, l, r;
+    if (from == to) return;
+    if (from < to) { top_y = from; bottom_y = to; }
+    else { top_y = to; bottom_y = from; }
+    if (pen == NONE) {
+        if (top_y <= py && py <= bottom_y) probe(px - x, 1u);
+        return;
+    }
+    vx = x;
+    dhgr_fill_rect(x, top_y, 1, bottom_y - top_y + 1u, pen);
+    if (stripe)
+        for (k = (top_y + 15u) & 0xF0u; k <= bottom_y; k += 16u)
+            dhgr_fill_rect(x, k, 1, k + 3u <= bottom_y ? 4u : bottom_y - k + 1u, stripe);
+    if (pen == DHGR_BLACK || pen == DHGR_WHITE) return;
+    for (k = 0u; k < count; ++k) {
+        over = active[k];
+        if (wires[over] == wires[painting]) continue;
+        l = gx0[over]; r = gx1[over];
+        if (l < vx && vx < r) {
+            /* A straight run has no elbow, even at its routing midpoint. */
+            if (vx < bend_x[over] || gy0[over] == gy1[over]) bridge(track_y[over]);
+            else if (vx > bend_x[over]) bridge(gy1[over]);
+        } else if (r < vx && vx < l) bridge(track_y[over]);
+    }
+}
+
+static void __fastcall__ paint(unsigned char s)
+{
+    static unsigned char x, y;
+    painting = s;
+    stripe = pen == DHGR_WHITE ? drawn[s] : pen == C_ONE ? DHGR_YELLOW : 0u;
+    x = bend_x[s]; y = track_y[s];
+    if (x != NONE) {
+        if (gy0[s] == gy1[s]) {
+            horizontal(gx0[s], gx1[s], y);
+            return;
+        }
+        horizontal(gx0[s], x, gy0[s]);
+        vertical(x, gy0[s], gy1[s]);
+        horizontal(x, gx1[s], gy1[s]);
+    } else {
+        vertical(gx0[s], gy0[s], y);
+        horizontal(gx0[s], gx1[s], y);
+        vertical(gx1[s], y, gy1[s]);
+    }
+}
+
+/* Scratch during an edit only. The room compositor and ProDOS are idle.
+ * Costs are distances in pixels. NONE is impassable. */
+extern unsigned char iobuf[1024];
+#define TRACKS 144u      /* below the headings, above the toolbox */
+#define cols iobuf
+#define rows (iobuf + TRACKS)
+static unsigned char turn_x, cross_y;     /* candidate route */
+static void __fastcall__ reserve_col(unsigned char x)
+{
+    cols[x] = NONE;
+    if (!cols[x - 1u]) cols[x - 1u] = 12u;
+    if (!cols[x + 1u]) cols[x + 1u] = 12u;
+}
+
+static void __fastcall__ reserve_row(unsigned char y)
+{
+    if (rows[y] != NONE) rows[y] = 32u;
+    if (!rows[y - 1u]) rows[y - 1u] = 10u;
+    if (y + 1u < TRACKS && !rows[y + 1u]) rows[y + 1u] = 10u;
+}
+
+static void __fastcall__ route(unsigned char sink)
+{
+    static unsigned char i, j, *p, l, r, t, d, left, right, ylo, yhi, mid, best, dist, lo, hi;
+    if (x0 <= x1) { left = x0; right = x1; } else { left = x1; right = x0; }
+    if (y0 <= y1) { ylo = y0; yhi = y1; } else { ylo = y1; yhi = y0; }
+    lo = x0; hi = x1;
+    memset(iobuf, 0, 2u * TRACKS);
+    for (i = 0u, p = parts; i < PARTS; ++i, p += 3) {
+        if (!p[0] || i == held_part || p[1] >= COLS) continue;
+        l = cell_x(p[1]) + 1u; r = l + 19u;
+        if (l > right || r < left) continue;
+        t = cell_y(p[2]);
+        if (p[0] >= K_CHIP0) { d = t + 23u; t += 2u; }
+        else {
+            /* The four schematic gates now carry a name below the symbol. */
+            d = t + (p[0] < K_FLIP ? 25u : 19u);
+            t += 5u;
+        }
+        memset(rows + t, NONE, d - t + 1u);
+        if (t > yhi || d < ylo) continue;
+        memset(cols + l, NONE, 20);
+        /* Do not reach a vertical by crossing a part on either pin row. */
+        if (y0 >= t && y0 <= d && l <= hi) hi = l - 1u;
+        if (y1 >= t && y1 <= d && r >= lo) lo = r + 1u;
+    }
+    for (i = 0u; i < count; ++i) {
+        j = active[i];
+        if (wires[j] == wires[sink]) continue;    /* a shared lead is a branch */
+        if ((gy0[j] >= ylo || gy1[j] >= ylo || track_y[j] >= ylo)
+            && (gy0[j] <= yhi || gy1[j] <= yhi || track_y[j] <= yhi)) {
+            if (bend_x[j] == NONE) {
+                reserve_col(gx0[j]);
+                reserve_col(gx1[j]);
+            } else if (gy0[j] != gy1[j]) reserve_col(bend_x[j]);
+        }
+        if ((gx0[j] + 1u < left && gx1[j] + 1u < left)
+            || (gx0[j] > right + 1u && gx1[j] > right + 1u)) continue;
+        if (bend_x[j] != NONE) {
+            /* Opposite connections must not share the same two long runs. */
+            if (gy0[j] == y1 && lo <= bend_x[j]) lo = bend_x[j] + 1u;
+            if (gy1[j] == y0 && hi >= bend_x[j]) hi = bend_x[j] - 1u;
+            reserve_row(gy1[j]);
+        }
+        reserve_row(track_y[j]);
+    }
+    /* Bias ties towards the outside of a bundle of parallel traces. */
+    mid = (unsigned char)(((unsigned)lo + hi) >> 1);
+    best = NONE;
+    for (i = lo; i <= hi; ++i) {
+        if (cols[i] == NONE) continue;
+        dist = (i < mid ? mid - i : i - mid) + cols[i];
+        if (dist < best || (dist == best && y1 < y0)) { best = dist; turn_x = i; }
+    }
+    if (best != NONE) {
+        cross_y = y0;
+        return;
+    }
+    /* The space below the last grid row is always free.
+     * Prefer an unused track, then a short detour. */
+    mid = (unsigned char)(((unsigned)ylo + yhi) >> 1);
+    for (i = 16u; i < TRACKS; ++i) {
+        if (rows[i] == NONE) continue;
+        dist = (i < mid ? mid - i : i - mid) + rows[i];
+        if (dist < best) { best = dist; cross_y = i; }
+    }
+    turn_x = NONE;
 }
 
 static void __fastcall__ erase_wire(unsigned char sink)
 {
-    if (drawn[sink] == NONE) return;
-    m = gm[sink];
-    wire_rects(gx0[sink], gy0[sink], gx1[sink], gy1[sink], DHGR_BLACK);
+    pen = DHGR_BLACK;
+    paint(sink);
     drawn[sink] = NONE;
 }
 
-static void __fastcall__ draw_wire(unsigned char sink)
+static unsigned char __fastcall__ signal_color(unsigned char sink)
 {
-    static unsigned char v;
-    if (!wire_ends(sink)) { drawn[sink] = NONE; return; }
-    /* in place (a color, the same ends): its column; else a free one */
-    m = drawn[sink] != NONE ? gm[sink] : mid_free(sink);
-    gm[sink] = m;
-    v = source_value(wires[sink]);
-    drawn[sink] = v;
-    gx0[sink] = x0; gy0[sink] = y0; gx1[sink] = x1; gy1[sink] = y1;
-    wire_rects(x0, y0, x1, y1, v ? C_ONE : C_ZERO);
+    return source_value(wires[sink]) ? C_ONE : C_ZERO;
 }
+
+/* A source lights all its branches. A sink (high bit set) lights only
+ * its incoming wire. Draw last, so the trace wins at every crossing. */
+#pragma code-name (push, "L8CODE")
+static void __fastcall__ highlight(unsigned char on)
+{
+    static unsigned char k, s;
+    if (trace == NONE) return;
+    for (k = 0u; k < count; ++k) {
+        s = active[k];
+        if (trace == wires[s] || trace == (s | 128u)) {
+            begin_draw();
+            pen = on ? DHGR_WHITE : drawn[s];
+            paint(s);
+        }
+    }
+}
+
+#pragma code-name (pop)
 
 /* The output pin k of part i, colored by its value. */
 static void draw_stub(unsigned char i, unsigned char k)
@@ -198,22 +396,12 @@ static void draw_stub(unsigned char i, unsigned char k)
     p = parts + i * 3u;
     v = source_value(TERMINALS + (i << 2) + k);
     stub_drawn[(i << 2) + k] = v;
-    dhgr_fill_rect(cell_x(p[1]) + 19u, cell_y(p[2]) + out_dy(p[0], k), 2, 1, v ? C_ONE : C_ZERO);
-}
-
-/* Gate g's (kind - 1) three letters into label. */
-static void __fastcall__ gate_label(unsigned char g)
-{
-    g *= 3u;
-    label[0] = gate_names[g];
-    label[1] = gate_names[g + 1u];
-    label[2] = gate_names[g + 2u];
-    label[3] = 0;
+    pin(cell_x(p[1]) + 19u, cell_y(p[2]) + out_dy(p[0], k), v ? C_ONE : C_ZERO);
 }
 
 static void __fastcall__ draw_part(unsigned char i)
 {
-    static unsigned char *p, kind, cx, cy, top, h, k, n;
+    static unsigned char *p, kind, cx, cy, top, h, k, n, color;
     p = parts + i * 3u;
     kind = p[0];
     if (i == held_part || !kind || p[1] >= COLS) return;
@@ -223,28 +411,64 @@ static void __fastcall__ draw_part(unsigned char i)
         dhgr_fill_rect(cx + 3u, cy + 6u, 16, 13, DHGR_BLACK);
         sym_x = cx + 3u; sym_y = cy + 6u;
         draw_symbol(kind - 1u);
+        dhgr_puts_small(gate_names[kind - 1u], cx + (kind == K_OR ? 6u : 4u), cy + 20u);
     } else {
         if (kind >= K_CHIP0) {
             top = cy + 3u; h = 20u;
             label[0] = ' '; label[1] = 'C'; label[2] = '1' + kind - K_CHIP0;
         } else {
             top = cy + 6u; h = 13u;
-            gate_label(kind - 1u);
         }
-        dhgr_fill_rect(cx + 3u, top, 16, h, kind >= K_CHIP0 ? DHGR_VIOLET : DHGR_GREEN);
+        dhgr_fill_rect(cx + 3u, top, 16, h, kind >= K_CHIP0 ? DHGR_VIOLET : gate_colors[K_FLIP - 1u]);
         dhgr_fill_rect(cx + 4u, top + 1u, 14, h - 2u, DHGR_BLACK);
-        dhgr_puts_small(label, cx + 4u, cy + 10u);
+        dhgr_puts_small(kind >= K_CHIP0 ? (const char *)label : gate_names[K_FLIP - 1u], cx + 4u, cy + 10u);
     }
     n = part_inputs(kind);
-    for (k = 0u; k < n; ++k)
-        dhgr_fill_rect(cx + 1u, cy + in_dy(kind, k), 2, 1, C_PIN);
+    for (k = 0u; k < n; ++k) {
+        color = drawn[TERMINALS + (i << 2) + k];
+        pin(cx + 1u, cy + in_dy(kind, k), color == NONE ? C_PIN : color);
+    }
     n = part_outputs(kind);
     for (k = 0u; k < n; ++k) draw_stub(i, k);
 }
 
-static unsigned char __fastcall__ in_value(unsigned char k)
+/* Row between the buttons and their help line. Read the actual pin
+ * colours, so even feedback and the one-turn gate delay are visible. */
+#define READ_Y 174u
+static unsigned char watch = NONE;
+static unsigned char readings[3];
+
+static void digit(unsigned char k, unsigned char x, unsigned char color)
 {
-    return screen == S_LAB ? lab_inputs[k] : values[k];
+    if (readings[k] == color) return;
+    readings[k] = color;
+    begin_draw();
+    label[0] = color == NONE ? '-' : color == C_ONE ? '1' : '0';
+    label[1] = 0;
+    dhgr_puts_small(label, x, READ_Y);
+    dhgr_fill_rect(x, READ_Y + 5u, 5, 1, color == NONE ? C_PIN : color);
+}
+
+static void read_gate(void)
+{
+    static unsigned char n;
+    n = watch << 2;
+    digit(0, 50, drawn[TERMINALS + n]);
+    if (parts[watch * 3u] != K_NOT) digit(1, 100, drawn[TERMINALS + n + 1u]);
+    digit(2, 135, stub_drawn[n] ? C_ONE : C_ZERO);
+}
+
+static void __fastcall__ watch_gate(unsigned char i)
+{
+    if (i == watch) return;
+    watch = i;
+    begin_draw();
+    dhgr_fill_rect(0, READ_Y, 140, 6, DHGR_BLACK);
+    if (i != NONE) {
+        text_at(T_READ_AND - 1u + parts[i * 3u], 0, READ_Y);
+        memset(readings, 0, sizeof readings);
+        read_gate();
+    }
 }
 
 /* Source k, or sink k (out) on its row. */
@@ -258,7 +482,7 @@ static void draw_terminal(unsigned char k, unsigned char out, unsigned char v)
     label[1] = 0;
     dhgr_fill_rect(x, y, 9, 11, v ? C_ONE : C_ZERO);
     dhgr_puts_small(label, x + 2u, y + 3u);
-    dhgr_fill_rect(out ? 128u : 10u, y + 5u, 2, 1, C_PIN);
+    pin(out ? 128u : 10u, y + 5u, v ? C_ONE : C_ZERO);
 }
 
 static void draw_parts_and_terminals(void)
@@ -271,7 +495,7 @@ static void draw_parts_and_terminals(void)
     for (i = 0u; i < TERMS; ++i) {
         out_drawn[i] = sink_value(i);
         draw_terminal(i, 1u, out_drawn[i]);
-        in_drawn[i] = in_value(i);
+        in_drawn[i] = values[i];
         draw_terminal(i, 0u, in_drawn[i]);
     }
     draw_terminal(POWER, 0u, 1u);
@@ -292,16 +516,33 @@ static void grid_dots(void)
 void board_update(void)
 {
     static unsigned char i;
+    watch_gate(NONE);
+    hover_force = 1u;
+    /* Even an unrelated part can obstruct a path. Plan in sink order,
+     * erasing only changed routes, then restore dots and all crossings. */
+    if (screen == S_LAB) memcpy(values, lab_inputs, sizeof lab_inputs);
+    count = 0u;
     for (i = 0u; i < LAYOUT_IDS; ++i) {
-        if (drawn[i] == NONE) continue;
-        if (!wire_ends(i) || x0 != gx0[i] || y0 != gy0[i] || x1 != gx1[i] || y1 != gy1[i])
-            erase_wire(i);
+        if (!wire_ends(i)) {
+            if (drawn[i] != NONE) erase_wire(i);
+            continue;
+        }
+        ui_latch();
+        route(i);
+        if (drawn[i] != NONE && (x0 != gx0[i] || y0 != gy0[i] || x1 != gx1[i] || y1 != gy1[i]
+                                || turn_x != bend_x[i] || cross_y != track_y[i])) erase_wire(i);
+        gx0[i] = x0; gy0[i] = y0; gx1[i] = x1; gy1[i] = y1;
+        bend_x[i] = turn_x; track_y[i] = cross_y;
+        drawn[i] = signal_color(i);
+        active[count++] = i;
     }
     grid_dots();
-    for (i = 0u; i < LAYOUT_IDS; ++i) {
-        if (!(i & 15u)) ui_latch();
-        draw_wire(i);
+    for (i = 0u; i < count; ++i) {
+        ui_latch();
+        pen = drawn[active[i]];
+        paint(active[i]);
     }
+    highlight(1u);
     draw_parts_and_terminals();
     header();
 }
@@ -312,7 +553,7 @@ static void __fastcall__ erase_part(unsigned char i)
     static unsigned char *p;
     p = parts + i * 3u;
     if (p[1] >= COLS) return;
-    dhgr_fill_rect(cell_x(p[1]) + 1u, cell_y(p[2]) + 2u, 20, 22, DHGR_BLACK);
+    dhgr_fill_rect(cell_x(p[1]) + 1u, cell_y(p[2]) + 2u, 20, 23, DHGR_BLACK);
 }
 
 void board_draw(void)
@@ -323,6 +564,7 @@ void board_draw(void)
         dhgr_clear_rows(y, 20, DHGR_BLACK);
     }
     memset(drawn, NONE, sizeof drawn);
+    trace = NONE;
     text_at(T_H_TOOLBOX, 0, 145);
     if (screen == S_LAB) {
         text_at(T_H_INPUTS, 0, 10);
@@ -341,9 +583,8 @@ void board_palette(void)
     dhgr_fill_rect(0, PAL_Y, 140, PAL_H, DHGR_BLACK);
     for (i = 0u; i < 5u; ++i) {
         x = i * PAL_GATE_W;
-        dhgr_fill_rect(x, PAL_Y, PAL_GATE_W - 1u, PAL_H, DHGR_GREEN);
-        gate_label(i);
-        dhgr_puts_small(label, x + 1u, PAL_Y + 2u);
+        dhgr_fill_rect(x, PAL_Y, PAL_GATE_W - 1u, PAL_H, gate_colors[i]);
+        dhgr_puts_small(gate_names[i], x + (i == K_OR - 1u ? 3u : 1u), PAL_Y + 2u);
     }
     label[1] = 0;
     for (i = 0u; i < CHIPS; ++i) {
@@ -354,17 +595,24 @@ void board_palette(void)
     }
 }
 
-/* After a turn only colors change: wires, output pins and terminals whose
- * value moved (a wire redrawn in place covers the same pixels as before). */
+/* After a turn or a switch, update only the wires, pins and terminals
+ * whose value changed, then the level of the current trace. */
 void board_refresh(void)
 {
-    static unsigned char i, k, n, v, *p;
-    for (i = 0u; i < LAYOUT_IDS; ++i) {
-        if (wires[i] != NONE && drawn[i] != NONE && drawn[i] != source_value(wires[i])) {
+    static unsigned char i, k, n, v, *p, changed;
+    changed = 0u;
+    for (k = 0u; k < count; ++k) {
+        i = active[k];
+        pen = signal_color(i);
+        if (drawn[i] != pen) {
             begin_draw();
-            draw_wire(i);
+            drawn[i] = pen;
+            paint(i);
+            if (i >= TERMINALS) pin(gx1[i] + 1u, gy1[i], pen);
+            changed = 1u;
         }
     }
+    if (changed) highlight(1u);
     for (i = 0u, p = parts; i < PARTS; ++i, p += 3) {
         if (i == held_part || !p[0] || p[1] >= COLS) continue;
         n = part_outputs(p[0]);
@@ -381,13 +629,15 @@ void board_refresh(void)
             out_drawn[i] = v;
             draw_terminal(i, 1u, v);
         }
-        v = in_value(i);
+        v = values[i];
         if (in_drawn[i] != v) {
             begin_draw();
             in_drawn[i] = v;
             draw_terminal(i, 0u, v);
         }
     }
+    if (trace != NONE) trace_level();
+    if (watch != NONE) read_gate();
 }
 
 void board_recompile(void)
@@ -461,11 +711,39 @@ static unsigned char board_hit(unsigned char x, unsigned char y)
     return H_PART;
 }
 
-/* The text for what is under x, y; 0: nothing to say. */
-unsigned char board_hover(unsigned char x, unsigned char y)
+/* Probe the part or wire at the pointer, then return the help text. */
+unsigned char board_hover(void)
 {
-    static unsigned char h, kind;
-    h = board_hit(x, y);
+    static unsigned char h, kind, next, i, gate;
+    h = board_hit(px, py);
+    next = NONE;
+    gate = NONE;
+    on_wire = 0u;
+    if (h == H_PART) gate = hit_n;
+    if (h == H_PIN_IN || h == H_PIN_OUT) gate = (hit_n - TERMINALS) >> 2;
+    if (gate != NONE && parts[gate * 3u] > K_FLIP) gate = NONE;
+    /* A wire may run through the margin of an occupied cell. Probing
+     * never changes what a click does, nor does it take over a pin. */
+    if ((h == H_CELL || h == H_NONE || h == H_PART) && py >= 16u && py < TRACKS) {
+        rank = 0u;
+        pen = NONE;
+        for (i = 0u; i < count && rank < 4u; ++i) paint(active[i]);
+        if (rank) {
+            next = match | 128u;
+            gate = NONE;
+            on_wire = 1u;
+        }
+    }
+    watch_gate(gate);
+    if (h == H_SOURCE || h == H_TOGGLE || h == H_PIN_OUT) next = hit_n;
+    if (h == H_SINK || h == H_PIN_IN) next = hit_n | 128u;
+    if (next != trace) {
+        highlight(0u);
+        trace = next;
+        trace_level();
+        highlight(1u);
+    }
+    if (on_wire) return level == C_ONE ? T_WIRE_ON : T_WIRE_OFF_LEVEL;
     switch (h) {
     case H_SOURCE:
         if (hit_n == POWER) return T_POWER;
@@ -523,7 +801,7 @@ static void click_cell(void)
             msg(T_FULL);
         } else if (!board_compile()) {
             part_remove(i);
-            board_compile();
+            board_recompile();
             msg(T_TOO_MANY);
         } else {
             board_update();
@@ -544,6 +822,37 @@ static void click_part(unsigned char i)
         msg(T_OCCUPIED);
     }
 }
+
+/* Only the lab can request a chip slot for BURN or OPEN. */
+#pragma code-name (push, "FRONTCODE")
+static void __fastcall__ lab_slot(unsigned char c)
+{
+    if (mode == M_BURN) {
+        mode = M_EDIT;
+        if (!board_burn(c)) {
+            msg(T_CHIP_MAX);
+            return;
+        }
+        board_compile();
+        board_palette();
+        board_update();
+        sfx(SFX_BURN);
+        msg(board_saved() ? T_BURNED : T_BURNED_NS);
+        return;
+    }
+    if (!chip_count[c]) {
+        msg(T_CHIP_EMPTY);
+        return;
+    }
+    mode = M_EDIT;
+    memcpy(parts, chip_layout[c], sizeof parts);
+    memcpy(wires, chip_layout[c] + sizeof parts, sizeof wires);
+    held_kind = 0u;
+    msg(T_OPENED);
+    board_compile();
+    board_draw();
+}
+#pragma code-name (pop)
 
 static void click_palette(unsigned char h)
 {
@@ -567,31 +876,12 @@ static void click_palette(unsigned char h)
         return;
     }
     c = hit_n;
-    if (mode == M_BURN) {
-        mode = M_EDIT;
-        if (!board_burn(c)) {
-            msg(T_CHIP_MAX);
-            return;
-        }
-        board_compile();
-        board_palette();
-        board_update();
-        sfx(SFX_BURN);
-        msg(board_saved() ? T_BURNED : T_BURNED_NS);
+    if (mode == M_BURN || mode == M_OPEN) {
+        lab_slot(c);
         return;
     }
     if (!chip_count[c]) {
         msg(T_CHIP_EMPTY);
-        return;
-    }
-    if (mode == M_OPEN) {
-        mode = M_EDIT;
-        memcpy(parts, chip_layout[c], sizeof parts);
-        memcpy(wires, chip_layout[c] + sizeof parts, sizeof wires);
-        held_kind = 0u;
-        msg(T_OPENED);
-        board_compile();
-        board_draw();
         return;
     }
     held_kind = K_CHIP0 + c;
@@ -607,9 +897,10 @@ void board_click(unsigned char x, unsigned char y)
     case H_SOURCE: case H_PIN_OUT: click_source(hit_n); break;
     case H_SINK: case H_PIN_IN: click_sink(hit_n); break;
     case H_TOGGLE:
+        /* Switches drive wires immediately. Gates still wait for STEP. */
         lab_inputs[hit_n] ^= 1u;
-        in_drawn[hit_n] = lab_inputs[hit_n];
-        draw_terminal(hit_n, 0u, lab_inputs[hit_n]);
+        values[hit_n] = lab_inputs[hit_n];
+        board_refresh();
         break;
     case H_CELL: click_cell(); break;
     case H_PART: click_part(hit_n); break;
@@ -643,6 +934,7 @@ void board_drop(void)
     msg(T_EMPTY_HANDS);
 }
 
+#pragma code-name (push, "FRONTCODE")
 void board_clear_all(void)
 {
     board_clear();
@@ -650,6 +942,7 @@ void board_clear_all(void)
     board_compile();
     board_draw();
 }
+#pragma code-name (pop)
 
 /* Parts on the board (for the guidance line). */
 unsigned char board_parts(void)

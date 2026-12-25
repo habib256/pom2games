@@ -10,13 +10,16 @@
 .import _dhgr_spr_init, _dhgr_spr_area, _dhgr_spr_tiles
 .import _drone_s, _drone_jet_s, _tech_s, _tech_step_s, _cell_s, _crate_s, _tile_s, _tile_set
 .import _obj_n, _obj_kind, _obj_x, _obj_y, _drone_n, _drone_x, _drone_y, _thrust
-.import _act_x, _act_y, _screen, _door_open, _tiles, _iobuf
+.import _act_x, _act_y, _walking, _screen, _door_open, _tiles, _iobuf
 .export dhgr_spr_canvas         ; DHGR_SPR_CANVAS=1: the compositor's canvas, fixed at link time
 dhgr_spr_canvas = _iobuf
 .import pusha, pushax
 
 ROOM_Y = 10                             ; zone.h, ui.h, dhgr.h
 ROOM_H = 144
+DRONE_RISE = 4                          ; DRONE_ART_H - DRONE_H (zone.h)
+SUIT_RISE = 7                           ; SUIT_H - ACT_H (ui.h)
+SUIT_LEFT = 1                           ; (SUIT_W - ACT_W) / 2
 S_ZONE = 1
 SHAPE = 6                               ; sizeof (dhgr_shape_t)
 LIGHTBLUE = 7
@@ -44,7 +47,7 @@ west:   .res 2                          ; each drone faces west
 
 .segment "PLAYDATA"
 open_tab:                               ; a door open, a plate pressed
-        .addr _tile_s + 9 * SHAPE, _tile_s + 10 * SHAPE
+        .addr _tile_s + 12 * SHAPE, _tile_s + 13 * SHAPE
 closed_tab:                             ; tiles 4-5 (group 0), 6-7 (group 1)
         .addr _tile_s + 4 * SHAPE, _tile_s + 5 * SHAPE
         .addr _tile_s + 6 * SHAPE, _tile_s + 7 * SHAPE
@@ -126,7 +129,7 @@ _zone_sprites:
         beq :+
         lda #YELLOW
 :       sta special+1
-        lda #GRAY1                      ; the claw grabs
+        lda #ORANGE                     ; the claw grabs
         ldx _thrust+4,y
         beq :+
         lda #WHITE
@@ -162,7 +165,7 @@ _zone_sprites:
         sta sx
         lda _drone_y,x
         clc
-        adc #ROOM_Y
+        adc #ROOM_Y - DRONE_RISE
         sta sy
         jsr put
         inc d
@@ -177,11 +180,16 @@ _zone_sprites:
         lda _pose_f
         sta sf
         lda _act_x
+        sec
+        sbc #SUIT_LEFT
         sta sx
         lda _act_y
+        sec
+        sbc #SUIT_RISE
         sta sy
         stz sp_lo
         stz sp_hi
+        bcc :+                          ; offstage (campaign tests)
         lda _screen
         cmp #S_ZONE
         bne :+
@@ -210,6 +218,8 @@ _tech_pose:
 :       lda #<_tech_s
         ldy #>_tech_s
         cpx #0
+        beq @set
+        ldx _walking                    ; both feet down on arrival or spawn
         beq @set
         lda _act_x
         clc
@@ -275,7 +285,7 @@ _sprites_room:
         inx
 :       iny
         iny
-        cpy #18
+        cpy #24                         ; 12 tile types, two bytes per pointer
         bne @k
         jsr _sprites_doors
         lda #<_iobuf
