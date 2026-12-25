@@ -40,6 +40,10 @@ The lots below give the proposed order of work.
   return to DOS. Transfer WLS 1 records to a new disk of the same map.
 - [x] Group offline tests in `make release-check`. Require both emulators
   and reject custom build options before running the suite.
+- [x] Use magnetic degrees on MAP. Keep contrasting site labels on TOPO
+  on every level, including by the edge of the sheet.
+- [x] Reopen POM2's actual DSK and WOZ writes in a second process.
+  Exercise protected media and WLS 1 transfers across both formats.
 - [ ] Observe a first playthrough by someone unfamiliar with the route.
   Evaluate navigation, travel time, energy costs and incentives to camp.
 - [ ] Confirm redistribution terms for all inputs, including the DOS tracks.

@@ -163,6 +163,16 @@ d'animal économise un aller-retour vers WILDTRE au début et à chacun
 des deux contrôles de santé. `test_sleep.py` compare la santé,
 l'inventaire et l'image à un REST avec invite.
 
+Le chemin court couvre aussi `RUN` et ses durées simples. Les commandes
+exactes `SAVE` et `RESTORE` appellent leur module directement. Leurs
+numéros de verbe sont inférieurs à ceux des commandes d'écran. Le test
+`test_fast_duration.py` vérifie dans le code assemblé que les trois
+commandes atteignent leur gestionnaire sans charger le vocabulaire,
+puis contrôle la sauvegarde, la reprise et le refus de `RUN 1 OZ`.
+Le tampon de cinq octets qui annule un transfert d'objet refusé vit
+dans ITEMS. Les calculs de charge restent dans le module de simulation,
+qui occupe une autre plage mémoire.
+
 Les tests différentiels [d'aventure](ADVENTURE_TESTS.md) vérifient le
 changement de jour, les interruptions de repos et deux mises à l'eau.
 Les plafonds de durée en cas de blessure et les réactions animales
@@ -982,7 +992,7 @@ pour éviter de couper leur nom. Toutes les conditions médicales, frissons,
 abri et immersion simultanés tiennent dans les 24 lignes du test. INVENTORY
 a quatre groupes, des pages de douze objets et quatre capacités visibles ;
 les provisions réparties apparaissent avec les onces propres à chaque groupe.
-TOPO dispose de C, du cap magnétique en 0–559 avec huit directions et d'une
+MAP dispose de C, du cap magnétique en degrés avec huit directions et d'une
 ligne identifiant le site sous le joueur. Les tests couvrent les déclinaisons
 magnétiques positives et négatives, le recentrage, les groupes vides, deux
 pages pleines, les quantités réparties et l'absence de temps/santé consommés
@@ -1111,19 +1121,28 @@ feuillage des arbres proches sur les pentes descendantes.
 `TOPO` et `T` ouvrent une feuille HGR complète, nord en haut.
 `tools/graphical_topo.py` interpole des courbes tous les 400 pieds par
 triangles sur la grille résidente, dessine l’eau en magenta, les bois en
-hachures vertes et les sites C/H/R en blanc. Il produit une image de
+hachures vertes et les sites C/H/R en blanc. Les points des sites suivent
+la projection exacte. Les lettres ont une marge noire de deux pixels.
+Le placement évite les autres repères et minimise l'eau recouverte parmi
+les positions voisines. Il produit une image de
 8 Ko `WILDTOP`, chargée à $2000 par le module SITES. `build_disk.py` génère
 la feuille pour chaque disque, y compris les cartes alternatives des tests.
 Elle représente le terrain fixe ; le joueur mobile reste sur `MAP`.
 Le retour reconstruit la vue et son bandeau sans avancer la simulation.
 Le tracé est reconstruit depuis la grille du port, et non copié du TOPO natif.
 
-`MAP` ouvre l’ancienne carte textuelle 32 × 14 : joueur, cap magnétique,
-défilement, C pour recentrer et écritures différentielles. Les routines
+`MAP` ouvre la carte textuelle 32 × 14. La ligne HEAD affiche en degrés
+le cap magnétique du ruban, arrondi à l'entier le plus proche. La routine
+accumule neuf quatorzièmes de degré par unité d'azimut. Elle ne modifie
+ni le cap interne sur 560 unités ni la séquence aléatoire. Le test
+`test_sites.py` vérifie les 560 conversions dans le module assemblé.
+La touche C recentre la carte. Les routines
 `topo_*` gardent leurs noms internes ; pendant WALK/SWIM, elles actualisent
 cette carte locale. Les raccourcis T des autres écrans ouvrent TOPO graphique.
 `test_graphical_topo.py` vérifie les deux commandes, TOPO/T sur deux terrains,
 les trois touches de sortie et la conservation de l’état et de la vue.
+Il vérifie le dessin des trois lettres sur les dix niveaux ainsi qu'avec
+le poste des rangers placé à chacun des quatre coins.
 
 ### Régression des déplacements après le portage natif
 

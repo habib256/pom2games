@@ -34,6 +34,13 @@ Il n'y a qu'un emplacement de jeu sélectionnable.
 
 ## Reprendre une partie après une mise à jour
 
+Pour une partie neuve, `make playdisk PLAYDISK=parties/voyage.woz`
+copie la WOZ de travail. L'extension par défaut est `.dsk`. Un fichier
+existant est conservé. Si vous avez utilisé une ancienne version de
+`playdisk` avec un nom en `.woz`, vérifiez le format réel sur une copie.
+Une image de 143 360 octets créée par cette ancienne commande est une DSK.
+Donnez l'extension `.dsk` à la copie avant le transfert.
+
 Avec les sources du dépôt, fermez l'émulateur et lancez les commandes
 depuis `games/wilderness/`. Elles utilisent le disque créé par `make play`
 et la nouvelle compilation de la même carte.
@@ -59,10 +66,23 @@ appeler directement l'outil fourni avec les sources.
 
 ```sh
 python3 -I tools/transfer_save.py ancienne.dsk suite.dsk --base WILDERNESS.dsk
+python3 -I tools/transfer_save.py ancienne.woz suite.woz --base WILDERNESS.dsk
 ```
 
-Le format accepté est la DSK DOS 3.3 de 140 Ko avec sauvegardes WLS 1.
-Les WOZ restent jouables sur leur version. Le transfert vérifie la
+La base est toujours une DSK vierge de la nouvelle version. Pour la
+partie et sa destination, choisissez indépendamment une DSK DOS 3.3 de
+140 Ko ou une WOZ2 de la préversion, avec sauvegardes WLS 1. Par exemple,
+`make transfer PLAYDISK=parties/voyage.woz NEW_DISK=parties/suite.dsk`
+permet de poursuivre en DSK.
+
+La lecture WOZ2 se limite à la disposition standard de ces archives
+pom2games. Elle contrôle la somme globale et les 16 secteurs des 35 pistes.
+Une image remaniée par un autre outil peut être refusée. Dans ce cas,
+conservez l'original et utilisez une exportation DSK si votre émulateur
+le permet. L'écriture WOZ2 fabrique une nouvelle disquette inscriptible
+et relit ses 560 secteurs avant de créer le fichier.
+
+Le transfert vérifie la
 signature de carte et chaque enregistrement, puis relit la nouvelle
 image. Il copie uniquement les données des sauvegardes valides. Une copie
 abîmée est signalée et laissée vierge dans l'image produite. Aucune
@@ -109,7 +129,11 @@ la géographie. Elles n'embarquent pas ces fichiers. Avant un changement de
 format, mettre à jour ensemble la version, les plages, les tailles et les
 tests de lecture de [`test_save.py`](../tests/test_save.py).
 
-`make check-preview` joue deux parcours après extraction du ZIP.
+`make check-preview` rejoue d'abord la [recette de persistance](RECETTE.md)
+dans POM2 sur les deux formats extraits du ZIP. Il contrôle la seconde
+sauvegarde dans un nouveau processus, transfère les deux enregistrements
+de la WOZ écrite par POM2 et vérifie aussi le refus d'écriture sur WOZ
+protégée. Il joue ensuite deux parcours.
 `test_checkpoint.py` exporte la DSK après deux sauvegardes et la reprend
 dans un autre processus pendant une rencontre. `test_expedition.py` couvre
 une nuit en cabane, la tente, les deux traversées et cinq redémarrages.

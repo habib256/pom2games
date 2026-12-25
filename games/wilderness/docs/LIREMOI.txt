@@ -14,9 +14,15 @@ Laissez le disque en place. Le premier paysage prend environ 45 secondes.
 
 SE REPÉRER
 HELP affiche les commandes sur trois pages. TOPO montre l'ensemble de la
-région, nord en haut. MAP permet d'explorer les environs avec les flèches.
+région, nord en haut. Les points blancs près de C, H et R situent l'épave,
+la cabane et le poste des rangers. L'eau est violette. Sur MAP, P indique
+votre position et = indique l'eau. Explorez avec les flèches. C recentre.
 Échap ramène à la vue. Pour un cap précis, tapez USE COMPASS, puis LOOK AZ.
 Saisissez un angle entre 0 et 359 degrés depuis le nord magnétique.
+Lisez le cap obtenu sur MAP, à la ligne HEAD. La boussole est approximative.
+Dans cette région, retirez 17 degrés au cap lu sur la carte pour obtenir
+le cap magnétique. Ajoutez 360 si le résultat est négatif. Par exemple,
+le nord de la carte correspond à 343 degrés sur la boussole.
 Les flèches gauche et droite tournent la vue quand la ligne est vide.
 Dans STATUS, DONE indique votre progression vers le poste et TO indique
 la distance restante en cases. Un détour peut faire baisser DONE.
@@ -59,6 +65,8 @@ est inutilisable. Gardez une copie de la disquette avant toute réparation.
 Si l'émulateur fonctionne en lecture seule ou oublie les écritures à la
 fermeture, utilisez un support persistant. Les sauvegardes ne sont pas
 synchronisées entre DSK et WOZ. QUIT puis Y quitte sans sauvegarde.
+Pour changer de version avec la même carte, gardez votre ancien disque.
+Le dépôt décrit le transfert vers une nouvelle image dans docs/SAVE.md.
 
 FIN DE PARTIE
 ROUTE DONE atteint 100 % à l'arrivée chez les rangers. En cas de décès,

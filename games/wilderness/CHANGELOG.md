@@ -9,6 +9,16 @@ tracked in [TODO.md](TODO.md) and the limits of the port in
 
 ### Local II+ playtest
 
+- Show the MAP bearing in the same degrees as LOOK AZ. Keep TOPO site
+  markers readable against rivers, dense contours and the sheet edges.
+- Skip parser disk reads on simple RUN, SAVE and RESTORE commands. At
+  the crash, RUN 1 H saves three module reads and about nine seconds.
+  Correct the MAP and TOPO entry points in the action profiler.
+- Exercise the saved DSK and WOZ in fresh POM2 processes and verify
+  read-only recovery. Migrate saves in either direction between a DSK
+  and a standard WOZ2 from the playtest archive.
+- Select the WOZ master when creating a player disk with a .woz extension.
+  Leave existing player files untouched.
 - Add a safe migration path for WLS 1 records to a clean DSK with the same
   map. The source and existing destination files remain untouched.
 - Allow replay from the end screen with R and keep the last save. Return
