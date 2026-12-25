@@ -65,21 +65,25 @@ _dhgr_span_asm:
         ldx _dhgr_span_end+1
         jsr dhgr_span_split
         sta _dhgr_last
+        sta last
         lda to_bit,y
         sta _dhgr_last_mask
         ldx #0
         ldy _dhgr_first
-        cpy _dhgr_last
+        cpy last
         bne @bounds
         and _dhgr_first_mask
         cmp #$7F
         beq @bounds             ; one complete byte also uses the interior
         jsr add_edge
-        bne @edges_only        ; add_edge returns X=1 and Z clear
+        stx edges
+@empty: ldy #$FF
+        sty start
+@main_empty:
+        sty start+1
+        bmi @begin              ; both entries leave Y=$FF and N set
 @bounds:
         sty first               ; only interior preparation needs cursors
-        lda _dhgr_last
-        sta last
         lda _dhgr_first_mask
         cmp #$7F
         beq @right_edge
@@ -114,15 +118,8 @@ _dhgr_span_asm:
         lsr
         tay
         lda first
-        ldx #1
+        inx                     ; prepare preserved X=0
         jsr prepare
-        jmp @begin
-@edges_only:
-        stx edges
-@empty: ldy #$FF
-        sty start
-@main_empty:
-        sty start+1
 @begin: ldy row
 @row:   php
         sei

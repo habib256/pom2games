@@ -20,8 +20,13 @@ def expected(cases):
     output=bytearray([0]*256+[0xA5]*(7*256))
     for index,(x,y,width,height,color) in enumerate(cases):
         if x>=140:continue
-        bits=x*4;extent=min(width,140-x)*4
-        for plane,value in enumerate((3,color,bits&255,bits>>8,y,extent&255,extent>>8,height)):
+        output[index]=1
+        output[256+index]=color
+        if not width or not height or y>=192:continue
+        bits=x*4
+        end=min(140,x+width)*4-1
+        values=(3,color,bits&255,bits>>8,y,end&255,end>>8,min(height,192-y))
+        for plane,value in enumerate(values):
             output[plane*256+index]=value
     return output
 
@@ -32,12 +37,19 @@ def main():
     args=parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='dhgr-color-entry-') as directory:
         work=Path(directory);source=work/'entry.c'
-        source.write_text('''#include "dhgr.h"
+        source.write_text('''#include "dhgr_internal.h"
 void page_done(void);void finished(void);void align_call(void);
 unsigned char records[8][256],index,align_mode;
 static void prepare(void) {
-    unsigned char j;records[0][index]=0;
-    for(j=1;j<8;++j)records[j][index]=0xA5u;
+    records[0][index]=0;
+    records[1][index]=records[4][index]=records[7][index]=0xA5u;
+    dhgr_span_x=dhgr_span_end=0xA5A5u;
+}
+static void record(void) {
+    records[2][index]=(unsigned char)dhgr_span_x;
+    records[3][index]=(unsigned char)(dhgr_span_x>>8);
+    records[5][index]=(unsigned char)dhgr_span_end;
+    records[6][index]=(unsigned char)(dhgr_span_end>>8);
 }
 int main(void) {
     unsigned value,x;
@@ -46,7 +58,7 @@ int main(void) {
     for(x=0;x<256;++x) {
         for(value=0;value<256;++value) {
             index=(unsigned char)value;prepare();dhgr_fill_rect((unsigned char)x,191,index,255,index);
-            if(guard!=0xA55Au)for(;;) {}
+            record();if(guard!=0xA55Au)for(;;) {}
         }
         page_done();
     }
@@ -58,14 +70,14 @@ int main(void) {
             if(mode==2)dhgr_fill_rect(140,0,1,1,index);
             if(mode==3)dhgr_fill_rect(127,index,255,255,42);
             if(mode==4)dhgr_fill_rect(63,190,2,index,255);
-            if(guard!=0xA55Au)for(;;) {}
+            record();if(guard!=0xA55Au)for(;;) {}
         }
         page_done();
     }
     for(align_mode=0;align_mode<4;++align_mode) {
         for(value=0;value<256;++value) {
             index=(unsigned char)value;prepare();align_call();
-            if(guard!=0xA55Au)for(;;) {}
+            record();if(guard!=0xA55Au)for(;;) {}
         }
         page_done();
     }
@@ -140,33 +152,35 @@ _align_call:
 fail: jmp fail
 ''')
         build(work,source,extra_sources=(marker,align))
-        stub='''.export _dhgr_prepare_pattern, _dhgr_bit_rect
-.import _records, _index, addysp
-.importzp sp, ptr1, ptr2, ptr3, ptr4, tmp1, tmp2, tmp3, tmp4
+        stub='''.export _dhgr_prepare_pattern, _dhgr_span_asm, _dhgr_span_x, _dhgr_span_end
+.import _records, _index
+.importzp ptr1, ptr2, ptr3, ptr4, tmp1, tmp2, tmp3, tmp4
 .bss
-saved_height: .res 1
+_dhgr_span_x: .res 2
+_dhgr_span_end: .res 2
 .code
 _dhgr_prepare_pattern:
  ldx _index
  sta _records+256,x
+ lda _records,x
+ bne fail
  lda #1
  sta _records,x
- jsr clobber
- rts
-_dhgr_bit_rect:
- sta saved_height
- ldx _index
- lda _records,x
+ jmp clobber
+fail: jmp fail
+_dhgr_span_asm:
+ ldy _index
+ sta _records+1024,y
+ txa
+ sta _records+1792,y
+ lda _records,y
  cmp #1
  bne fail
  lda #3
- sta _records,x
- lda saved_height
- sta _records+1792,x
+ sta _records,y
+clobber:
+ lda #$a5
 '''
-        for slot,plane in enumerate((5,6,4,2,3)):
-            stub+=f' ldy #{slot}\n lda (sp),y\n sta _records+{plane*256},x\n'
-        stub+=' jsr clobber\n ldy #5\n jmp addysp\nfail: jmp fail\nclobber:\n lda #$a5\n'
         for name in ('ptr1','ptr1+1','ptr2','ptr2+1','ptr3','ptr3+1','ptr4','ptr4+1','tmp1','tmp2','tmp3','tmp4'):
             stub+=f' sta {name}\n'
         stub+=' tax\n tay\n rts\n'
@@ -184,7 +198,7 @@ _dhgr_bit_rect:
         for index,batch in enumerate(cases):
             assert result.dumps[index]==expected(batch),('DHGR color batch',index,batch[0])
         print(f'DHGR colour entry: {len(cases)*256:,} calls, all x/width pairs and y/height/color bytes, '
-              f'pattern-before-helper ordering, clipped bit extents, scratch/caller guards '
+              f'pattern-before-span ordering, rejected state, clipped endpoints, scratch/caller guards '
               f'and 1,024 stack placements; IIe={args.iie}.')
 
 

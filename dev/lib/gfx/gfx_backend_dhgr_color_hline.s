@@ -1,24 +1,52 @@
 ; VERHILLE Arnaud — GPL-3.0 (see LICENSE at repository root).
-; Insert y0 between x1 and x0; y1 remains the fastcall argument.
+; y in A, x1/x0 on the stack. Reuse those four slots for a one-row fill.
 .export _gfx_hline
-.import _gfx_filled_rect
-.importzp sp
+.import _dhgr_fill_rect, _dhgr_dot_color, incsp4
+.importzp sp, tmp1, tmp2
 .code
+; Every x >= 256 lies to the right of the viewport. Saturate to $FF
+; before sorting so even two wide endpoints are rejected.
+.macro endpoint slot
+        ldy #slot+1
+        lda (sp),y
+        beq :+
+        lda #$ff
+:       dey
+        ora (sp),y
+.endmacro
+
+reject: jmp incsp4
 _gfx_hline:
+        cmp #192
+        bcs reject
+        sta tmp1
+        endpoint 0
+        sta tmp2
+        endpoint 2
+        cmp tmp2
+        bcc ordered
         tax
-        lda sp
-        bne :+
-        dec sp+1
-:       dec sp
-        ldy #1
-        lda (sp),y
-        dey
+        lda tmp2
+        stx tmp2
+ordered:
+        cmp #140
+        bcs reject
+        iny                     ; Y=3, write x before subtracting it
         sta (sp),y
-        ldy #2
-        lda (sp),y
-        dey
+        lda tmp2
+        cmp #140
+        bcc :+
+        lda #139
+:       sec
+        sbc (sp),y
+        adc #0                  ; inclusive width
+        ldy #1
         sta (sp),y
         iny
-        txa
+        lda tmp1
         sta (sp),y
-        jmp _gfx_filled_rect
+        ldy #0
+        lda #1
+        sta (sp),y
+        lda _dhgr_dot_color
+        jmp _dhgr_fill_rect

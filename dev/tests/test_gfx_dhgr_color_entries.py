@@ -30,8 +30,8 @@ def check_archive(work):
     cases=(('set_color','dhgr_set_color(255);',('set_color',)),
            ('dimensions','return gfx_width==140u && gfx_height==192u;',('',)),
            ('plot','gfx_plot(139,191);',('plot',)),
-           ('hline','gfx_hline(0,65535u,191);',('hline','rect')),
-           ('vline','gfx_vline(139,255,0);',('vline','rect')),
+           ('hline','gfx_hline(0,65535u,191);',('hline',)),
+           ('vline','gfx_vline(139,255,0);',('vline',)),
            ('rect','gfx_filled_rect(65535u,255,0,0);',('rect',)),
            ('clear','gfx_clear(255);',('clear',)))
     for name,call,members in cases:

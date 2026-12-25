@@ -2,32 +2,33 @@
 ; dhgr_vline(x,y0,y1,set): A=set; stack=y1,y0,xlo,xhi.
 .export _dhgr_vline
 .import _dhgr_fill_bits
-.importzp sp, tmp1, tmp2, tmp4
+.importzp sp, tmp1
 .code
 _dhgr_vline:
-        sta tmp4
-        ldy #0
+        tax                     ; preserve set while shaping the frame
+        ldy #1
         lda (sp),y
-        sta tmp1               ; end
-        iny
-        lda (sp),y
-        sta tmp2               ; start
-        cmp tmp1
-        bcc ordered
-        beq ordered
-        ldx tmp1
+        dey
+        cmp (sp),y
+        bcc forward
         sta tmp1
-        stx tmp2
-ordered:
+        lda (sp),y
+        iny
+        sta (sp),y              ; retain the smaller y in the y0 slot
         lda tmp1
+        bcs ordered
+forward:
+        lda (sp),y
+        iny
+ordered:
         cmp #192
         bcc within
         lda #191
-within:
         clc
+within:
         adc #1
         sec
-        sbc tmp2
+        sbc (sp),y
         sta tmp1               ; modular byte height, as in C even offscreen
         lda sp
         sec
@@ -45,8 +46,5 @@ room:
         iny
         lda #0
         sta (sp),y
-        iny
-        lda tmp2
-        sta (sp),y             ; x is already in slots 4/5
-        lda tmp4
+        txa                     ; y,xlo,xhi are already in slots 3..5
         jmp _dhgr_fill_bits

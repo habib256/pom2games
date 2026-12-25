@@ -197,7 +197,9 @@ kernel. The two DHGR vector lists above provide fixed-size Bresenham
 implementations. All dispatch axes before rejecting a diagonal with
 an off-screen endpoint. The 140-cell version forwards axes to the
 rectangle entry using the identical argument frame. Diagonals call
-the colour kernel directly with a precomputed pen index. The 560-dot
+the colour kernel directly with a precomputed pen index. The final
+coordinate on the major axis stays in `ptr2+1`. The dot kernel borrows
+only the low byte of `ptr2` when a pixel crosses banks. The 560-dot
 version locates the first bit once, shifts a mask across bank boundaries
 and changes row pointers only on vertical steps. Both keep the original
 pixel order, including strict ties, and use only the five argument bytes
@@ -285,7 +287,15 @@ reusing a six-byte frame. `gfx_clear` maps nonzero values to white without
 changing the pen; dimension/pen-only clients omit all drawing kernels.
 
 The color backend likewise separates dimensions, pen selection, points,
-axes, filled rectangles and clear. `dhgr_color_state.s` owns the color-dot
+axes, filled rectangles and clear. Direct `gfx_hline` and `gfx_vline`
+calls clip one axis and pass the result to `dhgr_fill_rect`. Neither
+pulls in the GFX rectangle wrapper. Horizontal lines saturate both
+16-bit endpoints to 255 before sorting and clipping to 139. Vertical
+lines reject an invalid x before narrowing it. Compared with `8c8603c`,
+the isolated clients save 234 and 232 bytes respectively. The axis tests
+cover 525,568 calls per CPU, including the full x domain in both orders.
+
+`dhgr_color_state.s` owns the color-dot
 inputs independently from its renderer. Consumers using basename/vpath
 rules must select the native backend `.s` sources explicitly when a C
 reference has the same stem; the shared `hgrc_build.mk` already preserves

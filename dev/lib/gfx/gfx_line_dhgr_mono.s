@@ -124,7 +124,7 @@ positive:
 :       sty sy
         sta dy
         lda remain+1
-        bne shallow
+        bne wide                ; high byte still in A
         lda remain
         cmp dy
         bcs shallow
@@ -135,7 +135,7 @@ positive:
         bcc low                 ; steep: error fits in one byte
 shallow:
         lda remain+1
-        lsr
+wide:   lsr
         eor #$ff
         sta err+1
         lda remain

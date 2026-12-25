@@ -468,61 +468,48 @@ only when a DHGR function is called. `HGRC_DHGR_SRCS` can also be linked
 directly. The line-address computation is shared
 with HGR in `hgr_layout.h`.
 
-The common colour/monochrome rectangle preparation is native. It rejects
-empty/offscreen calls before changing the span parameters, clips the
-17-bit sum `x+width` to the screen, then produces the inclusive endpoint.
-Height is clipped independently, and the argument slots are released before
-tail-calling the span kernel. Isolated helper clients save **142 loaded
-bytes**, C-stack peak **9 → 5** (rejections **7 → 5**), with unchanged RAM
-and zero page. A small rectangle takes **1,023 instead of 1,291 cycles**;
-the last pixel with width 65535 takes **671 instead of 988**. The public
-colour rectangle, including its native entry, saves 312 bytes and takes
-**11,809 instead of 12,267
-cycles**; with native monochrome forwarding and axis preparation, a line saves
-466 bytes and takes **2,208 instead of
-2,796**. The helper’s hardware-stack peaks also fall by one or two bytes.
-`test_dhgr_bit_rect_entry.py` checks 328,704 calls on both CPU models:
-all x values with one-pixel/maximal widths, every width at both screen
-edges, all y/height pairs, rejected parameter state, scratch/caller guards
-and 1,024 stack placements. The fixture passes on the original C entry;
-real colour/mono tests cover both pages/banks, edges, holes and GFX callers.
+The native colour and monochrome rectangle entries both clip the
+coordinates and release their arguments before calling the shared span
+kernel. Rejected rectangles leave the span parameters untouched.
 
-`dhgr_fill_bits` also uses a native entry. It turns zero/nonzero into
-four identical 0/127 pattern bytes, reads the height and advances the
-software stack by one byte. The remaining five argument bytes pass directly
-to `dhgr_bit_rect`, including for rejected geometry. Isolated clients save
-**63 loaded bytes**, C-stack peak **12 → 6**, hardware peaks **9 → 7**
-(rejections **7 → 5**), with unchanged RAM and zero page. A small set/clear
-takes **1,071 / 1,072 cycles** instead of 1,244 / 1,245; the last pixel
-**721 instead of 890**. The line client saves another 50 bytes and its
-C-stack peak falls **20 → 14**. `test_dhgr_fill_bits_entry.py` compares
-133,120 calls on both CPUs: every argument bit, all 256 truth values,
-raw forwarding, all four pattern bytes even on invalid geometry, scratch
-clobbers, caller guards and 1,024 stack placements. The C reference passes
-this same fixture.
+`dhgr_bit_rect` subtracts one from the full 16-bit width. A borrow rejects
+zero width, and the remaining offset gives the inclusive right endpoint.
+The 17-bit sum saturates at 559. A small rectangle takes 914 cycles and
+the last pixel with width 65535 takes 609. Isolated clients save 12 loaded
+bytes over `8c8603c`. `test_dhgr_bit_rect_entry.py` checks 328,704 calls per
+CPU, including every x with one-pixel and maximal widths, every width at
+both screen edges, all y/height pairs, rejected parameter state, scratch
+and caller guards, and 1,024 stack placements.
 
-The native colour entry clips width in colour pixels, then expands its
-four argument bytes into the helper's five-byte bit-coordinate frame.
-Height stays in X while two shifts with carry produce each 16-bit x/width;
-only one extra stack byte is reserved. Invalid x leaves the pattern alone,
-while valid x still prepares the pattern for empty/offscreen rectangles.
-This follow-up saves **75 loaded bytes**, C-stack peak **12 → 5** (invalid x
-**7 → 4**), hardware peak **9 → 7**, with unchanged RAM and zero page.
-The small/last-pixel colour cases take **1,143 / 898 cycles** instead of
-1,355 / 1,124. `test_dhgr_fill_color_entry.py` checks 67,840 calls on both
-CPUs: all 65,536 x/width pairs, all y/height/color bytes, call ordering,
-clipped bit coordinates, scratch/caller guards and 1,024 stack placements.
-The same fixture passes against the original C entry.
+`dhgr_fill_bits` converts zero or nonzero to four identical 0 or 127
+pattern bytes. It reads the height, advances the software stack by one
+byte and passes the five remaining bytes to `dhgr_bit_rect`, including
+for rejected geometry. A small set or clear takes 962 or 963 cycles
+respectively. `test_dhgr_fill_bits_entry.py` compares 133,120 calls on
+both CPUs. It checks every argument bit, all 256 truth values, raw
+forwarding, all four pattern bytes even on invalid geometry, scratch
+clobbers, caller guards and 1,024 stack placements.
+
+`dhgr_fill_rect` clips in colour pixels, converts the endpoints to
+inclusive bit coordinates and passes the clipped height in X. A colour
+client no longer pulls in `dhgr_bit_rect`. An invalid x leaves the pattern
+alone. A valid x prepares the pattern even for an empty or off-screen
+rectangle. The small and last-pixel cases take 910 and 673 cycles,
+down from 1,033 and 813 in `8c8603c`. Both clients save 128 loaded
+bytes and their C-stack peaks fall from five bytes to four.
+`test_dhgr_fill_color_entry.py` checks 67,840 calls per CPU, including
+all 65,536 x/width pairs, every y/height/colour byte, pattern and span
+ordering, clipped endpoints, rejected state and 1,024 stack placements.
+The same model also passes against the previous two-stage implementation.
 
 Horizontal and vertical DHGR lines have separate native archive entries.
 They sort the endpoints, clip the far edge and form a six-byte rectangle
-frame before tail-calling the monochrome fill. The horizontal entry expands
-its arguments by one byte, the vertical by two; no local frame or new RAM
-is needed. Isolated horizontal/vertical clients save **188 / 248 loaded
-bytes**, C-stack peaks **14 / 12 → 6**, hardware peaks **9 → 7** (rejections
-**7 → 5**), with unchanged zero page. Forward/reversed short horizontal
-lines take **1,191 / 1,213 cycles** instead of 1,323 / 1,478; vertical
-lines **2,983 / 2,992** instead of 3,123 / 3,164.
+frame before tail-calling the monochrome fill. The horizontal entry
+expands its arguments by one byte and the vertical by two. The vertical
+entry keeps the smaller y in the existing y0 slot. Compared with
+`8c8603c`, horizontal clients save 12 bytes and vertical clients save 21.
+Forward and reversed short horizontal lines take 1,075 and 1,097 cycles.
+Vertical lines take 2,734 and 2,746 cycles.
 `test_dhgr_axes_entry.py` compares 527,104 calls on both CPUs: both full
 16-bit horizontal endpoint domains against three anchors, all vertical
 x values and y pairs, byte selectors, clipped/modular extents, scratch/caller
@@ -1252,6 +1239,8 @@ banks, auxiliary first. IRQs are masked only for the auxiliary half.
 check the sixteen colours on both pages and banks, holes and display
 switches included.
 
+### DHGR span timing
+
 The DHGR span kernel prepares both banks once per call. Each edge stores
 an interleaved byte index. Bit zero selects the bank and the remaining
 bits give the column. Partial writes keep their right-to-left order.
@@ -1261,20 +1250,27 @@ immediately, while `tmp2` holds the last byte until main setup. The
 auxiliary read trampoline preserves these temporaries. The kernel also
 uses all four cc65 scratch pointers and masks IRQs for one row at a time.
 The bank lengths are kept in `ptr4`. Shifting a length puts its low bit
-in carry for the final unpaired byte. The 560-dot span takes 2,040
-cycles and a full bit rectangle takes 225,095. The rectangle entry subtracts one from the width
-before adding x, rejecting zero and saturating a 17-bit sum at 559.
+in carry for the final unpaired byte. The 560-dot span takes 2,029
+cycles and a full bit rectangle takes 225,072.
 `test_dhgr_spans.py` checks colors, both banks, tall rectangles, clipping,
 holes, display state and IRQ masks.
 `test_dhgr_span_native.py` checks exact ordered stores, both CPUs, real VIA
 IRQs, banks, patterns, stack and code guards. `--negative` validates its
-five fault detectors. With `--reference 9cc9e50`, each kernel uses the
-coordinate macros from its own revision. All 2,520 calls per CPU improve
-without interrupts, taking 14,422,643 cycles instead of 14,922,553.
-Injecting periodic IRQs changes the number serviced during a call.
-In that run 35 calls per CPU take longer, and total time falls from
-19,060,728 to 18,379,183 cycles per CPU.
-The sequence of 382,336 video stores is identical in each run.
+five fault detectors. With `--reference`, each kernel uses the coordinate
+macros from its own revision. Both CPUs produce the same sequence of
+382,336 video stores across 2,520 calls in each run.
+
+| Per CPU | `9cc9e50` | `8c8603c` | Current |
+| --- | ---: | ---: | ---: |
+| Cycles without IRQs | 14,922,553 | 14,422,643 | 14,374,973 |
+| Cycles including periodic VIA IRQs | 19,060,728 | 18,379,183 | 18,398,118 |
+| IRQs serviced | 59,108 | 56,513 | 57,464 |
+
+Without IRQs all calls improve over `9cc9e50`. Relative to `8c8603c`,
+1,460 calls run faster, 90 are unchanged and 970 take one extra cycle.
+The periodic IRQ run services 951 more interrupts than `8c8603c` and
+takes 0.10% longer overall. This probe times the kernel separately from
+the public cc65 entries.
 
 The host reference `hgr_inflate_x2` (`hgr_x2.c`) and the target version
 (`hgr_x2_target.s` + `hgr_inflate_x2_asm.s`) compute the enlarged strides

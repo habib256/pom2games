@@ -1,64 +1,65 @@
 ; VERHILLE Arnaud — GPL-3.0 (see LICENSE at repository root).
 ; dhgr_fill_rect(x,y,width,height,color): A=color; stack=height,width,y,x.
-; Expand the four byte arguments into the helper's five-byte bit rectangle.
+; Clip in 140x192 colour pixels before expanding to inclusive bit endpoints.
 .export _dhgr_fill_rect
-.import _dhgr_prepare_pattern, _dhgr_bit_rect, addysp
+.import _dhgr_prepare_pattern, _dhgr_span_x, _dhgr_span_end, _dhgr_span_asm, addysp
 .importzp sp, tmp1
 .code
 _dhgr_fill_rect:
-        tax                    ; preserve color while checking x
+        tax
         ldy #3
         lda (sp),y
         cmp #140
         bcc valid
-        ldy #4
-        jmp addysp             ; invalid x leaves the pattern unchanged
-valid:
-        txa
-        jsr _dhgr_prepare_pattern
-        ldy #0
-        lda (sp),y
-        tax                    ; height survives the frame expansion in X
-        lda sp
-        bne room
-        dec sp+1
-room:
-        dec sp                 ; now: spare,height,width,y,x
-        ldy #4
-        lda #140
+reject: ldy #4
+        jmp addysp
+valid:  txa
+        jsr _dhgr_prepare_pattern   ; any valid x updates the pattern
+        ldy #2
+        lda #192
         sec
         sbc (sp),y
-        ldy #2
+        bcc reject
+        ldy #0
         cmp (sp),y
-        bcc clipped            ; width=min(width,140-x), kept in A
+        bcc :+
         lda (sp),y
-clipped:
-        asl a
-        sta tmp1
-        lda #0
-        rol a
-        asl tmp1
-        rol a                  ; A/tmp1 = 16-bit width*4
-        dey
-        sta (sp),y
-        dey
-        lda tmp1
-        sta (sp),y
+:       tax                         ; clipped height
+        beq reject
+        iny
+        lda (sp),y
+        beq reject
         ldy #3
+        clc
+        adc (sp),y
+        bcs clip
+        cmp #140
+        bcc end_ready
+clip:   lda #139
+end_ready:
+        sbc #0                      ; subtract one only for an unclipped end
+        jsr expand
+        sta _dhgr_span_end+1
+        lda tmp1
+        ora #3                      ; include the whole four-bit pixel
+        sta _dhgr_span_end
         lda (sp),y
+        jsr expand
+        sta _dhgr_span_x+1
+        lda tmp1
+        sta _dhgr_span_x
         dey
-        sta (sp),y             ; move y before replacing its slot with x low
+        lda (sp),y                  ; A = first row, X = clipped height
         ldy #4
-        lda (sp),y
-        asl a
+        jsr addysp
+        jmp _dhgr_span_asm
+
+; A = colour pixel. Return bit offset in A:tmp1 without disturbing X or Y.
+expand:
+        asl
         sta tmp1
         lda #0
-        rol a
+        rol
         asl tmp1
-        rol a                  ; A/tmp1 = 16-bit x*4
-        sta (sp),y
-        dey
-        lda tmp1
-        sta (sp),y
-        txa
-        jmp _dhgr_bit_rect     ; consumes widthlo,widthhi,y,xlo,xhi
+        rol
+        rts

@@ -48,7 +48,8 @@ plot:   cpx #140
         bcs outside
         cpy #192
         bcs outside
-; Private line entry: X, Y in range. Preserve tmp3 (color*4), tmp4, ptr3, ptr4.
+; Private line entry: X, Y in range. Preserve ptr2+1 (the line endpoint),
+; tmp3 (color*4), tmp4, ptr3 and ptr4. Only the low byte of ptr2 is scratch.
 dhgr_color_dot_valid:
         dhgr_scanline_address
         sta ptr1+1

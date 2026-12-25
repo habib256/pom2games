@@ -8,14 +8,14 @@ of the [first 834-program pass](#first-pass-across-834-programs).
 
 | Metric | Lower vs `9cc9e50` | Same | Higher | Lower vs first pass | Same | Higher |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Cycles | 690 | 142 | 2 | 130 | 704 | 0 |
-| Loaded bytes | 753 | 81 | 0 | 122 | 712 | 0 |
+| Cycles | 695 | 137 | 2 | 187 | 647 | 0 |
+| Loaded bytes | 753 | 81 | 0 | 183 | 651 | 0 |
 | RAM | 238 | 596 | 0 | 0 | 834 | 0 |
 | Zero page | 146 | 688 | 0 | 0 | 834 | 0 |
-| C stack peak | 83 | 751 | 0 | 53 | 781 | 0 |
-| Hardware stack peak | 237 | 597 | 0 | 46 | 788 | 0 |
+| C stack peak | 98 | 736 | 0 | 68 | 766 | 0 |
+| Hardware stack peak | 250 | 584 | 0 | 59 | 775 | 0 |
 
-All 16 frame budgets pass. The reference tightens 485 measurements
+All 16 frame budgets pass. The reference tightens 692 measurements
 without raising any limits. Each example below is a separate linked
 program. Adding the byte savings would count shared routines repeatedly.
 
@@ -24,12 +24,17 @@ program. Adding the byte savings would count shared routines repeatedly.
 | `hgr_tile_restore_full` | 156,834 | 149,178 | 421 |
 | `hgr_tile_restore_bad_id` | 18,281 | 15,377 | 421 |
 | `hgr_tile_background` | 5,221 | 5,106 | 37 |
-| `gfx_dhgr_mono_line_shallow` | 199,845 | 55,356 | 257 |
-| `gfx_dhgr_mono_ellipse_wide` | 496,541 | 203,347 | 232 |
-| `gfx_dhgr_color_line_shallow` | 47,595 | 30,019 | 340 |
-| `gfx_dhgr_color_ellipse_full` | 240,000 | 160,138 | 337 |
+| `gfx_dhgr_mono_line_shallow` | 199,845 | 55,354 | 278 |
+| `gfx_dhgr_mono_ellipse_wide` | 496,541 | 200,417 | 253 |
+| `gfx_dhgr_color_line_shallow` | 47,595 | 29,025 | 465 |
+| `gfx_dhgr_color_ellipse_full` | 240,000 | 156,530 | 462 |
 | `dhgr_clear` | 109,825 | 102,155 | 7 |
 | `dhgr_clear_rows192` | 136,337 | 133,621 | 14 |
+| `dhgr_fill_color_small` | 1,033 | 910 | 128 |
+| `dhgr_fill_color_last` | 813 | 673 | 128 |
+| `dhgr_vline_forward` | 2,750 | 2,734 | 21 |
+| `gfx_dhgr_color_hline` | 2,249 | 2,002 | 234 |
+| `gfx_dhgr_color_vline` | 17,323 | 16,935 | 232 |
 | `gfx_cursor_long` | 200,198 | 195,010 | 28 |
 | `gfx_glyph_origin` | 1,077 | 1,028 | 28 |
 | `hgr_rows_cold` | 3,901 | 3,783 | 0 |
@@ -49,13 +54,25 @@ Compared with `17a7c46`, all 20 programs that exercise LORES load
 count. The [LORES tests](../tests/test_lores_spans.py) cover all 40
 rectangle widths and both screen pages on the II+ and IIe.
 
+Compared with `8c8603c`, 93 DHGR programs load 12 to 234 fewer bytes.
+Of these, 85 run faster and eight keep their cycle count. No measured
+program gets larger or slower. An additional client that calls both
+`dhgr_fill_bits(7,32,280,16,1)` and `dhgr_fill_rect(7,32,70,16,9)`
+drops from 2,172 to 2,171 loaded bytes and from 21,665 to 21,530 cycles
+in either call order. A colour GFX client drawing a line, an outline
+and a filled rectangle saves 12 bytes and 1,511 cycles.
+
+The [native span probe](../lib/hgrc/README.md#dhgr-span-timing)
+uses 0.33% fewer cycles without interrupts. With periodic VIA interrupts
+it services 951 more IRQs and takes 0.10% longer than `8c8603c`.
+
 The two slower programs against `9cc9e50` remain unchanged from the
 first pass. The raw point pair takes two extra cycles. The VBL loop
 takes eleven extra cycles including the wait and still spans two refreshes.
 
 Fourteen application builds were compared with the first pass. Robot
-Station and DHGR Action each save 14 resident bytes, and the DHGR demo
-saves 7. ChromaBreak uses the seven bytes released by the new clear
+Station saves 142 resident bytes, DHGR Action saves 14 and the DHGR demo
+saves 135. ChromaBreak uses the seven bytes released by the new clear
 routine as padding to keep its rendering tables at $B47A. The other
 ten main binaries keep their sizes.
 
