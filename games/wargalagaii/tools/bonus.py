@@ -96,13 +96,50 @@ def emit():
     out.append('mem_cols: .byte ' + ','.join(str(c) for c, r in M.MEM_GRIDS))
     out.append('mem_rows: .byte ' + ','.join(str(r) for c, r in M.MEM_GRIDS))
     out.append('mem_kinds: .byte ' + ','.join(f'K_{k.upper()}' for k in M.MEM_KINDS))
+    carry = [b for n in M.CARRY for b in ([n, n + '+1'] if n in ('credits', 'mods') else [n])]
+    # lot 14: the modules, the draft (its overlay), the events, grazing
+    out.append(f'NMODS = {len(M.MODULES)}')
+    out += [f'MOD_{n} = {b}' for n, b in M.MOD.items()]
+    for name in ('MODS_ALL', 'DRAFT_CARDS', 'DRAFT_PACKS', 'DRAFT_LAUNCH', 'DRAFT_LEVEL', 'LUCKY_RATE', 'TEMPO_WINDOW',
+                 'AFTERBURN_TIME', 'MAGNET_STEP', 'EV_GOLD', 'EV_BLITZ', 'EV_CROSS', 'EV_RUSH', 'EVENT_LEVEL',
+                 'REMIX_LEVEL', 'MOD_NAME', 'MOD_TEXT'):
+        out.append(f'{name} = {getattr(M, name)}')
+    out.append(f'GRAZE_X0 = {M.GRAZE_X0}')
+    out.append(f'GRAZE_X1 = {M.GRAZE_X1}')
+    for name in ('REROLL', 'SCRAP'):
+        out.append(f'{name} = ${getattr(M, name):04}')
+    out.append(f'POINTS_GRAZE_BCD = ${M.POINTS_GRAZE:04}')
+    out += ['.pushseg', '.segment "DRAFT"', 'dr_icons: .byte ' + ','.join(f'K_{n}' for n in M.MODULE_ICONS), 'dr_names:']
+    out += [f'        .byte "{n.ljust(M.MOD_NAME)}"' for n in M.MODULES]
+    out += [f'dr_text{i}: .byte "{t.ljust(M.MOD_TEXT)}"' for i, t in enumerate(M.MODULE_TEXT)]
+    out += [f'dr_text_{h}: .{h}bytes ' + ','.join(f'dr_text{i}' for i in range(len(M.MODULES))) for h in ('lo', 'hi')]
+    # the ships: what new_game pokes (combat.s run_start), their names (titlex.s)
+    out += ['.segment "COMBAT"', 'ship_init:']
+    out += [f'        .byte {lives}, {s}, {weapon}, {armour}, <{mods}, >{mods}      ; {name}'
+            for name, lives, s, weapon, armour, mods, _ in M.SHIPS]
+    out += ['carry_lo: .lobytes ' + ','.join(carry), 'carry_hi: .hibytes ' + ','.join(carry), 'CARRY_N = * - carry_hi']
+    out += ['.segment "TITLEX"', 'sp_names:'] + [f'        .byte "{s[0].ljust(6)}"' for s in M.SHIPS]
+    out += ['SP_TEXT = 26', 'sp_texts:'] + [f'        .byte "{s[6].ljust(26)}"' for s in M.SHIPS]
+    assert all(len(s[0]) <= 6 and len(s[6]) <= 26 for s in M.SHIPS) and len(M.SHIPS) == 4
+    # the medals: which value, at least how much (three are BCD in the game)
+    out += [f'NMEDALS = {len(M.MEDALS)}', 'md_value: .byte ' + ','.join(str(v) for v, _, _ in M.MEDALS)]
+    out.append('md_least: .byte ' + ','.join(
+        f'${n:02}' if v in (M.MV_GRAZE, M.MV_SCORE, M.MV_CASH) else str(n) for v, n, _ in M.MEDALS))
+    out += [f'md_txt: .byte 11, 5, "MEDALS       OF {len(M.MEDALS)}", 0']
+    out += [f'        .byte {12 + i}, 5, "{t}", 0' for i, (_, _, t) in enumerate(M.MEDALS)] + ['        .byte $FF']
+    for name in ('MV_LEVEL', 'MV_SHIP', 'MV_ACE', 'MV_ONE', 'MV_BARE', 'MV_GRAZE', 'MV_NOVA', 'MV_SCORE', 'MV_CASH',
+                 'MV_MODS', 'CONTINUES_MAX'):
+        out.append(f'{name} = {getattr(M, name)}')
+    out += ['.segment "COMBAT"', 'event_text:']
+    out += [f'        .byte "{t.center(PICK_LEN)}"' for t in M.EVENT_TEXT]
+    out.append('.popseg')
     # Fast two-line notifications and the full names in the title guide.
     out.append('rail_text:')
     for text in M.RAIL_TEXT:
         out.append(f'        .byte "{text}"')
     out.append(f'PICK_T = {M.PICK_T}')
     out += [f'{n} = {getattr(M, n)}' for n in ('PM_POINTS', 'PM_LESS_SPEED', 'PM_LESS_BULLET', 'PM_LOST',
-                                                 'PM_MEGA', 'PM_CLEAN')]
+                                                 'PM_MEGA', 'PM_CLEAN', 'PM_CLEAN5')]
     out.append(f'NPICK = {len(M.PICK_TEXT)}')
     out.append('.pushseg')
     out.append('.segment "PICK"')

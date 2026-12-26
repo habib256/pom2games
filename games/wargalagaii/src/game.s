@@ -44,6 +44,11 @@ AUXMEM_CHUNK_NATIVE = 1          ; its own zero-page loop, not the ROM's AUXMOVE
 .export a_big, a_hp, cur_big, e_dx, boss_hp, boss_x, boss_dir, boss_boom, boss_gap, boss_t, boss_mv, hurry, h_x, h_dir, h_t, spk_period, audio_slot, music_on, snd_ev
 .export boss_wave, chain, nova_t, boss_y, boss_half, trigger, retry, ray_clock, lost_ship, e_den
 .export hit_t, hit_col, hit_y
+.export mods, draft, drafted, d_card, event, route, mag_t, grazes, novas, remix, ovl_in
+.export continues, run_start, md_check, mv, md_new
+.export draft_screen, draft_deal, dr_loop, draft_exit
+.import __STORMM_START__, __STORMM_LAST__, __COMBM_START__, __COMBM_LAST__
+.import __DRAFTM_START__, __DRAFTM_LAST__, __TITLEXM_START__, __TITLEXM_LAST__
 .export shots_erase, aliens_pass, form_draw, movers_draw, stars_draw, hud_draw
 .export alien_sta, alien_sta_done, alien_eor, alien_eor_done, alien_clr, alien_clr_done
 
@@ -150,6 +155,7 @@ BOSS_X0    = BOSS_MAX_X / 2
 BOSS_STEP  = 8
 BOSS_AUX   = $AA00               ; one page per boss in WG2.AUX (tools/sprites.py)
 BOSS_BOOM_T = 40
+EVENT_T    = 45                 ; steps an event's name stays (lot 14)
 TELEPORT_T = 30                 ; minimum, overlaps the last drops
 SEED       = $AD3C
 
@@ -367,10 +373,24 @@ m_miss:      .res 1             ; the first of a pair that missed
 m_n:         .res 1             ; cards on the grid
 m_card:      .res MEM_CELLS     ; kind of each card, row-major
 m_up:        .res MEM_CELLS     ; face up
+; Lot 14: the run's build and what a remixed run draws for a level.
+mods:        .res 2             ; modules owned (MOD_*)
+draft:       .res 1             ; choosing one: DRAFT_LEVEL, DRAFT_LAUNCH
+drafted:     .res 1             ; done at this teleport
+d_card:      .res 3             ; the modules offered (DRAFT_CARDS), $FF none
+event:       .res 1             ; EV_*
+route:       .res 1             ; added to the entry curves
+mag_t:       .res 1             ; steps, for MAGNET
+grazes:      .res 2             ; BCD
+novas:       .res 1
+continues:   .res 1             ; C at GAME OVER, CONTINUES_MAX at most
 game_vars_end:
 hi_score:    .res 4             ; HI (BCD): the best record, then the score
                                 ; (not in game_vars: game_init would clear it)
+remix:       .res 1             ; a game from the title: levels drawn again
+carry_buf:   .res 14            ; run_start: what C keeps
 .data
+ovl_in:      .byte 0            ; overlay at OVL_RUN: its aux page (ovl_low)
 pack_loaded: .byte $FF          ; WG2.AUX table in cur_alien ($FF: none)
 .bss
 nohit:       .res 1             ; tests: shots hit nothing (the bench)
@@ -493,8 +513,9 @@ playing:
         plx
         dex
         bne :-
-        lda shop                 ; the shop (lot 7) or Memory Station (lot 8)
-        ora station
+        lda shop                 ; the shop (lot 7), Memory Station (lot 8)
+        ora station              ; or a module to choose (lot 14)
+        ora draft
         beq render_frame
         jsr shop_run
 render_frame:
@@ -534,7 +555,7 @@ done:   rts
 STORM_AUX = $B100               ; lot 11: the small and big rocks,
 LOW2_AUX = $B900                ; (the pickup texts at $B600: game.cfg AUXPK)
 LOW2_LEN = __LOW2_LAST__ - __LOW2_START__
-AUX_ALL = LOW2_AUX + $200 - AUX_BASE
+AUX_ALL = $C000 - AUX_BASE      ; (the draft last)
 .assert BOSS_AUX + 4 * $100 <= STORM_AUX, error, "the bosses run into the rocks"
 .assert STORM_AUX + ALIEN_TABLE + BIG_TABLE <= PICK_AUX, error, "the rocks run into the texts"
 .assert __AUXPK_LAST__ <= LOW2_AUX, error, "the texts run into LOW2"
@@ -542,11 +563,16 @@ AUX_ALL = LOW2_AUX + $200 - AUX_BASE
 .assert WALL_AUX + 4 * WALL_TILE <= BOSS_AUX, error, "the walls run into the boss"
 .assert LV_LEN <= $0600, error, "the level records run into the walls"
 .assert HI_LEN <= $0400, error, "the resident data runs into the level records"
-.assert LOW_LEN <= $0800, error, "the storm runs into the resident data"
+.assert LOW_LEN <= $0200, error, "the demo runs into the storm"
+.assert __COMBM_START__ = OVL_RUN && __STORMM_START__ = OVL_RUN, error, "one place for both"
+.assert COMBAT_AUX + (__COMBM_LAST__ - __COMBM_START__) <= AUX_BASE + $0800, error, "combat.s runs into the score"
+.assert DRAFT_AUX + DRAFT_LEN <= $C000, error, "the draft runs past the end"
+.assert __SCORE_START__ = AUX_BASE + $0800, error, "score layout"
 .assert __LOWBSS_RUN__ + __LOWBSS_SIZE__ <= __LOWHI_START__, error, "LOWBSS runs into LOWHI"
 .assert __BOOTM_START__ = __LOWBSS_RUN__ && __BOOTM_LAST__ <= __LOWBSS_RUN__ + __LOWBSS_SIZE__, error, "the boot code is not where LOWBSS is"
 .assert __AUXM_LAST__ <= AUX_PACKS, error, "the PT3 player runs into the packs"
-.assert __SCORE_START__ = AUX_BASE && __SCORE_LAST__ <= __TRAMP_RUN__, error, "score layout"
+.assert __SCORE_LAST__ <= TITLEX_AUX, error, "the score runs into titlex.s"
+.assert TITLEX_AUX + TITLEX_LEN <= __TRAMP_RUN__, error, "titlex.s runs into the trampoline"
 .assert SHOP_AUX + OVL_LEN <= LOW_AUX, error, "the overlay runs into the storm"
 
 .assert AUX_PACKS + AUX_SIZE <= SHOP_AUX, error, "the packs run into the shop"
@@ -582,7 +608,7 @@ auxmem_dst = $42                 ; on AUXMOVE's scratch (free at boot)
         lda pf_got+1
         cmp #>AUX_ALL
         bne aux_fail
-        ; Meteor Storm's code -> $0800, for good (no interrupt yet: one AUXMOVE)
+        ; the demo's player -> $0800, for good (no interrupt yet: one AUXMOVE)
         AUXMOVE LOW_AUX, LOW_AUX+LOW_LEN-1, $0800, AUX_TO_MAIN
         jsr low_boot             ; and $0200's (lot 11)
         ; the resident data -> $1C40, for good
@@ -702,6 +728,10 @@ HI_AUX   = $9800
 HI_LEN   = __LOWHI_LAST__ - __LOWHI_START__
 LV_AUX   = __AUXLV_START__
 LV_LEN   = __AUXLV_LAST__ - __AUXLV_START__
+DRAFT_AUX = $BB00                ; draft.s (lot 14)
+DRAFT_LEN = __DRAFTM_LAST__ - __DRAFTM_START__
+TITLEX_AUX = $1BB0               ; titlex.s (lot 14), after the score
+TITLEX_LEN = __TITLEXM_LAST__ - __TITLEXM_START__
 WALL_AUX = $A200                 ; the walls' textures (tools/walls.py)
 WALL_TILE = 512                  ; WALL_H rows of 8 bytes, one a quarter
 WALL_H   = 64
@@ -716,11 +746,29 @@ sr_screen:
         beq :+
         jsr mem_screen
         jsr station_exit         ; (maybe the shop next)
-        bra :++
+        bra sr_next
+:       lda draft                ; draft.s runs where Memory Station was
+        beq :+
+        ldx #<DRAFT_LEN
+        stx af_len
+        ldx #>DRAFT_LEN
+        stx af_len+1
+        ldx #<__DRAFTM_START__
+        stx af_dst
+        ldx #>__DRAFTM_START__
+        stx af_dst+1
+        lda #<DRAFT_AUX
+        ldy #>DRAFT_AUX
+        jsr aux_fetch
+        jsr draft_screen
+        jsr draft_exit
+        bra sr_next
 :       jsr shop_screen
         jsr shop_exit
-:       lda shop
+sr_next:
+        lda shop
         ora station
+        ora draft
         beq :+
         lda #$20
         jsr clear_page
@@ -732,6 +780,31 @@ sr_screen:
         jsr render_init
         lda page
         jmp select_page
+
+; The code at OVL_RUN: combat.s, or Meteor Storm's (lot 14), from its page
+; of aux memory unless it is there already. ~55 000 cycles.
+OVL_RUN    = $0A00
+OVL_SIZE   = $0600
+COMBAT_AUX = $0800
+STORM_OVL  = LOW_AUX + $0200
+.assert <COMBAT_AUX = 0 && <STORM_OVL = 0, error, "ovl_low: whole pages"
+combat_load:
+        lda #>COMBAT_AUX
+ovl_low:
+        cmp ovl_in
+        beq ol_done
+        sta ovl_in
+        tay
+        stz af_dst
+        lda #>OVL_RUN
+        sta af_dst+1
+        stz af_len
+        lda #>OVL_SIZE
+        sta af_len+1
+        lda #0
+        jmp aux_fetch
+ol_done:
+        rts
 
 ; Page 1 cleared and shown, X (lo) Y (hi) bytes of the overlay aux -> $4000.
 ovl_load:
@@ -757,6 +830,17 @@ front_run:
         ldx #<OVL_LEN
         ldy #>OVL_LEN
         jsr ovl_load
+        ldx #<TITLEX_LEN         ; titlex.s where Memory Station is
+        stx af_len
+        ldx #>TITLEX_LEN
+        stx af_len+1
+        ldx #<__TITLEXM_START__
+        stx af_dst
+        ldx #>__TITLEXM_START__
+        stx af_dst+1
+        lda #<TITLEX_AUX
+        ldy #>TITLEX_AUX
+        jsr aux_fetch
         pla
         jsr front_main
         pha
@@ -792,7 +876,11 @@ new_game:
         jsr clear_page
         lda #$40
         jsr clear_page
-        lda retry
+        jsr combat_load
+        jsr carry_save
+        stz remix                ; before setup_level: a drill or the demo after
+        lda retry                ; a real game drew its first level again
+        pha
         beq :+
         lda trigger
 :       pha
@@ -803,12 +891,19 @@ new_game:
         jsr joy_calib
         lda #$FF
         sta pack_loaded
-        lda frame_count          ; a new seed: the time the player took
+        lda frame_count          ; a new seed: the time the player took, title
+                                 ; included (fr_loop counts too)
         sta prng_lo              ; (the first game keeps SEED: the tests)
         lda frame_count+1
         ora #$01                 ; never 0/0
         sta prng_hi
-        jmp render_init
+        plx                      ; lot 14: a real game draws its levels again
+        lda demo                 ; and has a ship, a module to choose or what
+                                 ; C carries (combat.s)
+        ora practice
+        bne :+
+        jsr run_start
+:       jmp render_init
 
 .pushseg
 .segment "BOOT"
@@ -983,6 +1078,15 @@ read_input:
         sta retry
         sta quit
         rts
+:       cmp #'C'                 ; C: the pack again (not a drill)
+        bne :+
+        ldx practice
+        jne buttons
+        ldx game_over
+        jeq buttons
+        sta retry
+        sta quit
+        rts
 :       cmp #'A'
         bne :+
         lda trigger_key
@@ -1033,7 +1137,12 @@ space:  ldx space_held           ; keyboard repeat must not outrun autofire
         sta fire_req
         sta space_held
         bra buttons
-no_key: bit $C010                ; any key still down?
+no_key: lda dir_key              ; nothing held: $C010 left alone. (Read, it
+        ora space_held           ; clears the strobe: a key struck since the
+        ora pause_key            ; $C000 above was lost)
+        ora trigger_key
+        beq buttons
+        bit $C010                ; any key still down?
         bmi buttons
         stz dir_key
         stz space_held
@@ -1140,6 +1249,7 @@ joy_fast_hi: .byte (83+JOY_DEAD+JOY_MAX)/2
 .popseg
 
 .include "logic.s"
+.include "combat.s"
 .include "render.s"
 .include "sound.s"
 

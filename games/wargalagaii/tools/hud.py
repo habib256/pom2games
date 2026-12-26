@@ -96,9 +96,10 @@ def timer_halves(t):
     return min(8, (t >> 8) + (t & 0xFF != 0))
 
 
-def timer(t):
-    """Replace the last tick with a countdown for the final 90 steps."""
-    if 0 < t <= 90:
+def timer(t, last=90):
+    """Replace the last tick with a countdown for the final 90 steps (NOVA:
+    all of it, 150 with AFTERBURN)."""
+    if 0 < t <= last:
         return [GLYPH_WARN_L, ord('0') + (t + 29) // 30, ord('S'), GLYPH_WARN_R]
     return bar(timer_halves(t), 4)
 
@@ -139,7 +140,7 @@ def text(st):
     if not st['storm'] and st['chain']:
         if st['chain'] == model.NOVA_KILLS:
             out[f['gun'] - 3:f['gun'] + 1] = b'NOVA'
-            out[f['time'] - 1:f['time'] + 3] = timer(st['nova_t'])
+            out[f['time'] - 1:f['time'] + 3] = timer(st['nova_t'], 150)
         else:
             if st['lkind'] != model.BOSS:
                 out[26:31] = b'NOVA '

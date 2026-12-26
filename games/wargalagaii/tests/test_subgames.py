@@ -66,6 +66,8 @@ def storm_oracle(disk, L, seed, crash, count=1300, every=3):
         plan.append((move, held or not was, pokes))
         if sim.station:
             sim.station_exit()
+        if sim.draft:
+            sim.draft_exit()
         if sim.shop:
             sim.shop_exit()
         steps += [L.until('logic_step', 10), L.poke('move_dir', move & 0xFF), L.poke('fire_req', 0x80),
@@ -84,6 +86,8 @@ def storm_oracle(disk, L, seed, crash, count=1300, every=3):
         game.step(move, True, bool(held))
         if game.station:
             game.station_exit()
+        if game.draft:
+            game.draft_exit()
         if game.shop:
             game.shop_exit()
         if k % every == every - 1 or k == count - 1:
@@ -145,6 +149,7 @@ def model_of(st, start):
             g.credits = int(f'{v[1]:02x}{v[0]:02x}')
         else:
             setattr(g, n, int.from_bytes(v, 'little'))
+    g.drafted = 1                        # (its module already chosen: test_builds)
     return g
 
 
@@ -152,7 +157,7 @@ def station_open(L, credits, pokes=(), joystick=False):
     """Steps: level 4 with the station's icon caught, until its screen."""
     c = int(str(credits), 16)
     steps = [L.until('main', 3000), L.poke('front_skip', 1), L.poke('start_level', 3), L.until('game_tick', 3000),
-             L.poke('subgame', 2), L.poke('credits', c & 255), L.poke('credits', c >> 8, 1)]
+             L.poke('drafted', 1), L.poke('subgame', 2), L.poke('credits', c & 255), L.poke('credits', c >> 8, 1)]
     steps += [L.poke(n, v) for n, v in pokes]
     if joystick:
         steps += ['key:\t', 'wait:4']
@@ -282,7 +287,8 @@ def storm_prizes(disk, L):
     """Lot 11: storm_prize (6502) on each tier == the model: points with
     the multiplier, credits, the name, M_END steps."""
     cases = [(500, 0, 1), (499, 1, 1), (480, 1, 3), (100, 1, 1), (2, 1, 5)]
-    steps = [*boot(L)]
+    steps = [*boot(L), L.until('logic_step', 10), 'regs:92:00:00', f'call:{L["ovl_low"]:04X}:5',
+             L.poke('storm', 1), L.poke('m_wait', 200)]   # its overlay in, the storm not begun
     for held, rel, mult in cases:
         steps += [L.until('game_tick', 10)]
         steps += [L.poke('m_time', 500 & 255), L.poke('m_time', 500 >> 8, 1), L.poke('m_held', held & 255),

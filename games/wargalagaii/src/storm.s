@@ -1,7 +1,7 @@
 ; WARGALAGA II -- Meteor Storm (lot 8; Warblade's rules, lot 11): one logic
 ; step, in place of logic_step's game step, and what only the storm draws.
-; Resident at $0800 (segment STORM, memory LOWM) and $0200 (STORM2, LOW2):
-; copied from WG2.AUX at boot. Included by game.s. tools/model.py
+; Run at $0A00 (segment STORM, memory STORMM), swapped with combat.s when a
+; storm starts; its small tables stay at $0200 (STORM2, LOW2). Included by game.s. tools/model.py
 ; (storm_step) is its bit-exact reference.
 ;
 ; Rocks are aliens 0..M_ROCKS-1 in state ST_ROCK, drawn by render.s as
@@ -524,36 +524,6 @@ sp_none:
         pla
         rts
 
-; Lot 11, Warblade: the Meteor Storm icon ends the level at once (not a
-; boss level: the storm waits for its end there).
-tk_meteor:
-        lda #1
-        sta subgame
-        lda lkind
-        cmp #LK_BOSS
-        beq :++
-        ldx #NALIENS-1
-:       stz a_state,x
-        dex
-        bpl :-
-        lda #ROWS
-        sta entry_w
-        jmp meteor_over
-:       rts
-tk_p1k: lda #$10                 ; Meteor Storm's point tabs
-        bra :+
-tk_p5k: lda #$50
-        bra :+
-tk_p10k:
-        lda #$00
-        ldx #$01
-        stx pts_top
-        bra :++
-:       stz pts_top
-:       sta pts_hi
-        lda #0
-        jmp add_points3
-
 ; pack_check in a storm: the small rock -> cur_alien2, the big one ->
 ; cur_big (WG2.AUX after the boss).
 storm_fetch:
@@ -849,12 +819,12 @@ pick_fetch:
         pla
         jmp aux_fetch
 
-.segment "STORM"
-; Boot (game.s, after this code's copy): LOW2's code and data, WG2.AUX at
+.segment "BOOT"
+; Boot (game.s): LOW2's code and data, WG2.AUX at
 ; LOW2_AUX -> $0200, for good (no interrupt yet: one AUXMOVE).
 low_boot:
         AUXMOVE LOW2_AUX, LOW2_AUX+LOW2_LEN-1, __LOW2_START__, AUX_TO_MAIN, jmp
-
+.segment "STORM"
 storm_template:                  ; Meteor Storm's row 0 (lot 11)
         .byte "00000000    SPEED   0%          $0000   "
 .assert * - storm_template = 40, error, "storm HUD template: 40 characters"

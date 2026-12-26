@@ -127,6 +127,73 @@ GUN_ANGLES = (
     ((1, -1, -1, 1), (0, 0, 1, -1)),     # skull: split, then close
 )
 NOVA_KILLS, NOVA_WINDOW, NOVA_TIME = 4, 45, 90
+# Lot 14: a run's build. A module is a rule of its own, owned once; the draft
+# shows three of those still missing, before the first level (DRAFT_LAUNCH),
+# after each of the six opening packs and after every boss.
+MODULES = ['PIERCE', 'SHRAPNEL', 'OVERCLOCK', 'MAGNET', 'LUCKY', 'MIDAS',
+           'REPAIR', 'CRYO', 'AFTERBURN', 'PRIMER', 'TEMPO', 'GRAZER']
+MODULE_TEXT = ['SHOTS GO THROUGH THEIR KILLS', 'KILLS BURST INTO TWO SHOTS', 'REPEAT FIRE IS FASTER',
+               'LOOT SLIDES TOWARDS YOU', 'NEARLY TWICE THE DROPS', 'COINS PAY DOUBLE',
+               '+1 ARMOUR FOR A SAFE LEVEL', 'ENEMY FIRE IS SLOWER', 'NOVA LASTS 5 SECONDS',
+               'THE FIRST KILL COUNTS TWICE', 'MORE TIME TO CHAIN KILLS', 'GRAZED BOMBS CHARGE NOVA']
+# (the pickup icon beside each on the draft)
+MODULE_ICONS = ['W3', 'METEOR', 'AUTO', 'X2', 'LIFE', 'C100', 'ARMOUR', 'FREEZE', 'P10K', 'W2', 'T', 'SHIELD']
+MOD_NAME = 9
+MOD_TEXT = max(map(len, MODULE_TEXT))
+MOD = {name: 1 << i for i, name in enumerate(MODULES)}
+MODS_ALL = (1 << len(MODULES)) - 1
+# The ships (V on the title): what a real game starts with. Lives, S,
+# weapon, armour, modules.
+SHIPS = [('FALCON', 3, 1, 0, 0, 0, 'BALANCED'),
+         ('WASP', 2, 4, 0, 0, MOD['OVERCLOCK'], 'FAST, OVERCLOCK'),
+         ('BULL', 2, 1, 1, 2, MOD['REPAIR'], 'DOUBLE GUN, ARMOUR, REPAIR'),
+         ('MYSTIC', 2, 2, 0, 0, MOD['PRIMER'] | MOD['GRAZER'], 'NOVA: PRIMER, GRAZER')]
+# C at GAME OVER: the pack again with everything carried but the score, which
+# starts at the number of continues (points come in tens: the last digit
+# tells, as in the arcades).
+CARRY = ['level', 'loop', 's_level', 't_level', 'weapon', 'shot_limit', 'credits', 'marks', 'mark_dark',
+         'extra_bits', 'mods', 'continues']
+CONTINUES_MAX = 9
+# Medals (HIGHSCORES, tools/records.py): what the game that ended reached.
+# (value, at least, text); values: medal_values.
+MV_LEVEL, MV_SHIP, MV_ACE, MV_ONE, MV_BARE, MV_GRAZE, MV_NOVA, MV_SCORE, MV_CASH, MV_MODS = range(10)
+MEDALS = [(MV_LEVEL, 25, 'BEAT THE FIRST BOSS'), (MV_LEVEL, 50, 'BEAT THE SECOND BOSS'),
+          (MV_LEVEL, 100, 'CLEAR ALL 100 LEVELS'), (MV_ONE, 50, 'LEVEL 51 WITH NO CONTINUE'),
+          (MV_BARE, 16, 'LEVEL 17 WITH NO MODULE'), (MV_SHIP, 25, 'LEVEL 26, NOT IN THE FALCON'),
+          (MV_ACE, 12, 'LEVEL 13 IN ACE MODE'), (MV_GRAZE, 40, 'GRAZE 40 BOMBS'),
+          (MV_NOVA, 60, 'FIRE 60 NOVAS'), (MV_SCORE, 1, 'SCORE ONE MILLION'),
+          (MV_CASH, 10, 'HOLD 1000 CREDITS'), (MV_MODS, 8, 'OWN 8 MODULES')]
+
+
+def medal_values(g, ship=0):
+    """The bytes the medals look at, from the state at the game's end."""
+    p = min(g.loop, 2) * 100 + (g.level if g.loop < 2 else 0)
+    return [p, p if ship else 0, p if g.mode == ACE else 0, 0 if g.continues else p, 0 if g.mods else p,
+            min(99, g.grazes), g.novas, g.score // 1000000, g.credits // 100, bin(g.mods).count('1')]
+
+
+def medals_won(g, ship=0):
+    v = medal_values(g, ship)
+    return sum(1 << i for i, (k, least, _) in enumerate(MEDALS) if v[k] >= least)
+
+
+DRAFT_CARDS, DRAFT_PACKS = 3, 6
+DRAFT_LAUNCH, DRAFT_LEVEL = 2, 1
+REROLL = 100                    # credits for three other cards
+SCRAP = 150                     # credits for taking none
+LUCKY_RATE = 72                 # rand8 below, instead of DROP_RATE
+TEMPO_WINDOW, AFTERBURN_TIME = 75, 150
+MAGNET_STEP = 4                 # objects shift a column every four steps
+SHRAP_Y1 = SHOT_Y0              # a splinter is a shot: never starts lower
+# Grazing: a bomb crossing the ship's top row within three cells of the
+# five vulnerable columns, without hitting: points, and the chain holds.
+GRAZE_X0, GRAZE_X1, POINTS_GRAZE = -3, 9, 100
+# Remixed runs (every game from the title): the squadron shapes, the way in
+# and the special events are drawn again from the third pack on.
+EV_NONE, EV_GOLD, EV_BLITZ, EV_CROSS, EV_RUSH = range(5)
+EVENT_LEVEL, REMIX_LEVEL = 4, 8
+EVENT_TEXT = ['GOLD RUSH', 'BLITZ', 'CROSSFIRE', 'NOVA RUSH']
+POINTS_CLEAN_EVENT = 5000
 # Lot 7: the shop, after the 4th level of each pack (levels 4, 8 ... 100)
 # when the player has SHOP_MIN credits: (name, price) from the Warblade
 # 1.2c list, the items this game has. The game's logic is frozen while it is
@@ -296,11 +363,16 @@ EASY, NORMAL, HARD, ACE = 255, 0, 1, 2
 MODES = (EASY, NORMAL, HARD, ACE)       # menu order
 
 
-def level_params(level, loop, mode=NORMAL):
+def level_params(level, loop, mode=NORMAL, remix=0):
     """(dive gap, max divers, fire gap, bomb dy, kamikaze dy): each pack is
-    harder, each loop more so; the mode on top."""
+    harder, each loop more so; the mode on top. A real game, with its
+    modules, is one step harder after each boss: four a loop."""
+    if remix:
+        loop = min(4 * min(loop, 20), 20)
     if mode in (HARD, ACE):
         loop = min(loop, 20) + mode
+    if remix:
+        loop += level // 25
     dive, divers, fire, bomb, kami = loop_params(level, loop)
     if mode == EASY:
         dive, fire = min(255, dive + (dive >> 1)), min(255, fire + (fire >> 1))
@@ -361,11 +433,12 @@ PICK_TEXT = ['+10 CREDITS', '+50 CREDITS', '+100 CREDITS', '+200 CREDITS', 'EXTR
              'RANK MARK 3', 'RANK MARK 4', 'RANK MARK 5', 'RANK MARK 6', 'DARK MARK',
              'METEOR STORM', 'MEMORY GAME', '+1000 POINTS', '+5000 POINTS', '+10000 PTS',
              'BONUS POINTS', 'LESS SPEED', 'LESS BULLET', 'BONUS LOST',
-             M_MEGA[0], *(t[0] for t in M_TIERS), 'CLEAN +1000']
+             M_MEGA[0], *(t[0] for t in M_TIERS), 'CLEAN +1000', 'CLEAN +5000']
 PM_POINTS, PM_LESS_SPEED, PM_LESS_BULLET, PM_LOST = range(len(KINDS), len(KINDS) + 4)
 PM_MEGA = PM_LOST + 1           # then the M_TIERS (lot 11)
 PM_CLEAN = PM_MEGA + 1 + len(M_TIERS)
-assert len(PICK_TEXT) == PM_CLEAN + 1 and max(map(len, PICK_TEXT)) <= 12
+PM_CLEAN5 = PM_CLEAN + 1        # an event level (lot 14)
+assert len(PICK_TEXT) == PM_CLEAN5 + 1 and max(map(len, PICK_TEXT)) <= 12
 
 
 # Two four-character lines on the right rail. The menu keeps the full names.
@@ -379,7 +452,7 @@ RAIL = [
     ('DARK', 'MARK'), ('ROCK', 'RUN'), ('MEM', 'GAME'),
     ('+1K', 'PTS'), ('+5K', 'PTS'), ('+10K', 'PTS'), ('FULL', '+PTS'),
     ('SPD', '-1'), ('SHOT', '-1'), ('LOST', 'ITEM'),
-    ('MEGA', '+PTS'), ('XTRE', '+PTS'), ('SUPR', '+PTS'), ('EXTR', '+PTS'), ('SAFE', '+1K'),
+    ('MEGA', '+PTS'), ('XTRE', '+PTS'), ('SUPR', '+PTS'), ('EXTR', '+PTS'), ('SAFE', '+1K'), ('SAFE', '+5K'),
 ]
 RAIL_TEXT = [a.center(4) + b.center(4) for a, b in RAIL]
 assert len(RAIL_TEXT) == len(PICK_TEXT) and all(len(s) == 8 for s in RAIL_TEXT)
@@ -476,6 +549,10 @@ class Game:
         self.marks, self.mark_dark, self.subgame = 0, 0, 0
         self.pick_msg = self.pick_t = 0
         self.shop, self.rank = 0, 0
+        self.mods = self.draft = self.drafted = 0
+        self.d_card = [0xFF] * DRAFT_CARDS
+        self.remix = self.event = self.route = 0
+        self.mag_t = self.grazes = self.novas = self.continues = 0
         self.perfects = 0                 # bonus levels all shot (front.s pays them)
         self.level, self.loop, self.phase, self.clear_t, self.level_t = start_level, 0, 0, 0, 0
         self.bonus_kills, self.w_kills = 0, [0] * ROWS
@@ -511,8 +588,10 @@ class Game:
         self.lost_ship = self.ray_clock = 0
         self.lkind = level_kind(self.level)
         (self.dive_gap, self.max_divers, self.fire_gap, self.bomb_dy,
-         self.kami_dy) = level_params(self.level, self.loop, NORMAL if self.demo else self.mode)
+         self.kami_dy) = level_params(self.level, self.loop, NORMAL if self.demo else self.mode,
+                                       self.remix)
         _, self.f_mask, stagger, self.f_design = level_form(self.level)
+        self.rows = entry_params(self.level)[0]
         self.row_sh = [ROW_SHIFT * (stagger >> r & 1) for r in range(ROWS)]
         self.entry_w = 3 if self.lkind == BOSS else 0
         self.entry_k, self.entry_t = 0, ENTRY_FIRST
@@ -521,6 +600,85 @@ class Game:
         if self.lkind == BOSS:
             self.boss_setup()
         self.hurry = 0
+        self.event = self.route = 0
+        if self.remix and self.lkind in (NORMAL, BIG):
+            self.rand8()
+            shape, chance = self.prng & 0xFF, self.prng >> 8
+            self.route = shape & 3
+            if self.level >= REMIX_LEVEL:
+                sub = 2 if self.lkind == BIG else chance >> 4 & 1
+                src = 4 * (2 + (shape >> 2 & 15)) + sub
+                if src not in BOSS_LEVELS:
+                    self.rows, self.f_mask, stagger, self.f_design = level_form(src)
+                    self.row_sh = [ROW_SHIFT * (stagger >> r & 1) for r in range(ROWS)]
+            if self.level >= EVENT_LEVEL and chance & 3 == 3:
+                self.event = EV_GOLD + (chance >> 2 & 3)
+            if self.event == EV_BLITZ:
+                self.dive_gap = max(8, self.dive_gap >> 1)
+                self.max_divers = min(7, self.max_divers + 2)
+            elif self.event == EV_CROSS:
+                self.fire_gap = max(5, self.fire_gap >> 1)
+            self.dive_t, self.fire_t = self.dive_gap, self.fire_gap
+        if self.mods & MOD['CRYO'] and self.bomb_dy > 2:
+            self.bomb_dy -= 1
+
+    def start_run(self, ship=0):
+        """The title starts a game (not a drill, not the demo)."""
+        self.remix = 1
+        _, self.lives, self.s_level, self.weapon, self.armour, self.mods, _ = SHIPS[ship]
+        self.draft = DRAFT_LAUNCH
+
+    def carry(self, old, ship=0):
+        """C at GAME OVER: this new game goes on from old's pack."""
+        self.start_run(ship)
+        self.draft = 0
+        for name in CARRY:
+            setattr(self, name, getattr(old, name))
+        self.level &= ~3
+        self.continues = min(CONTINUES_MAX, self.continues + 1)
+        self.score = self.continues
+        self.setup_level()
+
+    def wants_draft(self):
+        return not self.drafted and self.mods != MODS_ALL and \
+            (self.lkind == BOSS or self.level % 4 == 3 and self.level < 4 * DRAFT_PACKS)
+
+    def draft_deal(self):
+        """Three modules still missing, distinct, $FF once the pool is dry."""
+        seen = self.mods
+        for k in range(DRAFT_CARDS):
+            self.d_card[k] = 0xFF
+            if seen == MODS_ALL:
+                continue
+            m = 15
+            while m >= len(MODULES) or seen >> m & 1:
+                for _ in range(8):           # (one bit a call: a new byte)
+                    m = self.rand8() & 15
+            seen |= 1 << m
+            self.d_card[k] = m
+
+    def draft_take(self, k):
+        self.mods |= 1 << self.d_card[k]
+
+    def draft_reroll(self):
+        if self.credits < REROLL:
+            return False
+        self.credits -= REROLL
+        self.draft_deal()
+        return True
+
+    def draft_scrap(self):
+        self.credits = min(9999, self.credits + SCRAP)
+
+    def draft_exit(self):
+        """On with the teleport; at launch the level is set up again."""
+        launch = self.draft == DRAFT_LAUNCH
+        self.draft = 0
+        if launch:
+            self.setup_level()
+        else:
+            self.drafted = 1
+            self.teleported()
 
     def rand8(self):
         """dev/lib/math/random.asm: LSR hi, ROR lo, EOR #$B4 into hi on carry."""
@@ -575,7 +733,7 @@ class Game:
             self.fire_buf = FIRE_BUFFER + 1
         if self.fire_buf:
             self.fire_buf -= 1
-        elif not (held or self.trigger) or self.auto_cnt < (AUTO_GAP if automatic else EASY_GAP) \
+        elif not (held or self.trigger) or self.auto_cnt < self.fire_step(automatic) \
                 or not (automatic or self.trigger or self.mode == EASY or self.demo):
             return
         free = [x for x in reversed(range(MAX_SHOTS if nova else self.shot_limit)) if not self.shot_y[x]]
@@ -588,6 +746,21 @@ class Game:
             self.shot_c[x] = self.ship_c + cell
             self.shot_dx[x] = dx & 0xFF
         self.auto_cnt = self.fire_buf = 0
+
+    def fire_step(self, automatic):
+        if self.mods & MOD['OVERCLOCK']:
+            return AUTO_GAP - 1 if automatic else EASY_GAP - 2
+        return AUTO_GAP if automatic else EASY_GAP
+
+    def magnet(self):
+        """Falling objects slide a column towards the ship's middle."""
+        self.mag_t = (self.mag_t + 1) & 0xFF
+        if self.mag_t % MAGNET_STEP or not self.mods & MOD['MAGNET'] or not self.alive():
+            return
+        goal = (self.ship_c + 3) // 7
+        for k in range(N_OBJ):
+            if self.obj_y[k]:
+                self.obj_k[k] += (goal > self.obj_k[k]) - (goal < self.obj_k[k])
 
     def freeze_target(self):
         """A frozen ship below the muzzle or outside the screen cannot be shot."""
@@ -604,7 +777,7 @@ class Game:
 
     def step(self, move_dir=0, fire=False, held=False):
         """Negative moves left, positive right. Fire is a tap, held repeats."""
-        if self.game_over or self.shop or self.station:   # (the game waits for the screen)
+        if self.game_over or self.shop or self.station or self.draft:   # (the game waits for the screen)
             return
         if self.storm:
             self.storm_step(move_dir, held)
@@ -634,6 +807,7 @@ class Game:
             if y:
                 y += OBJ_DY
                 self.obj_y[k] = y if y <= 192 - OBJ_H else 0
+        self.magnet()
         for i in range(NSTARS):
             y = self.star_y[i] + star_speed(i)
             if y >= 192:
@@ -729,8 +903,10 @@ class Game:
             self.add_score(BONUS_PRIZE)
             self.perfects = min(255, self.perfects + 1)   # (lot 10: GAME BONUSES)
         if not self.lost_ship:
-            self.add_score(POINTS_CLEAN)
-            self.pick_msg, self.pick_t = PM_CLEAN, PICK_T
+            self.add_score(POINTS_CLEAN_EVENT if self.event else POINTS_CLEAN)
+            self.pick_msg, self.pick_t = PM_CLEAN5 if self.event else PM_CLEAN, PICK_T
+            if self.mods & MOD['REPAIR'] and self.armour < 2:
+                self.armour += 1
         self.level_over()
 
     def level_over(self):
@@ -750,12 +926,15 @@ class Game:
         elif self.subgame == 2:
             self.subgame = 0
             self.station = 1            # the screen deals (mem_deal)
+        elif self.wants_draft():
+            self.draft = DRAFT_LEVEL    # (the screen deals)
         elif self.level % 4 == 3 and self.credits >= SHOP_MIN:
             self.shop = 1               # the next level once it closes
         else:
             self.next_level()
 
     def next_level(self):
+        self.drafted = 0
         self.level += 1
         if self.demo:
             self.level = DEMO_NEXT.get(self.level, self.level)
@@ -1012,10 +1191,11 @@ class Game:
         if self.level < 4 and i % COLS == 3:
             kind = K['c50']            # first pack's predictable carriers
         else:
-            if self.rand8() >= DROP_RATE:
+            rate = 128 if self.event == EV_GOLD else LUCKY_RATE if self.mods & MOD['LUCKY'] else DROP_RATE
+            if self.rand8() >= rate:
                 return
             self.rand8()                # kind: high byte (low = first draw >> 1)
-            kind = DROP_TABLE[self.prng >> 8 & 63]
+            kind = self.prng >> 8 & 1 if self.event == EV_GOLD else DROP_TABLE[self.prng >> 8 & 63]
         if self.a_y[i] > 192 - OBJ_H:   # rows past 191: no (a guard: shots hit
             # nothing below row 179 today; the renderer has no rows past 191)
             return
@@ -1054,7 +1234,7 @@ class Game:
     def take(self, kind):
         self.pick_msg = K[kind]
         if kind in COINS:
-            self.credits = min(9999, self.credits + COINS[kind])
+            self.credits = min(9999, self.credits + COINS[kind] * (2 if self.mods & MOD['MIDAS'] else 1))
         elif kind in POINT_TABS:
             self.add_score(POINT_TABS[kind])
         elif kind == 's':
@@ -1138,12 +1318,43 @@ class Game:
         if not self.alive() or self.chain == NOVA_KILLS:
             return
         self.add_score(100 * self.chain)
-        self.chain += 1
+        self.link()
+
+    def window(self):
         # ship_timers runs at the end of this same step.
-        self.nova_t = NOVA_WINDOW + 1
+        return (TEMPO_WINDOW if self.mods & MOD['TEMPO'] else NOVA_WINDOW) + 1
+
+    def link(self):
+        """A kill (or GRAZER's graze) charges NOVA."""
+        links = 1 + (not self.chain and bool(self.mods & MOD['PRIMER'])) + (self.event == EV_RUSH)
+        self.chain = min(NOVA_KILLS, self.chain + links)
+        self.nova_t = self.window()
         if self.chain == NOVA_KILLS:
-            self.nova_t = NOVA_TIME + 1
+            self.nova_t = (AFTERBURN_TIME if self.mods & MOD['AFTERBURN'] else NOVA_TIME) + 1
+            self.novas = min(255, self.novas + 1)
             self.e_y = [0] * E_SHOTS
+
+    def graze(self):
+        if self.hurry:               # endless aimed bombs: no mine of points
+            return
+        self.grazes = min(9999, self.grazes + 1)
+        self.add_score(POINTS_GRAZE)
+        if self.chain == NOVA_KILLS:
+            return
+        if self.mods & MOD['GRAZER']:
+            self.link()
+        elif self.chain:
+            self.nova_t = self.window()
+
+    def kill_shot(self, x, i):
+        """Shot x brings alien i down."""
+        if not self.mods & MOD['PIERCE'] or self.a_big[i]:
+            self.shot_y[x] = 0
+        self.shot_kill(i)
+        if self.mods & MOD['SHRAPNEL'] and self.a_y[i] < SHRAP_Y1:
+            free = [j for j in reversed(range(MAX_SHOTS)) if not self.shot_y[j]]
+            for j, dx in zip(free, (1, 0xFF)):
+                self.shot_y[j], self.shot_c[j], self.shot_dx[j] = self.a_y[i], self.a_x[i] + 3, dx
 
     def shoot(self, x):
         c, y = self.shot_c[x], self.shot_y[x]
@@ -1172,24 +1383,23 @@ class Game:
             if 0 <= dx < COLS * FORM_DX and dx % FORM_DX < ALIEN_CELLS:
                 i = r * COLS + dx // FORM_DX
                 if self.a_state[i] == FORM and not self.a_big[i]:
-                    self.shot_y[x] = 0
-                    self.shot_kill(i)
+                    self.kill_shot(x, i)
                     self.add_score(POINTS_SEATED)
                     self.drop(i)
                     return
         for i in self.flying:
             x0, x1, y0, y1 = self.box(i)
             if self.target(i) and x0 <= c <= x1 and y <= y1 and y + SHOT_H - 1 >= y0:
-                self.shot_y[x] = 0
                 if self.a_big[i]:
                     self.a_hp[i] -= 1
                     if self.a_hp[i]:            # dented
+                        self.shot_y[x] = 0
                         return
-                    self.shot_kill(i)
+                    self.kill_shot(x, i)
                     self.add_score(POINTS_BIG)
                     self.drop_mark(i)
                     return
-                self.shot_kill(i)
+                self.kill_shot(x, i)
                 self.add_score(POINTS_FLYING + (200 if self.a_y[i] >= 128 else 0))
                 if self.lkind == BONUS:
                     self.bonus_kills += 1
@@ -1205,6 +1415,11 @@ class Game:
         for k in reversed(range(E_SHOTS)):
             y = self.e_y[k]
             col = self.e_c[k] - self.ship_c - SHIP_HIT_X0
+            if y and not 0 <= col < len(BOMB_HULL) \
+                    and SHIP_Y <= y < SHIP_Y + self.bomb_dy \
+                    and GRAZE_X0 <= self.e_c[k] - self.ship_c <= GRAZE_X1:
+                self.graze()
+                continue
             if not y or not 0 <= col < len(BOMB_HULL):
                 continue
             top, bottom = BOMB_HULL[col]
@@ -1358,7 +1573,7 @@ class Game:
         w, k = self.entry_w, self.entry_k
         flip = self.loop & 1            # after level 100: mirrored
         state = {BONUS: PASS, KAMIKAZE: KAMI}.get(self.lkind, ENTER)
-        route = FLYPAST if state == PASS else ENTRIES[paths.entry_index(self.level, w)]
+        route = FLYPAST if state == PASS else ENTRIES[paths.entry_index(self.level, w + self.route)]
         for i, mirror in ((w * COLS + 3 - k, 0), (w * COLS + 4 + k, 1)):
             if not self.f_mask[w] >> (i % COLS) & 1:     # (lot 10) not in the shape
                 continue
@@ -1375,7 +1590,7 @@ class Game:
         if self.entry_k == 4:
             self.entry_k = 0
             self.entry_w += 1
-            if self.entry_w == entry_params(self.level)[0]:
+            if self.entry_w == self.rows:
                 self.entry_w = ROWS   # shared "all waves in" sentinel
             self.entry_t = entry_params(self.level)[2]
         else:
@@ -1533,6 +1748,14 @@ class Game:
                 'pick_t': bytes([self.pick_t]),
                 'shop': bytes([self.shop]),
                 'rank': bytes([self.rank]),
+                'mods': self.mods.to_bytes(2, 'little'),
+                'draft': bytes([self.draft]),
+                'drafted': bytes([self.drafted]),
+                'event': bytes([self.event]),
+                'route': bytes([self.route]),
+                'mag_t': bytes([self.mag_t]),
+                'grazes': bcd(self.grazes, 2),
+                'novas': bytes([self.novas]),
                 'subgame': bytes([self.subgame]),
                 'storm': bytes([self.storm]),
                 'station': bytes([self.station]),

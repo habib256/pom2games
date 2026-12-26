@@ -32,7 +32,7 @@ GAME = ROOT / 'wargalagaii'
 sys.path.insert(0, str(ROOT.parent / 'dev/tools'))
 sys.path.insert(0, str(GAME / 'tools'))
 import a2test
-from boot import boot
+from boot import boot, launch
 from block import Block
 from hgr_tables import hgr_offset
 import fonts
@@ -108,6 +108,8 @@ def expected(st, T, glyphs):
     fly = T['rock'] if st['storm'] else T['fly'][M.alien_combo(st['level'])]
     fly2 = T['small_rock'] if st['storm'] else T['fly'][M.alien_combo2(st['level'])]
     design = 2 if st['storm'] else M.level_form(st['level'])[3]     # (lot 11: row 1, small rocks)
+    if st['remix'] and not st['storm']:           # (lot 14: the shape drawn, not the level's own)
+        design = sum(1 << r for r, base in enumerate(st['row_base']) if base)
 
     def table(i):
         """Lot 10b: a row of the second species (its explosion is the same)."""
@@ -160,7 +162,8 @@ def expected(st, T, glyphs):
             put(flare + flare[::-1], cell_byte(c), M.BOSS_Y + 7, 'or')
     msg = b' GAME OVER  ' if st['game_over'] else level_text(st) if st['phase'] else \
         b'METEOR STORM' if st['storm'] and st['m_wait'] else \
-        b'    DEMO    ' if st['demo'] else b''
+        b'    DEMO    ' if st['demo'] else \
+        M.EVENT_TEXT[st['event'] - 1].center(12).encode() if st['event'] and st['level_t'] < 45 else b''
     for k, ch in enumerate(msg):
         put([[v] for v in glyphs[ch]], (40 - 12) // 2 + k, 96, 'sta')
     if st['pick_t']:
@@ -230,15 +233,28 @@ def expected(st, T, glyphs):
     if st['game_over']:
         points = st['score'][::-1].hex()
         level = st['level'] + 1 + st['loop'] * 100
-        retry = '    R   RETRY     ' if st['over_wait'] & 16 else '  > R   RETRY  <  '
+        go_on = '    C   CONTINUE  ' if st['over_wait'] & 16 else '  > C   CONTINUE< '
+        grazes = st['grazes'][::-1].hex()
         lines = [' ================ ', '    GAME OVER     ', ' '*18, f' SCORE   {points} ',
-                 f' LEVEL {level:10d} ', ' '*18, retry, '   ESC  MENU      ', ' ================ ']
+                 f' LEVEL {level:10d} ', f' GRAZES      {grazes} ', ' '*18, go_on,
+                 '    R   RESTART   ', '   ESC  MENU      ', ' ================ ']
         for j, line in enumerate(lines):
             for i, ch in enumerate(line):
-                put([[v] for v in glyphs[ord(ch)]], 11+i, 64+j*8, 'sta')
+                put([[v] for v in glyphs[ord(ch)]], 11+i, 56+j*8, 'sta')
     return page
 
 
+def _remix_seed():
+    """A random number that gives level 10 an event."""
+    for seed in range(1, 65536, 77):
+        g = M.Game(9)
+        g.remix, g.prng = 1, seed
+        g.setup_level()
+        if g.event:
+            return seed
+
+
+REMIX_SEED = _remix_seed()
 M_OVER_WAIT = 60                 # game.s OVER_WAIT: fire counts from then
 FIELDS = {'ship_c': 1, 'shot_limit': 1, 'shot_y': M.MAX_SHOTS, 'shot_c': M.MAX_SHOTS,
           'trigger': 1, 'ray_clock': 1, 'over_wait': 1, 'e_den': M.E_SHOTS, 'boss_y': 1, 'hit_y': 1, 'hit_t': 1, 'hit_col': 1,
@@ -252,10 +268,10 @@ FIELDS = {'ship_c': 1, 'shot_limit': 1, 'shot_y': M.MAX_SHOTS, 'shot_c': M.MAX_S
           'boss_boom': 1, 'hurry': 1, 'h_x': 1, 'storm': 1, 'm_wait': 1, 'm_speed': 1, 'm_dist': 2,
           'm_time': 2, 'm_held': 2, 'm_rel': 1,
           'demo': 1, 'pick_msg': 1, 'pick_t': 1, 'mult': 1, 'mult_t': 2, 'autofire_t': 2, 'freeze_t': 2,
-          'rank': 1, 'marks': 1, 'hi_score': 4}
+          'rank': 1, 'marks': 1, 'hi_score': 4, 'event': 1, 'remix': 1, 'row_base': M.ROWS, 'level_t': 2, 'grazes': 2}
 
 
-def check(disk, labels, frames=120, seed=1, every=7, start=None, hurry=False, cheats=(), demo=False):
+def check(disk, labels, frames=120, seed=1, every=7, start=None, hurry=False, cheats=(), demo=False, remix=False):
     """start: begin at that level with a cheating player (invulnerable,
     triple shot, 10 shots) who clears levels: teleports, LEVEL n, flypast
     and kamikaze aliens. hurry: the level has dragged (level_t near
@@ -270,6 +286,9 @@ def check(disk, labels, frames=120, seed=1, every=7, start=None, hurry=False, ch
         steps = [L.until('main', 3000), L.poke('front_skip', 1), L.poke('start_level', start), L.until('game_tick', 3000),
                  L.poke('weapon', 2), L.poke('shot_limit', 10), L.poke('noshop', 1)]
         steps += [L.poke(n, v) for n, v in cheats]
+        if remix:                                # GOLD rolled as the level opens again
+            steps += [L.poke('mods', 255), L.poke('mods', 15, 1), L.poke('remix', 1), L.poke('prng_lo', REMIX_SEED & 255),
+                      L.poke('prng_hi', REMIX_SEED >> 8), f'call:{L["setup_level"]:04X}:5', L.poke('level_t', 0)]
         if hurry:
             steps += [L.poke('level_t', M.HURRY_T - 40), L.poke('level_t', M.HURRY_T - 40 >> 8, 1)]
     if demo:
@@ -302,9 +321,9 @@ def check(disk, labels, frames=120, seed=1, every=7, start=None, hurry=False, ch
                 samples += 1
             steps += [L.poke('over_wait', M_OVER_WAIT), 'key: ', L.until('front_main', 300),
                       L.until('fb_wait', 600), 'wait:30', 'key: ', L.until('fr_loop', 300),   # GAME BONUSES
-                      'key: ', 'wait:40', L.until('game_tick', 60)]
+                      'key: ', *launch(L), L.poke('remix', 0), 'wait:40', L.until('game_tick', 60)]
     r = a2test.run(disk, steps, iie=True, timeout=1800)
-    bad = saucer = stormy = 0
+    bad = saucer = stormy = named = 0
     states = set()
     for n in range(samples):
         page = r.mem(L['page'], 1, n)[0]
@@ -313,12 +332,14 @@ def check(disk, labels, frames=120, seed=1, every=7, start=None, hurry=False, ch
                      's_level', 't_level', 'extra_bits', 'level', 'loop', 'phase', 'boss_hp',
                      'boss_x', 'boss_boom', 'hurry', 'h_x', 'storm', 'm_wait', 'm_speed', 'demo',
                      'pick_msg', 'pick_t', 'mode', 'lkind', 'weapon', 'boss_t', 'chain', 'nova_t',
-                     'trigger', 'ray_clock', 'over_wait', 'boss_y', 'hit_y', 'hit_t', 'hit_col'):
+                     'trigger', 'ray_clock', 'over_wait', 'boss_y', 'hit_y', 'hit_t', 'hit_col', 'event', 'remix'):
             st[name] = st[name][0]
+        st['level_t'] = int.from_bytes(st['level_t'], 'little')
         st['step_count'] = r.mem(L['step_count'], 2, n)[0]
         states.update(st['a_state'])
         saucer += st['hurry']
         stormy += st['storm']
+        named += bool(st['event']) and st['level_t'] < 45 and not st['phase']
         got = r.mem(0x2000 + page * 0x2000, 8192, n if page == 0 else n)
         want = expected(st, T, glyphs)
         diff = [a for a in range(8192) if got[a] != want[a] and a % 128 < 120]
@@ -335,6 +356,7 @@ def check(disk, labels, frames=120, seed=1, every=7, start=None, hurry=False, ch
                 break
     assert not bad, f'{bad} frames differ from a redraw from scratch'
     assert saucer or not hurry, 'the hurry-up saucer never came out'
+    assert named or not remix, 'an event named'
     what = (f'from level {start + 1}, cheating: teleports, flypast, kamikaze' if start is not None
             else 'play, GAME OVER, title, restart')
     if hurry:
@@ -403,6 +425,7 @@ def combat_hud(disk, labels):
     places, _, fields = hud.layout()
     steps = [L.until('main', 3000), L.poke('front_skip', 1), L.poke('start_level', 99), L.until('game_tick', 3000)]
     cases = [(1, 45, 10, 0), (3, 10, 9, 0), (4, 90, 8, 0), (4, 60, 25, 1),
+             (4, 150, 25, 0), (4, 121, 25, 0), (4, 120, 25, 0), (4, 91, 9, 0),
              (4, 30, 9, 2), (4, 1, 1, 2), (0, 0, 25, 2)]
     for chain, remaining, spread, gun in cases:
         for _ in range(2):
@@ -419,7 +442,7 @@ def combat_hud(disk, labels):
             i = fields['gun'] - 3
             assert page[i:i + 4] == (b'NOVA' if chain == 4 else f'GUN{1 + gun}'.encode())
             if chain == 4:
-                assert page[i - 4:i] == bytes(hud.timer(remaining))
+                assert page[i - 4:i] == bytes(hud.timer(remaining, 150))
     print('PASS both pages: boss warning, chain, NOVA countdown and gun pickup underneath')
 
 
@@ -511,6 +534,8 @@ def main():
         check(a.disk, a.labels, 75, a.seed, every=9, start=level, cheats=[('boss_hp', 20)])
     check(a.disk, a.labels, 240, a.seed, every=11, start=24)   # the boss, its fall
     check(a.disk, a.labels, 60, a.seed, every=5, start=0, hurry=True)   # the saucer
+    # lot 14: remixed squadrons, an event's name (seed: one early on), every module
+    check(a.disk, a.labels, 150, 3, every=11, start=9, remix=True)
     # Meteor Storm, all of it (lot 11: gauge, distance bar, prize, both wiped after)
     check(a.disk, a.labels, 330, a.seed, every=11, start=3, cheats=[('subgame', 1)])
     # A busy frame may advance logic twice. Leave headroom before the title.

@@ -171,6 +171,16 @@ what the game has today and what is still missing.
   EASY is the default and M selects all four modes. R keeps the mode and
   the fire setting, including in practice.
 
+### Lot 14
+
+- [ ] Balance by hand: the ships, the modules and the threat after each
+      boss were tuned with a simulated pilot (`tools/model.py`), not by
+      players. For that pilot BULL goes furthest and WASP least far
+      (12 games each: medians 44 and 8 in NORMAL, 25 and 11 in HARD).
+- [ ] All twelve modules at level 97 or against DOOM, with a Mockingboard:
+      5.3 % late frames in emulation, above the 5 % goal.
+- [ ] The four ships share one drawing.
+
 ## Performance and lib
 
 ### Lot 2 — remaining
@@ -189,8 +199,8 @@ what the game has today and what is still missing.
 ## Memory
 
 - Remaining reserves include ZP `$CF`, `$F0-$FF`, `TXT6` (51 bytes),
-  aux `$0200-$0FFF`, `$BB00-$BFFF`, aux language card and the ends of the
-  `WG2.AUX` zones (see README, Memory).
+  aux `$0200-$07FF`, the aux language card and the ends of the `WG2.AUX`
+  zones (see README, Memory). Main RAM: 186 bytes free.
 
 ## To check on hardware
 

@@ -44,6 +44,8 @@ def play(game, move):
     game.step(move, first, True)
     if game.station:
         game.station_exit()
+    if game.draft:
+        game.draft_exit()
     if game.shop:
         game.shop_exit()
 

@@ -3,8 +3,71 @@
 **Pour commencer** — Au titre, **M** permet de choisir immédiatement
 EASY, NORMAL, HARD ou ACE. **Entrée** lance la partie. En vol, **A**
 active ou coupe le tir continu. Après GAME OVER, **R** relance dans le
-même mode en gardant le réglage de **A**. Le jeu compte les bonus et
+même mode en gardant le réglage de **A** et **C** continue la partie au
+début du paquet de quatre niveaux atteint. Le jeu compte les bonus et
 vous demande vos initiales si votre score entre au classement.
+
+**Chaque partie se construit (2026-12-26)** — Vous choisissez un premier
+module au décollage, puis un autre après chacun des six premiers paquets
+de quatre niveaux et après chaque boss. Trois cartes sont tirées parmi
+les modules qui vous manquent. **1, 2, 3**, les flèches ou la manette
+choisissent ; **R** redistribue pour 100 crédits ; **Échap** passe son
+tour contre 150 crédits. Les modules restent jusqu'à la fin de la partie
+et se combinent.
+
+| Module | Effet |
+|---|---|
+| PIERCE | Vos tirs traversent les petits ennemis qu'ils détruisent. |
+| SHRAPNEL | Chaque ennemi abattu projette deux tirs, s'il reste de la place. |
+| OVERCLOCK | La cadence de répétition augmente. |
+| MAGNET | Les objets glissent vers le vaisseau. |
+| LUCKY | Presque deux fois plus d'objets tombent. |
+| MIDAS | Les pièces valent le double. |
+| REPAIR | Un niveau fini sans perdre de vie rend un point de blindage. |
+| CRYO | Les bombes ennemies tombent moins vite (sans effet sur celles des tout premiers niveaux, déjà au plus lent). |
+| AFTERBURN | NOVA dure 5 secondes au lieu de 3. |
+| PRIMER | La première destruction d'une série compte double : NOVA vient en trois. |
+| TEMPO | 75 pas au lieu de 45 pour prolonger une série. |
+| GRAZER | Frôler une bombe charge NOVA comme une destruction. |
+
+<table><tr>
+<td><img src="screenshots/modules.png" width="380" alt="Trois modules au choix et l'arsenal déjà réuni"></td>
+<td><img src="screenshots/continue.png" width="380" alt="Fin de partie : score, niveau, frôlements, continuer ou recommencer"></td>
+</tr></table>
+
+**Frôler paie** — Une bombe qui passe juste à côté de la coque rapporte
+100 points, avant multiplicateur, et prolonge la série en cours. Une
+étincelle et un son le signalent. Quand un niveau traîne plus d'une
+minute et que la soucoupe bombarde, frôler ne rapporte plus rien.
+
+**Des niveaux tirés au sort** — Les entrées des escadrons varient d'une
+partie à l'autre, et leurs formations aussi à partir du niveau 9. Dès le
+niveau 5, un niveau ordinaire sur quatre environ porte un nom, affiché à
+son ouverture : **GOLD RUSH** (un ennemi sur deux lâche une pièce),
+**BLITZ** (plongées deux fois plus rapprochées), **CROSSFIRE** (bombes deux
+fois plus fréquentes) ou **NOVA RUSH** (chaque destruction compte double).
+Finir un tel niveau sans perdre de vie vaut 5 000 points au lieu de 1 000.
+En contrepartie des modules, l'ennemi se durcit d'un cran après chaque
+boss, y compris quand les 100 niveaux recommencent. Les duels d'entraînement et la démo gardent les niveaux d'origine.
+
+**Quatre vaisseaux** — **V** au titre change d'appareil. Tous sont
+ouverts dès le début et le choix est mémorisé.
+
+| Vaisseau | Vies | Départ |
+|---|---:|---|
+| FALCON | 3 | Équilibré |
+| WASP | 2 | Vitesse 4 et OVERCLOCK |
+| BULL | 2 | Canon double, deux points de blindage et REPAIR |
+| MYSTIC | 2 | Vitesse 2, PRIMER et GRAZER |
+
+**Continuer** — **C** garde l'arsenal, les armes, les crédits et les
+marques ; ces crédits ne sont payés en points qu'à la vraie fin. Le score
+repart de zéro et le rang aussi. Comme dans les salles
+d'arcade, le dernier chiffre du score donne le nombre de continues.
+
+**Douze médailles** — **T** au titre montre les objectifs et ceux que
+vous avez atteints. Ils n'ouvrent rien : ils donnent des raisons de
+rejouer autrement (sans module, sans continue, en ACE, hors du FALCON…).
 
 **En vol** — Les premiers escadrons arrivent par paires, se croisent
 puis remontent en formation. Vos lasers sont longs et droits. Les petites
@@ -64,7 +127,8 @@ Chaque difficulté possède **huit records** jusqu’à **99 999 999**.
 Le mode choisi avec **M** détermine le classement du titre et le meilleur
 score en vol. Si le jeu lit un ancien fichier `HIGHSCORES` de 64 ou
 67 octets, il attribue ses huit entrées au mode mémorisé et initialise
-les trois autres tables. Il écrit le format de 259 octets à la prochaine
+les trois autres tables. Un fichier de 259 octets garde ses quatre tables.
+Il écrit le format de 261 octets, avec les médailles, à la prochaine
 sauvegarde.
 
 **[Écouter la musique de combat](art/combat.mp3)** — Sur Mockingboard,
@@ -257,7 +321,7 @@ mémorisés. EASY est le réglage initial. Plan et état :
     make            # ../../dist/WARGALAGAII.po
     make run        # POM2, //e enhanced
     make run-iic    # POM2, //c
-    make test       # ~5 min : volume, cadence NTSC/PAL, oracles, banc, écrans, son, boutique, sous-jeux, titre, démo, records
+    make test       # ~8 min : volume, modules, vaisseaux, médailles, cadence NTSC/PAL, oracles, banc, écrans, son, boutique, sous-jeux, titre, démo, records
     python3 tools/profile.py [--shots 10]   # cycles par image et par routine
 
 Shoot'em up fixe dans l'esprit de **Warblade** (Edgar M. Vigdal, PC/Mac 2003),
@@ -484,7 +548,7 @@ la manette sur le port jeu du //e ou sur la prise DB-9 du //c.
 
 ## Mémoire
 
-La carte mémoire (`src/game.cfg`, `build/game.map`) garde **216 octets libres**
+La carte mémoire (`src/game.cfg`, `build/game.map`) garde **186 octets libres**
 en RAM principale entre `$6000` et `$BDE4`.
 
 | Zone | Usage |
@@ -493,7 +557,8 @@ en RAM principale entre `$6000` et `$BDE4`.
 | `$00D0-$00EF` | page zéro du lecteur PT3 (gardée entre deux ticks) ; `$F0-$FF` libres |
 | `$0200-$03CF` | zone `LOW2` : trajectoires de plongée (`FLIGHT`), Meteor Storm (`STORM2`), calibrage de la manette, copiés de `WG2.AUX` au démarrage ; `$03D0-$03FF` : vecteurs ProDOS |
 | `$0400-$07FF` | La page texte 1 héberge les fiches de dessin de `render.s` et les limites de collision (`TXT7`). Les huit fenêtres de 120 octets évitent les trous des cartes `$x78-$x7F` et `$xF8-$xFF`. |
-| `$0800-$0FFF` | Meteor Storm (`storm.s`), lecteur et script de la démo (`LOWM`), copiés de `WG2.AUX` |
+| `$0800-$09FF` | lecteur et script de la démo (`LOWM`), copiés de `WG2.AUX` au démarrage |
+| `$0A00-$0FFF` | deux overlays qui se remplacent (`ovl_low` de `game.s`) : `combat.s` pendant le combat (modules, frôlements, événements, boss, fin de partie, continue), Meteor Storm (`storm.s`) le temps du sous-jeu |
 | `$1000-$12FF` | tables de lignes `hgr_lo`, `hgr_hi`, `hgr_hi2` (segment `ROWS`) |
 | `$1300-$16FF` | tampon ProDOS (`IOBUF` : démarrage, `HIGHSCORES`) |
 | `$1700-$1BCF` | `LOWBSS` contient les sprites prédécalés du paquet courant. Au démarrage, `WG2.SYS` y copie d’abord `BOOT` pour les vérifications, le chargement de `WG2.AUX` et la création des tables de lignes. |
@@ -503,16 +568,19 @@ en RAM principale entre `$6000` et `$BDE4`.
 | `$627E-$BDE4` | Code, données et BSS du jeu, dont les quatre classements |
 | `$BDE5-$BEFF` | sauvegarde de la page zéro par le crt0 (dans la page de la pile C : pas de code C) ; `$BF00` page globale ProDOS |
 | aux `$1000-$1BAE` | Partition PT3 de 2 991 octets. Les trampolines restent en aux `$1FE0` |
+| aux `$0800-$0FFF` | `combat.s` |
+| aux `$1BB0-$1FDF` | `titlex.s` : aide et médailles, copié en `$4640` avec l'écran titre |
 | aux `$2000-$2A0B` | Lecteur PT3 et tables de progression des 14 thèmes |
 | aux `$3000-…` | dessins × teintes des paquets (copie par `AUXMOVE` entre deux niveaux) |
 | aux `$7000-$8FFF` | overlay : boutique, Memory Station, écran titre (copié en `$4000`) |
-| aux `$9000-$BAFF` | Meteor Storm et démo (`$9000`), données résidentes (`$9800`), fiches de niveau (`$9C00`), murs (`$A200`), boss (`$AA00`), rochers (`$B100`), textes des ramassages (`$B600`), `LOW2` (`$B900`) |
+| aux `$BB00-$BFFF` | `draft.s` : choix d'un module, copié en `$4640` à la place de Memory Station |
+| aux `$9000-$BAFF` | démo (`$9000`), Meteor Storm (`$9200`), données résidentes (`$9800`), fiches de niveau (`$9C00`), murs (`$A200`), boss (`$AA00`), rochers (`$B100`), textes des ramassages (`$B600`), `LOW2` (`$B900`) |
 
-Les réserves en mémoire auxiliaire comprennent `$0200-$0FFF` (3,5 Ko),
-`$BB00-$BFFF` (1,25 Ko) et la carte langage auxiliaire (16 Ko, accès
-avec `ALTZP` et interruptions coupées). Il reste 1 073 octets entre la
-partition et les trampolines, 1 524 après les tables et 61 après
-l’overlay. La disquette utilise 177 blocs sur 280.
+Les réserves en mémoire auxiliaire comprennent `$0200-$07FF` (1,5 Ko)
+et la carte langage auxiliaire (16 Ko, accès avec `ALTZP` et interruptions
+coupées). Il reste 177 octets pour `combat.s`, 50 après `titlex.s`,
+60 pour `draft.s` (place en `$4640`), 1 524 après les tables de musique et
+102 après l'overlay. La disquette utilise 183 blocs sur 280.
 
 ## Disquette
 
@@ -520,7 +588,7 @@ l’overlay. La disquette utilise 177 blocs sur 280.
 valide). `WARGALAGA.SYSTEM` ferait 16 caractères, un de trop : l'amorce
 s'appelle `WG2.SYSTEM`, le programme `WG2.SYS` (même schéma que
 `CHROMA.SYSTEM` / `CHROMA.SYS`), plus les données auxiliaires
-`WG2.AUX` et le fichier de records `HIGHSCORES` de 259 octets.
+`WG2.AUX` et le fichier de records `HIGHSCORES` de 261 octets.
 Le format décrit dans `tools/records.py` conserve 4 × 8 scores, les
 commandes et le mode choisis. Le jeu recrée un fichier manquant et
 signale une disquette protégée en écriture.
