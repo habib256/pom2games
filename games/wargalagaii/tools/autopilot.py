@@ -68,6 +68,8 @@ def play(level, limit=12000, log=None):
         game.step(move, k == 0, True)
         if game.station:                # (nothing turned)
             game.station_exit()
+        if game.draft:
+            game.draft_exit()
         if game.shop:                   # (nothing bought)
             game.shop_exit()
         if log is not None:

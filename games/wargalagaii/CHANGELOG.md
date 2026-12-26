@@ -1,5 +1,48 @@
 # WARGALAGA II — history
 
+## Lot 14: builds, remixed runs, ships, continue, medals (2026-12-26)
+
+- **Modules.** A draft of three cards at launch, after each of the first
+  six packs and after each boss, out of twelve (PIERCE, SHRAPNEL,
+  OVERCLOCK, MAGNET, LUCKY, MIDAS, REPAIR, CRYO, AFTERBURN, PRIMER, TEMPO,
+  GRAZER). R deals again for 100 credits, ESC takes 150 instead.
+- **Grazing** a bomb pays 100 points and holds the chain.
+- **Remixed runs.** Entry routes, formations from level 9 on and, from
+  level 5, four events (GOLD RUSH, BLITZ, CROSSFIRE, NOVA RUSH) are drawn
+  for each game. A clean event level pays 5,000. Drills and the demo keep
+  the scripted levels (`remix` = 0).
+- **Threat.** With the modules an imperfect pilot (random reactions of up
+  to 12 steps, 12 games a case) went from a median level 16 to 41 in
+  NORMAL. A remixed game is now one loop step harder after each boss:
+  with reactions of up to 14 steps, medians in NORMAL are 18 (FALCON),
+  8 (WASP), 44 (BULL) and 16 (MYSTIC), best runs at 28 to 75.
+- **Ships** (V): FALCON, WASP, BULL, MYSTIC, all open.
+- **Continue** (C at GAME OVER): the pack again with the build, guns,
+  credits and marks; the score restarts at the number of continues.
+- **Medals** (T): twelve goals, checked when a game ends. HIGHSCORES v4
+  (261 bytes) adds them and the ship; versions 1 to 3 migrate.
+- **Fixed: lost keys.** With no key waiting the game and the menu still
+  read `$C010`, which clears the strobe: a key struck in the few cycles
+  since `$C000` was read was lost. `$C010` is now read only while
+  something is held.
+- An independent review found what the oracle could not see, fixed before
+  release: `remix` leaked into the first level of the next drill or demo;
+  the first hand after a boot was always the same (the title now feeds the
+  seed); 41 hands out of 220 came up (eight generator steps a card now);
+  the million medal ignored the end bonuses; C paid the credits it
+  carried; grazing under the hurry-up saucer was an endless source of
+  points; a held C or R could type the initials (this last one checked by
+  reading only: a2shot cannot hold a key); level 101 was easier than 100
+  (four threat steps a loop now).
+- The NOVA countdown shows up to 5 s.
+- Memory: `combat.s` and Meteor Storm share `$0A00` (`ovl_low`);
+  `draft.s` and `titlex.s` run where Memory Station does. `WG2.AUX`
+  covers aux `$0800-$BFFF`, laid out by `tools/auxfile.py`.
+- Late frames, //e with Mockingboard: level 97, 61 in 1,767 without
+  modules and 92 in 1,746 (5.3 %) with all twelve; boss of level 100, 78
+  in 1,761 and 92 in 1,752 (5.3 %). The original scenes keep the 5 %
+  limit, the all-modules ones have their own (7 %).
+
 ## Rematches, shooting and records (2026-12-26)
 
 - At half health RAY alternates fast sweeps and 32-step holds. A white

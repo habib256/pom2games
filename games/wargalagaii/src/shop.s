@@ -484,6 +484,8 @@ sh_static:
 .assert SH_LINE0+NITEM+1 < 17, error, "the items run into the gauges"
 
 .include "memory.s"
+.include "draft.s"
+.include "titlex.s"
 .include "front.s"
 
 ; The speaker's two-voice player, page aligned (its counted loop must not

@@ -230,6 +230,127 @@ MEM_PRIZE = $025000
 mem_cols: .byte 3,5,5,7
 mem_rows: .byte 3,3,5,5
 mem_kinds: .byte K_C50,K_C100,K_C200,K_S,K_B,K_T,K_LIFE,K_ARMOUR,K_W2,K_W3,K_E,K_X,K_LT,K_R,K_A,K_X2
+NMODS = 12
+MOD_PIERCE = 1
+MOD_SHRAPNEL = 2
+MOD_OVERCLOCK = 4
+MOD_MAGNET = 8
+MOD_LUCKY = 16
+MOD_MIDAS = 32
+MOD_REPAIR = 64
+MOD_CRYO = 128
+MOD_AFTERBURN = 256
+MOD_PRIMER = 512
+MOD_TEMPO = 1024
+MOD_GRAZER = 2048
+MODS_ALL = 4095
+DRAFT_CARDS = 3
+DRAFT_PACKS = 6
+DRAFT_LAUNCH = 2
+DRAFT_LEVEL = 1
+LUCKY_RATE = 72
+TEMPO_WINDOW = 75
+AFTERBURN_TIME = 150
+MAGNET_STEP = 4
+EV_GOLD = 1
+EV_BLITZ = 2
+EV_CROSS = 3
+EV_RUSH = 4
+EVENT_LEVEL = 4
+REMIX_LEVEL = 8
+MOD_NAME = 9
+MOD_TEXT = 28
+GRAZE_X0 = -3
+GRAZE_X1 = 9
+REROLL = $0100
+SCRAP = $0150
+POINTS_GRAZE_BCD = $0100
+.pushseg
+.segment "DRAFT"
+dr_icons: .byte K_W3,K_METEOR,K_AUTO,K_X2,K_LIFE,K_C100,K_ARMOUR,K_FREEZE,K_P10K,K_W2,K_T,K_SHIELD
+dr_names:
+        .byte "PIERCE   "
+        .byte "SHRAPNEL "
+        .byte "OVERCLOCK"
+        .byte "MAGNET   "
+        .byte "LUCKY    "
+        .byte "MIDAS    "
+        .byte "REPAIR   "
+        .byte "CRYO     "
+        .byte "AFTERBURN"
+        .byte "PRIMER   "
+        .byte "TEMPO    "
+        .byte "GRAZER   "
+dr_text0: .byte "SHOTS GO THROUGH THEIR KILLS"
+dr_text1: .byte "KILLS BURST INTO TWO SHOTS  "
+dr_text2: .byte "REPEAT FIRE IS FASTER       "
+dr_text3: .byte "LOOT SLIDES TOWARDS YOU     "
+dr_text4: .byte "NEARLY TWICE THE DROPS      "
+dr_text5: .byte "COINS PAY DOUBLE            "
+dr_text6: .byte "+1 ARMOUR FOR A SAFE LEVEL  "
+dr_text7: .byte "ENEMY FIRE IS SLOWER        "
+dr_text8: .byte "NOVA LASTS 5 SECONDS        "
+dr_text9: .byte "THE FIRST KILL COUNTS TWICE "
+dr_text10: .byte "MORE TIME TO CHAIN KILLS    "
+dr_text11: .byte "GRAZED BOMBS CHARGE NOVA    "
+dr_text_lo: .lobytes dr_text0,dr_text1,dr_text2,dr_text3,dr_text4,dr_text5,dr_text6,dr_text7,dr_text8,dr_text9,dr_text10,dr_text11
+dr_text_hi: .hibytes dr_text0,dr_text1,dr_text2,dr_text3,dr_text4,dr_text5,dr_text6,dr_text7,dr_text8,dr_text9,dr_text10,dr_text11
+.segment "COMBAT"
+ship_init:
+        .byte 3, 1, 0, 0, <0, >0      ; FALCON
+        .byte 2, 4, 0, 0, <4, >4      ; WASP
+        .byte 2, 1, 1, 2, <64, >64      ; BULL
+        .byte 2, 2, 0, 0, <2560, >2560      ; MYSTIC
+carry_lo: .lobytes level,loop,s_level,t_level,weapon,shot_limit,credits,credits+1,marks,mark_dark,extra_bits,mods,mods+1,continues
+carry_hi: .hibytes level,loop,s_level,t_level,weapon,shot_limit,credits,credits+1,marks,mark_dark,extra_bits,mods,mods+1,continues
+CARRY_N = * - carry_hi
+.segment "TITLEX"
+sp_names:
+        .byte "FALCON"
+        .byte "WASP  "
+        .byte "BULL  "
+        .byte "MYSTIC"
+SP_TEXT = 26
+sp_texts:
+        .byte "BALANCED                  "
+        .byte "FAST, OVERCLOCK           "
+        .byte "DOUBLE GUN, ARMOUR, REPAIR"
+        .byte "NOVA: PRIMER, GRAZER      "
+NMEDALS = 12
+md_value: .byte 0,0,0,3,4,1,2,5,6,7,8,9
+md_least: .byte 25,50,100,50,16,25,12,$40,60,$01,$10,8
+md_txt: .byte 11, 5, "MEDALS       OF 12", 0
+        .byte 12, 5, "BEAT THE FIRST BOSS", 0
+        .byte 13, 5, "BEAT THE SECOND BOSS", 0
+        .byte 14, 5, "CLEAR ALL 100 LEVELS", 0
+        .byte 15, 5, "LEVEL 51 WITH NO CONTINUE", 0
+        .byte 16, 5, "LEVEL 17 WITH NO MODULE", 0
+        .byte 17, 5, "LEVEL 26, NOT IN THE FALCON", 0
+        .byte 18, 5, "LEVEL 13 IN ACE MODE", 0
+        .byte 19, 5, "GRAZE 40 BOMBS", 0
+        .byte 20, 5, "FIRE 60 NOVAS", 0
+        .byte 21, 5, "SCORE ONE MILLION", 0
+        .byte 22, 5, "HOLD 1000 CREDITS", 0
+        .byte 23, 5, "OWN 8 MODULES", 0
+        .byte $FF
+MV_LEVEL = 0
+MV_SHIP = 1
+MV_ACE = 2
+MV_ONE = 3
+MV_BARE = 4
+MV_GRAZE = 5
+MV_NOVA = 6
+MV_SCORE = 7
+MV_CASH = 8
+MV_MODS = 9
+CONTINUES_MAX = 9
+.segment "COMBAT"
+event_text:
+        .byte " GOLD RUSH  "
+        .byte "   BLITZ    "
+        .byte " CROSSFIRE  "
+        .byte " NOVA RUSH  "
+.popseg
 rail_text:
         .byte "+10 CRED"
         .byte "+50 CRED"
@@ -275,6 +396,7 @@ rail_text:
         .byte "SUPR+PTS"
         .byte "EXTR+PTS"
         .byte "SAFE+1K "
+        .byte "SAFE+5K "
 PICK_T = 45
 PM_POINTS = 35
 PM_LESS_SPEED = 36
@@ -282,7 +404,8 @@ PM_LESS_BULLET = 37
 PM_LOST = 38
 PM_MEGA = 39
 PM_CLEAN = 43
-NPICK = 44
+PM_CLEAN5 = 44
+NPICK = 45
 .pushseg
 .segment "PICK"
 PICK_AUX:      ; (aux memory: title guide, pick_fetch)
@@ -330,4 +453,5 @@ pick_40: .byte "XTREME BONUS"
 pick_41: .byte "SUPER BONUS "
 pick_42: .byte "EXTRA BONUS "
 pick_43: .byte "CLEAN +1000 "
+pick_44: .byte "CLEAN +5000 "
 .popseg

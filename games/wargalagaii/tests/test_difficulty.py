@@ -236,6 +236,8 @@ def main():
     g.pickups()
     assert g.credits == M.SHOP_MIN
     g.teleported()
+    assert g.draft and not g.shop, 'the first pack: a module, then the shop'
+    g.draft_exit()
     assert g.shop and g.can_buy(0)
     print('PASS difficulty: all 100 spawns/clears, scripted routes, mirrored loops, gold carriers and first purchase')
 

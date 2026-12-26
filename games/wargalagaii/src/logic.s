@@ -10,6 +10,7 @@
 logic_step:
         lda shop                 ; the game waits for the shop (lot 7) or
         ora station              ; Memory Station (lot 8)
+        ora draft                ; or a module to choose (lot 14)
         beq :+
         rts
 :       lda game_over            ; hold the final score and both backgrounds
@@ -112,6 +113,20 @@ obj_fall:
 obj_next:
         dex
         bpl obj_fall
+        inc mag_t                ; MAGNET (combat.s), every fourth step
+        lda mag_t
+        and #MAGNET_STEP-1
+        bne stars
+        lda mods
+        and #MOD_MAGNET
+        beq stars
+        lda ship_state
+        ora game_over
+        bne stars
+        lda ovl_in               ; (not in the teleport after a storm)
+        cmp #>COMBAT_AUX
+        bne stars
+        jsr magnet
 stars:  ldx #NSTARS-1            ; three speeds; a star leaving the bottom
 :       lda star_y,x             ; comes back at the top, 17 bytes further
         clc
@@ -370,6 +385,7 @@ level_step:
         lda practice             ; keep the victory banner up until the title
         beq :+
         sta quit
+tp_hold:
         inc clear_t
         rts
 :
@@ -387,14 +403,50 @@ teleported:
         lda subgame
         beq tp_shop
         cmp #1
-        jeq storm_start
-        stz subgame              ; Memory Station: the game waits
+        bne :+
+        lda #>STORM_OVL          ; the storm's code in place of combat.s
+        jsr ovl_low
+        jmp storm_start
+:       stz subgame              ; Memory Station: the game waits
         lda noshop               ; (tests: closed at once, nothing turned)
         jne station_exit
         lda #1
         sta station
         rts
-tp_shop:
+tp_shop:                         ; lot 14: a module, after the opening packs
+        lda drafted              ; and after a boss, while one is missing
+        bne tp_store
+        lda mods
+        cmp #<MODS_ALL
+        bne :+
+        lda mods+1
+        cmp #>MODS_ALL
+        beq tp_store
+:       lda lkind
+        cmp #LK_BOSS
+        beq :+
+        lda level
+        cmp #4*DRAFT_PACKS
+        bcs tp_store
+        and #3
+        cmp #3
+        bne tp_store
+:       lda noshop               ; (tests, demo: closed at once)
+        bne draft_exit
+        lda #DRAFT_LEVEL
+        sta draft
+        rts
+; A module taken (or not): on with the teleport. At launch, the level again:
+; the module may change it.
+draft_exit:
+        lda draft
+        stz draft
+        cmp #DRAFT_LAUNCH
+        jeq setup_level
+        lda #1
+        sta drafted
+        bra teleported
+tp_store:
         lda level                ; the 4th level of a pack, credits enough:
         and #3                   ; the shop, the next level once it closes
         cmp #3
@@ -410,6 +462,7 @@ tp_shop:
         sta shop
         rts
 next_level:
+        stz drafted
         lda level
         inc a
         ldx demo
@@ -426,9 +479,6 @@ next_level:
 :       jsr setup_level
         lda #1                   ; the LEVEL banner already gave warning
         sta entry_t
-        rts
-tp_hold:
-        inc clear_t
         rts
 ls_play:
         inc level_t              ; (saturates at $FFFF)
@@ -456,13 +506,13 @@ ls_play:
 ls_clear:
         lda entry_w
         cmp #ROWS
-        bne ls_done
+        jne ls_done
         lda boss_hp              ; (the boss, down and burnt out)
         ora boss_boom
-        bne ls_done
+        jne ls_done
         ldx #NALIENS-1
 :       lda a_state,x
-        bne ls_done
+        jne ls_done
         dex
         bpl :-
         lda lkind                ; a bonus level all shot: the prize
@@ -482,12 +532,24 @@ ls_clear:
 :
         lda lost_ship
         bne ls_over
-        lda #$10                 ; +1,000 for a clear without losing a ship
-        sta pts_hi
+        lda #$10                 ; +1,000 for a clear without losing a ship,
+        ldx #PM_CLEAN            ; +5,000 on an event level
+        ldy event
+        beq :+
+        lda #$50
+        inx
+:       sta pts_hi
+        stx pick_msg
         lda #0
         jsr add_points
-        lda #PM_CLEAN
-        sta pick_msg
+        lda mods
+        and #MOD_REPAIR
+        beq :+
+        lda armour
+        cmp #2
+        bcs :+
+        inc armour
+:
         lda #PICK_T
         sta pick_t
         bra ls_over              ; the boss's life and coin can still fall
@@ -693,44 +755,44 @@ sl_half:
 :       sta dive_gap,x
         rts
 
-setup_level:
-        stz af_dst+1             ; its record, aux lv_recs + LV_REC * level
-        lda #0                   ; (af_dst+1: the high byte of the product)
+; A = level, X = field: the record's bytes from that field on -> lv_rec
+; (aux lv_recs + LV_REC * level).
+lv_get: sta tmp
+        stz af_dst+1             ; (the high byte of the product)
+        txa
+        pha
         ldx #LV_REC
 :       clc
-        adc level
+        adc tmp
         bcc :+
         inc af_dst+1
 :       dex
         bne :--
         clc
         adc #<lv_recs
+        plx
         pha
         lda af_dst+1
         adc #>lv_recs
         tay
-        lda #<lv_rec
+        txa
+        clc
+        adc #<lv_rec
         sta af_dst
         lda #>lv_rec
+        adc #0
         sta af_dst+1
+        stx tmp
         lda #LV_REC
+        sec
+        sbc tmp
         sta af_len
         stz af_len+1
         pla
-        jsr aux_fetch
-        lda a:lv_rec+LV_KIND
-        sta lkind
-        lda a:lv_rec+LV_DIVE
-        sta dive_gap
-        lda a:lv_rec+LV_DIVERS
-        sta max_divers
-        lda a:lv_rec+LV_FIRE
-        sta fire_gap
-        lda a:lv_rec+LV_BOMB
-        sta bomb_dy
-        lda a:lv_rec+LV_KAMI
-        sta kami_dy
-        ldx #ROWS-1              ; lot 10b: each row's stagger and species
+        jmp aux_fetch
+; Each row's stagger and species, from the record.
+lv_shape:
+        ldx #ROWS-1
 :       lda a:lv_rec+LV_STAGGER
         and col_bit,x
         beq :+
@@ -743,9 +805,36 @@ setup_level:
 :       sta row_base,x
         dex
         bpl :---
+        rts
+
+setup_level:
+        jsr combat_load          ; (after a storm: combat.s again)
+        lda level
+        ldx #0
+        jsr lv_get
+        lda a:lv_rec+LV_KIND
+        sta lkind
+        lda a:lv_rec+LV_DIVE
+        sta dive_gap
+        lda a:lv_rec+LV_DIVERS
+        sta max_divers
+        lda a:lv_rec+LV_FIRE
+        sta fire_gap
+        lda a:lv_rec+LV_BOMB
+        sta bomb_dy
+        lda a:lv_rec+LV_KAMI
+        sta kami_dy
+        jsr lv_shape
         lda loop                 ; the loop's steps (20 at most), + 1 HARD,
         cmp #20                  ; + 2 ACE (model.level_params; the demo
         bcc :+                   ; plays NORMAL)
+        lda #20
+:       ldy remix                ; (a real game: 4 steps a loop, one more than
+        beq :+                   ; its last boss had left)
+        asl
+        asl
+        cmp #20
+        bcc :+
         lda #20
 :       ldy demo
         bne :+
@@ -756,6 +845,13 @@ setup_level:
         cmp #21
         bcc :+
         lda #20
+:       ldy remix                ; a real game (lot 14: modules): a step more
+        beq :+                   ; after each boss
+        ldy level
+.repeat 3, I
+        cpy #25*(I+1)
+        adc #0
+.endrepeat
 :       tax
         beq sl_easy
 sl_loop:
@@ -814,7 +910,8 @@ sl_easy:
         cmp #3
         bcc sl_set
         dec kami_dy
-sl_set: lda #0                   ; boss levels: only waves 3 and 4 (escorts)
+sl_set: jsr remix_level          ; events, CRYO (combat.s)
+        lda #0                   ; boss levels: only waves 3 and 4 (escorts)
         ldx lkind
         cpx #LK_BOSS
         bne :+
@@ -848,128 +945,6 @@ sl_set: lda #0                   ; boss levels: only waves 3 and 4 (escorts)
         rts
 
 ; ---------------------------------------------------------------------------
-; The boss. n = level / 25 + 4 * loop (saturated at 22: every bound
-; reached): hp = 60 + 20 n (at most 250), gap = max(16, 40 - 5 n).
-boss_setup:
-        stz boss_wave
-        lda #BOSS_Y
-        sta boss_y
-        lda #GUN_HP
-        sta boss_gun
-        sta boss_gun+1
-        lda loop
-        cmp #6
-        bcc :+
-        lda #6
-:       asl
-        asl
-        sta tmp
-        lda level                ; + level / 25 (0..3)
-        ldx #0
-:       cmp #25
-        bcc :+
-        sbc #25
-        inx
-        bra :-
-:       txa
-        clc
-        adc tmp
-        cmp #22
-        bcc :+
-        lda #22
-:       sta tmp                  ; n
-        asl                      ; 10 n
-        asl
-        adc tmp
-        asl
-        adc #30
-        cmp #125                 ; x 2 (lot 10c: a slower boss), 250 at most
-        bcc :+
-        lda #125
-:       asl
-        sta boss_hp
-        lsr
-        sta boss_half
-        lda tmp                  ; 5 n
-        asl
-        asl
-        adc tmp
-        sta tmp
-        lda #40
-        sec
-        sbc tmp
-        bcc :+
-        cmp #16
-        bcs :++
-:       lda #16
-:       sta boss_gap
-        sta boss_t
-        lda #BOSS_X0
-        sta boss_x
-        lda #1
-        sta boss_dir
-        stz boss_boom
-        lda #BOSS_STEP
-        sta boss_mv
-        rts
-
-; Phase two starts at half the original core HP, including later loops.
-boss_phase:
-        ldx #$FF
-        lda boss_half
-        cmp boss_hp
-        bcc @save
-        lda level
-        lsr
-        lsr
-        lsr
-        lsr
-        lsr
-        tax                      ; levels 24, 49, 74, 99 -> 0..3
-        cpx #3
-        bne @save
-        lda #BOSS_Y+8
-        sta boss_y
-@save:  stx boss_action
-        rts
-
-phase_spread:
-        ldx boss_action
-        bmi @done
-        beq @done
-        dex
-        beq @claw
-        dex
-        beq @moth
-        lda #36                  ; DOOM: low wall
-        bra @angles
-@claw:  lda #32                  ; CLAW: both pairs close inward
-@angles:sta tmp
-@done:  rts
-@moth:  lda boss_wave
-        beq @done
-        lda tmp
-        pha
-        ldx #19                  ; two non-seating escorts on alternate waves
-:       lda a_state,x
-        bne :+
-        txa
-        and #1
-        tay
-        jsr en_small
-        lda #<flypast
-        sta a_plo,x
-        lda #>flypast
-        sta a_phi,x
-        lda #ST_PASS
-        sta a_state,x
-:       dex
-        cpx #18
-        bcs :--
-        pla
-        sta tmp
-        rts
-
 ; A cell every BOSS_STEP steps (lot 10c), bouncing at the walls; a
 ; spread every boss_gap steps, an aimed bomb half-way.
 boss_move:
@@ -1148,81 +1123,6 @@ bm_leap:
         adc boss_dir
         rts
 
-; A larger bounty for each boss, plus the life and 200 credit drop.
-boss_down:
-        lda #ROWS                ; cancel escorts still waiting to enter
-        sta entry_w
-        stz ray_clock
-        lda level                ; 24, 49, 74, 99 -> 2, 3, 4, 5 ten-thousands
-        lsr
-        lsr
-        lsr
-        lsr
-        lsr
-        clc
-        adc #2
-        sta pts_top
-        stz pts_hi
-        lda #0
-        jsr add_points3
-        lda #BOSS_BOOM_T
-        sta boss_boom
-        phx
-        stz boss_gun
-        stz boss_gun+1
-        jsr clear_bombs          ; the killing hit also protects the ship
-        ldy #NALIENS-1
-:       lda a_state,y
-        beq :+
-        cmp #ST_BOOM
-        beq :+
-        jsr explode
-:       dey
-        bpl :--
-        jsr boss_burst
-        lda boss_y               ; the drops follow DOOM down
-        clc
-        adc #8
-        sta obj_y
-        sta obj_y+1
-        lda #K_LIFE
-        sta obj_kind
-        lda #K_C200
-        sta obj_kind+1
-        lda boss_x
-        clc
-        adc #BOSS_CELLS/2
-        tay
-        lda div7,y
-        sta obj_k
-        dec a
-        sta obj_k+1
-        plx
-        rts
-
-; Four spare alien slots, re-used every eight steps until the flash ends.
-.assert BOOM_T = 8, error, "burst cadence"
-boss_burst:
-        lda boss_boom
-        lsr
-        tax
-        ldy #3
-:       dex
-        lda burst_x,x
-        clc
-        adc boss_x
-        sta a_x,y
-        lda boss_y
-        sec
-        sbc #BOSS_Y
-        clc
-        adc burst_y,x
-        sta a_y,y
-        jsr explode
-        dey
-        bpl :-
-        rts
-
 ; A 16-bit timer at game_vars+X: one step less if not 0. C = 1 and Z = 1 if
 ; it has just reached 0.
 tick16: lda autofire_t,x
@@ -1273,10 +1173,8 @@ fw_held:
         ora autofire_t+1
         beq :+
 fw_auto:
-        lda auto_cnt
-        cmp #AUTO_GAP
-        bcs volley
-        rts
+        ldy #AUTO_GAP
+        bra fw_gap
 :       lda trigger
         bne fw_slow
         lda demo
@@ -1284,9 +1182,17 @@ fw_auto:
         lda mode                 ; EASY held fire ($FF)
         bpl fw_done
 fw_slow:
-        lda auto_cnt
-        cmp #EASY_GAP
-        bcs volley
+        ldy #EASY_GAP
+fw_gap: lda mods                 ; OVERCLOCK: 3 and 4 steps, not 4 and 6
+        and #MOD_OVERCLOCK
+        beq :+
+        dey
+        cpy #AUTO_GAP
+        bcc :+
+        dey
+:       cpy auto_cnt
+        bcc volley
+        beq volley
 fw_done:
         rts
 
@@ -1439,8 +1345,7 @@ sh_grid:
         bne sh_fly
         lda a_big,y              ; (a big one: through the list)
         bne sh_fly
-        stz shot_y,x
-        jsr shot_kill
+        jsr kill_shot
         lda #$50                 ; BCD 50
         stz pts_hi
         jsr add_points
@@ -1490,16 +1395,14 @@ fly_hit:
         lda #EV_ARMOUR
         tsb snd_ev
         rts
-:       stz shot_y,x
-        jsr shot_kill
+:       jsr kill_shot
         lda #$02                 ; BCD 200
         sta pts_hi
         lda #$00
         jsr add_points
         jmp drop_mark
 fs_small:
-        stz shot_y,x
-        jsr shot_kill
+        jsr kill_shot
         lda a_y,y
         asl                      ; +200 for a point-blank interception
         lda #$01
@@ -1619,19 +1522,7 @@ shot_kill:
         sta pts_hi               ; links 2, 3 and 4: +100, +200, +300
         lda #0
         jsr add_points
-:       inc chain
-        lda #NOVA_WINDOW+1       ; ship_timers runs later on this step
-        sta nova_t
-        lda chain
-        cmp #NOVA_KILLS
-        bne explode
-        lda #NOVA_TIME+1
-        sta nova_t
-        phx
-        jsr clear_bombs
-        plx
-        lda #EV_NOVA
-        tsb snd_ev
+:       jsr chain_link
 ; Alien Y explodes. Keeps X, Y.
 explode:
         lda #EV_KILL
@@ -1640,6 +1531,51 @@ explode:
         sta a_state,y
         lda #BOOM_T
         sta a_timer,y
+        rts
+
+; One more link: PRIMER doubles the first, a NOVA RUSH every one. The last
+; one: NOVA. Keeps X, Y.
+chain_link:
+        lda chain
+        bne :+
+        lda mods+1
+        and #>MOD_PRIMER
+        beq :+
+        inc chain
+:       lda event
+        cmp #EV_RUSH
+        bne :+
+        inc chain
+:       inc chain
+        lda chain
+        cmp #NOVA_KILLS
+        bcc chain_window
+        lda #NOVA_KILLS
+        sta chain
+        inc novas
+        bne :+
+        dec novas
+:       lda mods+1
+        and #>MOD_AFTERBURN
+        beq :+
+        lda #AFTERBURN_TIME-NOVA_TIME
+:       clc
+        adc #NOVA_TIME+1
+        sta nova_t
+        phx
+        jsr clear_bombs
+        plx
+        lda #EV_NOVA
+        tsb snd_ev
+        rts
+chain_window:
+        lda mods+1
+        and #>MOD_TEMPO
+        beq :+
+        lda #TEMPO_WINDOW-NOVA_WINDOW
+:       clc
+        adc #NOVA_WINDOW+1       ; ship_timers runs later on this step
+        sta nova_t
         rts
 
 ; score += BCD (pts_hi A) * mult, eight digits, saturating; add_points3: plus
@@ -1690,8 +1626,18 @@ drop:   lda level                ; first pack: predictable gold carriers
         bra dr_guard
 dr_random:
         jsr rand8
-        cmp #DROP_RATE
-        bcs dr_done
+        sta tmp
+        lda event                ; GOLD RUSH: every other kill, a coin
+        cmp #EV_GOLD
+        beq dr_gold
+        lda mods
+        and #MOD_LUCKY
+        beq :+
+        lda #LUCKY_RATE-DROP_RATE
+:       clc
+        adc #DROP_RATE-1
+        cmp tmp
+        bcc dr_done
         jsr rand8                ; the kind from the high byte: the low one
         lda prng_hi              ; is the first draw shifted (bug hunt:
         and #63                  ; only coins and S ever dropped)
@@ -1699,6 +1645,14 @@ dr_random:
         tay
         lda drop_table,y
         ply
+        bra dr_guard
+dr_gold:
+        lda tmp
+        bmi dr_done
+        jsr rand8
+        lda prng_hi
+        and #1                   ; K_C10 or K_C50
+.assert K_C10 = 0 && K_C50 = 1, error, "GOLD RUSH coins"
 dr_guard:
         pha                      ; guard: an object from an alien below
         lda a_y,y                ; row 184 would be drawn past row 191 (into
@@ -1789,17 +1743,26 @@ take_tab:
 .assert (* - take_tab) / 2 = NKIND, error, "one effect per kind"
 tk_c10: lda #$10
         ldy #$00
-        bra credit
+        bra coin
 tk_c50: lda #$50
         ldy #$00
-        bra credit
+        bra coin
 tk_c100:
         lda #$00
         ldy #$01
-        bra credit
+        bra coin
 tk_c200:
         lda #$00
         ldy #$02
+coin:   sta tmp                  ; MIDAS: paid twice
+        lda mods
+        and #MOD_MIDAS
+        beq :+
+        lda tmp
+        phy
+        jsr credit
+        ply
+:       lda tmp
 credit: sed                      ; credits += BCD (Y A), at most 9999
         clc
         adc credits
@@ -1939,6 +1902,35 @@ tk_dark:
         lda #1
         sta mark_dark
         rts
+; Lot 11, Warblade: the Meteor Storm icon ends the level at once (not a
+; boss level: the storm waits for its end there).
+tk_meteor:
+        lda #1
+        sta subgame
+        lda lkind
+        cmp #LK_BOSS
+        beq :++
+        ldx #NALIENS-1
+:       stz a_state,x
+        dex
+        bpl :-
+        lda #ROWS
+        sta entry_w
+        jmp meteor_over
+:       rts
+tk_p1k: lda #$10                 ; Meteor Storm's point tabs
+        bra :+
+tk_p5k: lda #$50
+        bra :+
+tk_p10k:
+        lda #$00
+        ldx #$01
+        stx pts_top
+        bra :++
+:       stz pts_top
+:       sta pts_hi
+        lda #0
+        jmp add_points3
 tk_memory:                       ; sub-games (lot 8; the storm: storm.s)
         lda #2
         sta subgame
@@ -1964,7 +1956,7 @@ hit_bomb:
         sec
         sbc #SHIP_HIT_X0
         cmp #SHIP_HIT_X1-SHIP_HIT_X0+1
-        bcs hb_next
+        bcs hb_beside
         tay
         lda e_y,x
         cmp bomb_first,y
@@ -1980,6 +1972,16 @@ hit_bomb:
         lda #EV_ARMOUR
         tsb snd_ev
         rts
+hb_beside:                       ; lot 14: crossing the ship's top row within
+        adc #SHIP_HIT_X0-GRAZE_X0-1 ; three cells (carry set): grazed
+        cmp #GRAZE_X1-GRAZE_X0+1
+        bcs hb_next
+        lda e_y,x
+        sec
+        sbc #SHIP_Y
+        cmp bomb_dy
+        bcs hb_next
+        jsr graze
 hb_next:
         dex
         bpl hit_bomb
@@ -2233,6 +2235,7 @@ en_flip:
         lda stage_routes,y
         clc
         adc entry_w
+        adc route                ; (a remixed run's)
         and #3
         tay
         lda entry_lo,y

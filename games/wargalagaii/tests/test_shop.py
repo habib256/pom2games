@@ -48,7 +48,7 @@ def to_bcd(v):
 def scene(disk, L, name, credits, inputs, pokes=(), mockingboard=False, joystick=False):
     """inputs: a2shot keys ('\\r', '\\>', '\\<', '\\e') or ('joy', y) /
     ('btn',): played one by one. The model replays them on the cursor."""
-    steps = [L.until('main', 3000), L.poke('front_skip', 1), L.poke('start_level', 3), L.until('game_tick', 3000)]
+    steps = [L.until('main', 3000), L.poke('front_skip', 1), L.poke('start_level', 3), L.until('game_tick', 3000), L.poke('drafted', 1)]
     c = to_bcd(credits)
     steps += [L.poke('credits', c & 255), L.poke('credits', c >> 8, 1)]
     steps += [L.poke(n, v) for n, v in pokes]
@@ -102,7 +102,7 @@ def speaker_music(disk, L):
     (an eighth, ~0.20 s), and the keys still answer."""
     import re
     sl = L['sh_sl']
-    steps = [L.until('main', 3000), L.poke('front_skip', 1), L.poke('start_level', 3), L.until('game_tick', 3000),
+    steps = [L.until('main', 3000), L.poke('front_skip', 1), L.poke('start_level', 3), L.until('game_tick', 3000), L.poke('drafted', 1),
              L.poke('credits', 0), L.poke('credits', 0x10, 1)]
     for _ in range(40):
         steps += [L.poke('invul_t', 60), 'wait:40']
@@ -123,7 +123,7 @@ def stick_still(disk, L):
     """The stick centred in the shop, the card's music playing: the cursor
     stays (a music tick inside PREAD once stepped it down now and then)."""
     steps = [L.until('main', 3000), L.poke('front_skip', 1), L.poke('start_level', 3),
-             L.until('game_tick', 3000), L.poke('credits', 0), L.poke('credits', 5, 1), 'key:\t', 'wait:4']
+             L.until('game_tick', 3000), L.poke('drafted', 1), L.poke('credits', 0), L.poke('credits', 5, 1), 'key:\t', 'wait:4']
     for _ in range(40):
         steps += [L.poke('invul_t', 60), 'wait:40']
     steps += [L.until('sh_loop', 3000), 'joy:0,0', 'wait:600', L.until('sh_loop', 60), L.peek('sh_cur')]
@@ -135,7 +135,7 @@ def stick_still(disk, L):
 
 def no_shop(disk, L):
     """Under 50 credits: no shop, the next level at once."""
-    steps = [L.until('main', 3000), L.poke('front_skip', 1), L.poke('start_level', 3), L.until('game_tick', 3000),
+    steps = [L.until('main', 3000), L.poke('front_skip', 1), L.poke('start_level', 3), L.until('game_tick', 3000), L.poke('drafted', 1),
              L.poke('credits', 0x49), L.poke('credits', 0, 1)]
     for _ in range(40):
         steps += [L.poke('invul_t', 60), 'wait:40']

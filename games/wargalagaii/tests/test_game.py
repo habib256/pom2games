@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT.parent / 'dev/tools'))
 sys.path.insert(0, str(GAME / 'tools'))
 import a2test
 from block import Block
-from boot import boot
+from boot import boot, launch
 import hud as hud_py
 import model
 import sound
@@ -96,6 +96,8 @@ def model_invariants(games=30, steps=3000):
             g.ship_c = min(under[0], M.SHIP_MAX)
         g.invul_t = 50
         g.step(0, False, False)
+        if g.draft:                      # (a boss gives a module: test_builds)
+            g.draft_exit()
         if g.level != 24:
             break
     assert g.level == 25 and g.credits >= 200, ('the boss coin', g.credits)
@@ -293,7 +295,7 @@ def game_over(disk, L):
     # Check both HUD pages and the restart state in the same long run.
     r = a2test.run(disk, [*boot(L), L.peek('ram_unit'), L.peek('zp_save', 80), 'peek:0:256', wait_end,
                           L.peek('game_over'), L.peek('lives'), L.peek('msg_drawn', 2),
-                          L.peek('hud_seen', 2 * HUD_N), L.peek('over_wait'), *skip_bonuses(L), 'key: ', 'wait:30',
+                          L.peek('hud_seen', 2 * HUD_N), L.peek('over_wait'), *skip_bonuses(L), 'key: ', *launch(L), 'wait:30',
                           L.peek('game_over'), L.peek('lives'), L.peek('score', 4),
                           L.peek('msg_drawn', 2), 'wait:30', L.peek('_a2_vbl_mode'),
                           L.peek('ram_unit'), L.peek('zp_save', 80)], iie=True, timeout=900)
@@ -361,6 +363,8 @@ def level_oracle(disk, L, start, count=3000, every=5, seed=5, cheats=(), later=N
             sim.step(move, True, True)
             if sim.station:              # noshop: closed at once (lot 8)
                 sim.station_exit()
+            if sim.draft:
+                sim.draft_exit()
             if sim.shop:                 # noshop: closed at once
                 sim.shop_exit()
             k += 1
@@ -375,6 +379,8 @@ def level_oracle(disk, L, start, count=3000, every=5, seed=5, cheats=(), later=N
         game.step(move, True, True)
         if game.station:
             game.station_exit()
+        if game.draft:
+            game.draft_exit()
         if game.shop:
             game.shop_exit()
         states.update(game.a_state)
@@ -448,7 +454,7 @@ def bonus_effects(disk, L):
     assert not missing, ('kinds never taken', missing)
     unnamed = set(range(len(model.PICK_TEXT))) - named - {model.K['skull']}   # (a skull: its malus)
     unnamed -= set(range(model.PM_MEGA, model.PM_CLEAN))  # storm prizes: test_subgames
-    unnamed.discard(model.PM_CLEAN)                       # level reward: clean_clear
+    unnamed -= {model.PM_CLEAN, model.PM_CLEAN5}          # level rewards: clean_clear, test_builds
     assert not unnamed, ('pickup texts never shown', [model.PICK_TEXT[m] for m in unnamed])
     assert peak[:3] == [model.S_MAX, model.B_MAX, model.T_MAX] and peak[3] == 5, peak
     print(f'PASS bonus effects: all {len(names)} kinds taken ({sum(taken.values())} pickups), gauges '
@@ -730,8 +736,11 @@ def malformed_aux(build, L):
     """Reject wrong-sized auxiliary images before copying beyond AUX_ALL."""
     import tempfile
     original = (build / 'WG2.AUX').read_bytes()
-    end = L['PT3_LOC'] + len(original)
+    # The image ends where the auxiliary RAM does ($C000): the guard is its
+    # last 64 bytes. An oversized last chunk is refused before it is stored.
     guard = bytes([0x5A]) * 64
+    end = 0xC000 - len(guard)
+    assert len(original) == 0xC000 - 0x0800
     cases = [('empty', b''), ('short', original[:-1]),
              ('one extra byte', original + b'\xA5'),
              ('extra chunk', original + bytes([0xA5]) * 8192)]
@@ -747,7 +756,7 @@ def malformed_aux(build, L):
                       'poke:C003:0', f'peek:{end:04X}:{len(guard)}', 'poke:C002:0',
                       'wait:30', 'peek:400:1024', 'key: ', 'wait:300', 'peek:400:1024']
             result = a2test.run(disk, steps, iie=True)
-            assert result.mem(end, len(guard)) == guard, (name, 'auxiliary range overrun')
+            assert name == 'short' or result.mem(end, len(guard)) == guard, (name, 'stored before it was refused')
             assert result.mem(0xBF58, 24, 0) == result.mem(0xBF58, 24, 1), (name, 'bitmap')
             assert 'WG2.AUX: LOAD ERROR' in text(result, 0), name
             assert 'BITSY' in text(result, 1), (name, 'return to ProDOS')
@@ -982,7 +991,7 @@ def early_boss(disk, L):
     for _ in model.BURSTS:
         steps += [L.peek('a_state', model.NALIENS), L.peek('a_x', 4), L.peek('a_y', 4)]
         steps += [L.until('logic_step', 12), L.until('logic_done', 12)] * model.BOOM_T
-    steps += [L.peek('a_state', model.NALIENS), 'wait:600', L.peek('level')]
+    steps += [L.peek('a_state', model.NALIENS), L.poke('drafted', 1), 'wait:600', L.peek('level')]
     r = a2test.run(disk, steps, iie=True)
     assert not r.mem(L['boss_hp'], 1)[0]
     for k, group in enumerate(model.BURSTS):

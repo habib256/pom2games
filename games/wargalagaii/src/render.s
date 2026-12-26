@@ -388,12 +388,24 @@ render:
         jsr boss_erase
         jsr ufo_erase
         jsr ship_choose
-        jsr st_erase             ; ship_erase, the storm's gauge (storm.s)
+        lda ovl_in               ; storm.s: ship_erase and its gauge
+        cmp #>STORM_OVL
+        bne :+
+        jsr st_erase
+        bra :++
+:       jsr ship_erase
+:
         jsr aliens_pass
         jsr form_draw
         jsr boss_draw            ; (STA: before the flying things)
         jsr msg_draw
+        lda ovl_in
+        cmp #>STORM_OVL
+        bne :+
         jsr st_draw              ; ship_draw, the storm's gauge and bar
+        bra :++
+:       jsr ship_draw
+:
         jsr movers_draw
         jsr ufo_draw
         jsr shots_draw
@@ -412,84 +424,6 @@ render_done:
         rts
 
 ; ---------------------------------------------------------------------------
-; Draw once per page, after every sprite. Left and right brackets pulse
-; on the frozen field. The next game always starts with render_init.
-.pushseg
-.data
-over_lines:
-        .byte " ================ "
-        .byte "    GAME OVER     "
-        .byte "                  "
-        .byte " SCORE   00000000 "
-        .byte " LEVEL            "
-        .byte "                  "
-        .byte "    R   RETRY     "
-        .byte "   ESC  MENU      "
-        .byte " ================ "
-.assert * - over_lines = 9*18, error, "retry panel"
-.popseg
-over_draw:
-        ldx #7
-:       lda hud_buf,x
-        sta over_lines+3*18+9,x
-        dex
-        bpl :-
-        lda level
-        jsr level_digits
-        ldy #4
-:       lda #' '
-        cpx #$FF
-        beq :+
-        lda lvl_digits,x
-        dex
-:       sta over_lines+4*18+12,y
-        dey
-        bpl :--
-        lda #64
-        sta r_row
-        ldy #0
-@row:   lda #11
-        sta col
-@letter:
-        phy
-        lda over_lines,y
-        ldx r_row
-        jsr glyph
-        jsr _a2_vbl_scan
-        ply
-        iny
-        inc col
-        lda col
-        cmp #29
-        bcc @letter
-        lda r_row
-        clc
-        adc #8
-        sta r_row
-        cpy #9*18
-        bcc @row
-over_pulse:
-        lda #13
-        sta col
-        lda over_wait
-        and #16
-        beq :+
-        lda #' '
-        bra :++
-:       lda #'>'
-:       ldx #112
-        jsr glyph
-        lda #26
-        sta col
-        lda over_wait
-        and #16
-        beq :+
-        lda #' '
-        bra :++
-:       lda #'<'
-:       ldx #112
-        jmp glyph
-
 ; Shots: one byte wide, SHOT_H rows of the same pattern, EOR both ways.
 shots_erase:
         lda pg10
@@ -950,8 +884,19 @@ msg_draw:
         bra md_id
 md_demo:
         lda demo
-        beq md_id
+        beq :+
         lda #4
+        bra md_id
+:       lda event                ; lot 14: the event's name as the level opens
+        beq md_id
+        lda level_t+1
+        bne :+
+        lda level_t
+        cmp #EVENT_T
+        bcs :+
+        lda #5
+        bra md_id
+:       lda #0
 md_id:  ldy page
         cmp msg_drawn,y
         jeq md_none
@@ -975,7 +920,11 @@ md_char:
 :       sta msg_text,x
         dex
         bpl md_char
-        cpy #2
+        cpy #5
+        bne :+
+        jsr event_msg
+        jmp md_put
+:       cpy #2
         jne md_put
         lda practice
         beq md_level
@@ -1368,16 +1317,15 @@ hk_store:
         jsr storm_keys           ; Meteor Storm: its percentage (storm.s)
         bra hk_hi
 hk_combat:
-        lda chain                ; 0..3 kills, 4..6 for 1..3 s of NOVA
+        lda chain                ; 0..3 kills, 4..8 for 1..5 s of NOVA
         cmp #NOVA_KILLS
         bne hk_warn
         ldx nova_t
-        cpx #31
+.repeat 4, I
+        cpx #31+30*I             ; (AFTERBURN: up to 5 s)
         bcc hk_warn
         inc a
-        cpx #61
-        bcc hk_warn
-        inc a
+.endrepeat
 hk_warn:
         ldx boss_hp
         beq :+

@@ -25,7 +25,7 @@ MT_MISS    = 5                  ; both face down again (m_miss: the first)
 MEM_SHOW   = 30                 ; ticks two different cards stay shown
 MEM_FLAG_T = 45                 ; ticks the skull stays shown
 
-.segment "SHOP"
+.segment "STATION"               ; (draft.s takes its place, lot 14)
 ; --- the rules (tools/model.py) --------------------------------------------
 ; The grid of round m_round (the last size once past it): a kind drawn for
 ; each pair, the skull, shuffled (Fisher-Yates: j = rand8 mod (i + 1)).

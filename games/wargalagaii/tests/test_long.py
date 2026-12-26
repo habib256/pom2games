@@ -21,11 +21,15 @@ sys.path.insert(0, str(GAME / 'tools'))
 import a2test
 from boot import boot
 import autopilot
+import model as M
 import test_game
 
 # The trajectory depends on the very first shot. Pool the same three
 # starts for each scene, and hold both sound configurations to 5%.
 LATE_MAX = 0.05
+# All twelve modules at once (lot 14) put more on the screen: more pickups,
+# more explosions a second. 5.0-5.6 % measured at level 97 with the music.
+LATE_MODULES = 0.07
 OFFSETS = (300, 304, 308)  # refreshes before the measure
 WORST = ((96, 'level 97: 7 divers, fastest bombs'), (24, 'boss of level 25'),
          (99, 'boss of level 100'))
@@ -42,12 +46,12 @@ def autopilots():
         print(f'PASS autopilot: level {level} finished in {steps} steps, {lives} lives left')
 
 
-def worst(disk, L, start, why, frames, mockingboard=False):
+def worst(disk, L, start, why, frames, mockingboard=False, mods=0):
     late = count = 0
     for offset in OFFSETS:
         steps = [L.until('main', 3000), L.poke('front_skip', 1), L.poke('start_level', start),
                  L.until('game_tick', 3000), L.poke('weapon', 2), L.poke('shot_limit', 10), L.poke('noshop', 1),
-                 f'wait:{offset}']
+                 L.poke('mods', mods & 255), L.poke('mods', mods >> 8, 1), f'wait:{offset}']
         steps += [L.peek('late_count', 2), L.peek('frame_count', 2)]
         for k in range(frames // 20):
             steps += [L.poke('invul_t', 60), L.poke('fire_held', 0x80), L.poke('autofire_t', 255),
@@ -56,8 +60,8 @@ def worst(disk, L, start, why, frames, mockingboard=False):
         r = a2test.run(disk, steps, iie=True, mockingboard=mockingboard, timeout=1200)
         late += word(r.mem(L['late_count'], 2, 1)) - word(r.mem(L['late_count'], 2, 0))
         count += word(r.mem(L['frame_count'], 2, 1)) - word(r.mem(L['frame_count'], 2, 0))
-    why += ', Mockingboard' if mockingboard else ''
-    assert 0 < count and 0 <= late <= LATE_MAX * count, f'{why}: {late} late frames out of {count}'
+    why += (', all the modules' if mods else '') + (', Mockingboard' if mockingboard else '')
+    assert 0 < count and 0 <= late <= (LATE_MODULES if mods else LATE_MAX) * count, f'{why}: {late} late frames out of {count}'
     print(f'PASS worst level, {why}: {late} late frames out of {count} ({len(OFFSETS)} starts)')
 
 
@@ -113,6 +117,7 @@ def main():
         stick_response(a.disk, L, mockingboard)
         for start, why in WORST:
             worst(a.disk, L, start, why, a.frames, mockingboard)
+            worst(a.disk, L, start, why, a.frames, mockingboard, M.MODS_ALL)
 
 
 if __name__ == '__main__':

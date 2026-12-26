@@ -12,7 +12,8 @@
 ; menu).
 ;
 ; All four modes are available immediately. HIGHSCORES byte 2:
-; bit 0 joystick, bits 1-2 legacy flags, bits 3-4 chosen mode.
+; bit 0 joystick, bits 1-2 legacy flags, bits 3-4 chosen mode, bits 5-6
+; the ship (titlex.s: the ships, the medals, the help).
 ;
 ; HIGHSCORES stores 8 entries per mode (tools/records.py). Read once,
 ; written after a new record or a change in controls or mode. A missing
@@ -26,11 +27,13 @@ FR_HELP    = 2
 FR_ENTRY   = 3
 FR_BONUS   = 4                   ; lot 10: GAME BONUSES (after a game)
 FR_ITEMS   = 5                   ; three illustrated pages, B cycles them
+FR_MEDALS  = 8                   ; titlex.s
 REC_N      = 8                   ; tools/records.py
 REC_ENTRY  = 8
 REC_BOARD  = REC_N * REC_ENTRY
-REC_SIZE   = 3 + 4 * REC_BOARD
-REC_VERSION = 3
+REC_MEDALS = 3 + 4 * REC_BOARD   ; two bytes (lot 14)
+REC_SIZE   = REC_MEDALS + 2
+REC_VERSION = 4
 FR_SET     = 2                   ; settings byte: controls, modes
 FR_TABLE_LINE = 13
 FR_NAME_COL = 26                 ; initials on the entry panel
@@ -83,7 +86,10 @@ front_main:
         pla
 fr_go:  jsr fr_show
 fr_loop:
-        jsr sh_tick              ; ~1/30 s
+        inc frame_count          ; (new_game's seed)
+        bne :+
+        inc frame_count+1
+:       jsr sh_tick              ; ~1/30 s
         jsr sound_frame
         jsr fr_input
         bne fr_key
@@ -108,6 +114,8 @@ fr_demo:
 fr_key: ldx fr_panel
         cmp #'B'
         jeq fr_book
+        cmp #'T'
+        beq fr_medals
         cpx #FR_MENU
         bne fr_other
         cmp #'1'
@@ -136,12 +144,17 @@ fr_key: ldx fr_panel
         beq fr_sound
         cmp #'M'
         jeq fr_mode
+        cmp #'V'
+        jeq sp_next
         cmp #'H'
         beq fr_help
         cmp #'?'
         bne fr_menu              ; (another key: the idle time again)
 fr_help:
         lda #FR_HELP
+        jmp fr_go
+fr_medals:
+        lda #FR_MEDALS
         jmp fr_go
 fr_other:                        ; scores, help: play, or back to the menu
         cmp #KEY_RETURN
@@ -205,7 +218,9 @@ fr_upper:
 fi_none:
         lda #0
         rts
-fi_btn: bit $C010                ; every key up: no more lock
+fi_btn: lda fr_lock              ; every key up: no more lock ($C010 only read
+        beq :+                   ; then: it clears the strobe of a key struck
+        bit $C010                ; since $C000 was read)
         bmi :+
         stz fr_lock
 :       lda $C061                ; button 0 / open apple: a new press
@@ -240,7 +255,10 @@ fr_bonuses:
         jsr sh_bcd
         lda credits
         jsr sh_bcd_last
-:       lda credits
+:       lda retry
+        cmp #'C'                 ; C takes the credits along: paid once, when
+        beq fb_rank              ; the run ends
+        lda credits
         sta fb_val
         lda credits+1
         sta fb_val+1
@@ -252,6 +270,7 @@ fr_bonuses:
         dex
         bne :-
         jsr fb_line
+fb_rank:
         lda retry
         bne :+
         lda #14*8                ; rank x 10 000
@@ -316,8 +335,10 @@ fr_bonuses:
         lda #19*8
         sta sh_row
         jsr fb_show
+        jsr md_check             ; (titlex.s: the medals, on the final score)
         lda retry
         bne fb_done
+        jsr md_tell
 fb_wait:
         jsr sh_tick              ; ~1/30 s
         jsr sound_frame
@@ -394,6 +415,8 @@ fr_show:
         sta fr_panel
         jsr fr_clear
         ldx fr_panel
+        cpx #FR_MEDALS
+        jeq md_show
         cpx #FR_ITEMS
         jcs fr_items
         lda fr_txt_lo,x
@@ -528,7 +551,8 @@ fr_menu_vars:
         lda #20*8
         sta sh_row
         ldx #0
-        jmp fr_entry
+        jsr fr_entry
+        jmp sp_draw
 
 fr_mode_name:
         jsr fr_modes
@@ -712,6 +736,9 @@ rn_found:
         sta fr_name+2
         jsr rn_first
         jsr sh_init_stick
+        lda $C010                ; R or C still held is no initial
+        and #$80
+        sta fr_lock
 rn_draw:
         lda #<FR_ENTRY_T         ; (nobody there: counted from the last change)
         sta fr_t
@@ -743,7 +770,12 @@ rn_loop:
         jeq rn_done
         lda $C000
         bmi rn_key
-        jsr sh_stick             ; joystick mode: 1 up, 2 down, 3 button
+        lda fr_lock
+        beq :+
+        bit $C010
+        bmi :+
+        stz fr_lock
+:       jsr sh_stick             ; joystick mode: 1 up, 2 down, 3 button
         beq rn_loop
         ldx fr_pos
         cmp #3
@@ -769,8 +801,10 @@ rn_next_letter:
         cpx #3
         beq rn_done
         jsr rn_first
-        bra rn_draw
+        jmp rn_draw
 rn_key: bit $C010
+        bit fr_lock
+        bmi rn_loop
         and #$7F
         jsr fr_upper
         cmp #KEY_RETURN
@@ -783,7 +817,7 @@ rn_key: bit $C010
         cmp #'.'                 ; letters, digits and . are initials
         beq :+
         cmp #'0'
-        bcc rn_loop
+        jcc rn_loop
         cmp #'9'+1
         bcc :+
         cmp #'A'
@@ -896,11 +930,22 @@ rec_load:
         jcs rl_default
         lda rec_buf
         cmp #'W'
-        bne rl_default
+        jne rl_default
         lda rec_buf+1
         cmp #REC_VERSION
         beq @current
+        cmp #3                   ; version 3: no medals yet
+        bne :+
         ldx pf_got+1
+        cpx #>REC_MEDALS
+        bne rl_default
+        ldx pf_got
+        cpx #<REC_MEDALS
+        bne rl_default
+        inc rec_buf+1
+        jsr rl_bare
+        bra rl_set
+:       ldx pf_got+1
         bne rl_default
         ldx pf_got
         cmp #2
@@ -968,7 +1013,12 @@ rl_fill:                         ; v1/v2 entries stay with the selected mode
 .endrepeat
         dex
         bpl :-
+        jsr rl_bare
         bra rl_set
+rl_bare:
+        stz rec_buf+REC_MEDALS
+        stz rec_buf+REC_MEDALS+1
+        rts
 
 ; Written if it changed (a record, the controls). A failure: a message on
 ; the panel's last line for ~2 s.
@@ -1102,32 +1152,17 @@ practice_levels: .byte 24, 49, 74, 99
 fr_menu_txt:
         .byte 12, 6, "RETURN OR FIRE TO PLAY", 0
         .byte 13, 6, "1-4  BOSS PRACTICE  25/50/75/100", 0
-        .byte 14, 9, "J  CONTROLS", 0
-        .byte 15, 9, "S  MUSIC", 0
-        .byte 16, 9, "M  MODE", 0
-        .byte 19, 4, "A AUTO FIRE   R RETRY AFTER LOSS", 0
-        .byte 17, 9, "H  HELP      B  BONUSES", 0
-        .byte 18, 9, "ESC  QUIT", 0
+        .byte 14, 6, "J    CONTROLS", 0
+        .byte 15, 6, "S    MUSIC", 0
+        .byte 16, 6, "M    MODE", 0
+        .byte 17, 6, "V    SHIP", 0
+        .byte 19, 6, "H HELP   B BONUSES   T MEDALS", 0
         .byte 20, 4, "TOP", 0
+        .byte 21, 6, "A IN PLAY: AUTO FIRE  ESC QUIT", 0
         .byte 23, 6, "VERHILLE ARNAUD 2026  GPL-3", 0
         .byte $FF
 fr_scores_txt:
         .byte 11, 10, "HIGH SCORES", 0
-        .byte $FF
-fr_help_txt:
-        .byte 11, 2, "<- -> OR J L MOVE, Z X FINE AIM", 0
-        .byte 12, 2, "SPACE, APPLE, BUTTON     FIRE", 0
-        .byte 13, 2, "HOLD TO FIRE IN EASY OR WITH AUTO", 0
-        .byte 14, 2, "4 FAST KILLS FOR NOVA, HOLD FIRE", 0
-        .byte 15, 2, " S SPEED, B BULLETS, T TIME", 0
-        .byte 16, 2, " E X T R A: AN EXTRA LIFE", 0
-        .byte 17, 2, " ROCK, ? CARD: A SUB-GAME NEXT", 0
-        .byte 18, 2, "SHOP EVERY 4 LEVELS, BOSS EVERY 25", 0
-        .byte 19, 2, "BREAK ITS SIDE GUNS OR HIT THE CORE", 0
-        .byte 20, 2, "A AUTO ON/OFF, R RETRY AT GAME OVER", 0
-        .byte 21, 2, "P OR BUTTON 1    PAUSE / RESUME", 0
-        .byte 22, 2, "S MUSIC, TAB CONTROLS, ESC TITLE", 0
-        .byte 23, 2, "STICK HALF WAY FOR FINE AIM", 0
         .byte $FF
 fr_entry_txt:
         .byte 12, 14, "NEW RECORD!", 0

@@ -10,6 +10,8 @@ HIGHSCORES (ProDOS BIN, REC_SIZE bytes), as src/front.s reads and writes it:
   3..   Four 64-byte boards in menu order starting with the selected mode.
         Each contains eight initials (3 ASCII), score (4 BCD bytes, low
         first), level reached (1..255) entries, best first.
+  259   the medals won (tools/model.py MEDALS), medal 0 in bit 0; 2 bytes
+  Bits 5-6 of the settings: the ship. Version 3 has no medals.
   Version 2 has one board. Version 1 has one board of 7-byte entries,
   3 score bytes and zero padding to 64 bytes. Both belong to the saved mode.
 
@@ -24,8 +26,9 @@ import sys
 REC_N = 8
 REC_ENTRY = 8
 BOARD_SIZE = REC_N * REC_ENTRY
-REC_SIZE = 3 + 4 * BOARD_SIZE
-REC_VERSION = 3
+REC_MEDALS = 3 + 4 * BOARD_SIZE
+REC_SIZE = REC_MEDALS + 2
+REC_VERSION = 4
 DEFAULTS = [('WAR', 50000, 10), ('GAL', 40000, 8), ('AGA', 30000, 6), ('POM', 20000, 5),
             ('APL', 15000, 4), ('HGR', 10000, 3), ('ZAP', 5000, 2), ('ACE', 2000, 1)]
 
@@ -39,7 +42,7 @@ def unbcd(b):
     return int(b[::-1].hex())
 
 
-def encode(table, joy=0, others=None):
+def encode(table, joy=0, others=None, medals=0):
     """Selected board first, followed by the other three in cycling order."""
     boards = [table, *(others if others is not None else [DEFAULTS] * 3)]
     assert len(boards) == 4
@@ -48,19 +51,24 @@ def encode(table, joy=0, others=None):
         assert len(board) == REC_N
         for name, score, level in board:
             out += name.encode() + bcd(score) + bytes([level])
+    out += medals.to_bytes(2, 'little')
     assert len(out) == REC_SIZE
     return out
 
 
+def medals(data):
+    return int.from_bytes(data[REC_MEDALS:REC_SIZE], 'little')
+
+
 def decode_all(data):
     """Return all boards in EASY..ACE order and the packed settings."""
-    sizes = {1: 64, 2: 3 + BOARD_SIZE, REC_VERSION: REC_SIZE}
+    sizes = {1: 64, 2: 3 + BOARD_SIZE, 3: REC_MEDALS, REC_VERSION: REC_SIZE}
     if len(data) < 3 or data[0] != ord('W') or sizes.get(data[1]) != len(data):
         raise ValueError('bad HIGHSCORES version or length')
     stride = 7 if data[1] == 1 else REC_ENTRY
     selected = data[2] >> 3 & 3
     boards = [list(DEFAULTS) for _ in range(4)]
-    for offset in range(4 if data[1] == REC_VERSION else 1):
+    for offset in range(4 if data[1] >= 3 else 1):
         table = []
         start = 3 + BOARD_SIZE * offset
         for k in range(REC_N):

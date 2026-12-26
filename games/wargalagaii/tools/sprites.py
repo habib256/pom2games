@@ -495,7 +495,7 @@ def emit():
     out.append(f'ALIEN_CELLS = {len(SMALL[0][1][0])}')
     out.append(f'ALIEN_TABLE = {ALIEN_TABLE}          ; bytes: 7 shifts x 2 frames x rows x width')
     out.append(f'NCOMBOS = {len(SMALL) * len(TINTS)}')
-    out.append('AUX_BASE = $1000              ; aux memory: WG2.AUX (the PT3 score first)')
+    out.append('AUX_BASE = $0800              ; aux memory: WG2.AUX (combat.s first, the PT3 score at $1000)')
     out.append('AUX_PACKS = $3000             ; the alien packs (2026-10-30: were at $2000)')
     out.append(f'BIG_W = {BIG_BYTES}')
     out.append(f'BIG_TABLE = {BIG_TABLE}')

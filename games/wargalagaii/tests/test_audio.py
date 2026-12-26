@@ -21,7 +21,7 @@ GAME = ROOT / 'wargalagaii'
 sys.path.insert(0, str(ROOT.parent / 'dev/tools'))
 sys.path.insert(0, str(GAME / 'tools'))
 import a2test
-from boot import boot
+from boot import boot, launch
 import pt3
 import sound
 
@@ -282,7 +282,7 @@ def loading(disk, L):
              L.peek('mus_ticks'), L.until('start_clocks', 300), L.peek('mus_ticks'),
              f'watch:{ack:04X}', 'storewatch:C400:C4FF', L.until('fr_loop', 300), 'wait:90',
              'key:1', L.until('game_tick', 600), 'wait:96', 'key:\\e', L.until('front_main', 600),
-             L.until('fr_loop', 300), 'wait:30', 'key:J', 'wait:26', 'key: ', L.until('game_tick', 600),
+             L.until('fr_loop', 300), 'wait:30', 'key:J', 'wait:26', 'key: ', *launch(L),
              L.peek('music_on'), L.peek('rec_err'), 'wait:90']
     r = a2test.run(disk, steps, iie=True, mockingboard=True, timeout=900)
     assert r.mem(L['mus_ticks'], 1) == r.mem(L['mus_ticks'], 1, 1) == b'\0'
@@ -308,7 +308,7 @@ def resume(disk, L):
         assert r.mem(L[key], 1) == r.mem(L[key], 1, 1) != b'\0', key
     assert r.mem(L['sh_ev'], 1, 2) > r.mem(L['sh_ev'], 1)
     steps = [*menu, 'key:S', 'wait:25', 'key:J', 'wait:25', 'storewatch:C400:C47F',
-             'key: ', L.until('game_tick', 600), L.peek('rec_err'), L.peek('rec_dirty'),
+             'key: ', *launch(L), L.peek('rec_err'), L.peek('rec_dirty'),
              'wait:70', L.until('game_tick', 10), L.peek('music_on'), 'unstorewatch',
              'key:S', 'wait:20', L.until('game_tick', 10), L.peek('music_on')]
     r = a2test.run(disk, steps, iie=True, mockingboard=True, timeout=600)
