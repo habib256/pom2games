@@ -1,5 +1,15 @@
 # WARGALAGA II — history
 
+## Lot 17: the 35 pickups redrawn (2026-12-27)
+
+- Nearly every pickup was a disc in one colour with a small sign inside.
+  Each family now has its own outline: a coin, a pile, banknotes and a bag;
+  lightning, cartridges and an hourglass for the gauges; one, two or three
+  shots leaving a gun and a sight for auto fire; tall white EXTRA letters;
+  large X2 and X5; rank marks in six colours; cut stones for the points.
+- A drawing may now mix the four HGR colours. Still 7 x 13 cells and 26
+  bytes a pickup, with the same drawing code: no memory and no time spent.
+
 ## Lot 16: dives of their own for each pack (2026-12-27)
 
 - **Dives.** The 100 levels shared four dives. Each of the 25 packs now has

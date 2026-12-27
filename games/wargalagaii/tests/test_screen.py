@@ -215,7 +215,7 @@ def expected(st, T, glyphs):
         if st['shot_y'][k]:
             c = st['shot_c'][k]
             put(T['shot'][c % 7], cell_byte(c), st['shot_y'][k], 'eor')
-    icons = [sprites.icon_bytes(k) for k in range(len(sprites.ICON_SHAPES))]
+    icons = [sprites.icon_bytes(k) for k in range(len(sprites.ICONS))]
     for k in range(M.N_OBJ):
         if st['obj_y'][k]:
             put(icons[st['obj_kind'][k]], M.FIELD_COL + 2 * st['obj_k'][k], st['obj_y'][k], 'eor')

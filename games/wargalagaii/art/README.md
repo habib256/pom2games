@@ -33,7 +33,8 @@ Les planches [vaisseau et ennemis](fleet.png) et [bonus](loot.png)
 ont été créées avec ImageGen le 25 décembre 2026. Les dessins ont
 été repris cellule par cellule dans [sprites.py](../tools/sprites.py)
 pour garder les encoches des ailes, les deux poses de chaque espèce
-et la lisibilité des lettres. Le [résultat sur une page HGR](../screenshots/fleet.png)
+et la lisibilité des lettres. Les 35 bonus ont été redessinés à la main
+le 27 décembre 2026, sans suivre cette planche. Le [résultat sur une page HGR](../screenshots/fleet.png)
 réunit les formes du vaisseau et les 35 icônes de 7 cellules sur 13 lignes.
 Au titre, **B** ouvre le guide illustré.
 
