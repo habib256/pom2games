@@ -271,7 +271,7 @@ BOSS_WIDTH = len(fleet.BOSSES[0][1][0])
 
 # The 35 falling items (redrawn 2026-12-27), in model.KINDS order: 7 x 13
 # cells of two dots, two HGR bytes a line. Every family has its own outline:
-# money, gauges, guns, protections, letters, multipliers, medals, games, gems.
+# money, gauges, guns, protections, letters, multipliers, winged digits, games, gems.
 # V G B O = violet, green, blue, orange, W white, . unlit; a line of 14 # and .
 # gives its dots one by one. Violet and green, or blue and orange, can meet
 # in a byte (its palette bit), the four colours on a line: no runtime work.
@@ -303,18 +303,12 @@ def times(digit, ink):
     return [f'{a}.{b}' for a, b in zip(x, rows)] + ['.......'] + [ink * 7]
 
 
-def medal(digit, top, low, ribbon):
-    """A rank mark: its own colour, the digit cut out."""
-    out = [row.replace('R', ribbon) for row in ('RRRRRRR', '.RRRRR.', '.RRRRR.', '..RRR..')]
-    for y, width in enumerate((3, 5, 7, 7, 7, 7, 7, 5, 3)):
-        out.append(((top if y < 7 else low) * width).center(7, '.'))
-    for y, line in enumerate(DIGIT3[digit], 6):
-        row = list(out[y])
-        for x, bit in enumerate(line, 2):
-            if bit == 'W':
-                row[x] = '.'
-        out[y] = ''.join(row)
-    return out
+def rank_mark(digit, wings, tail):
+    """A rank mark: a tall white digit between two wings, over a tail."""
+    rows = [r for r, n in zip(DIGIT3[digit], (2, 2, 1, 2, 2)) for _ in range(n)]
+    left = ['C.', 'CC', 'CC', 'CC', 'CC', '.C', '.C', '..', '..']
+    return ['.......'] + [(a + r + a[::-1]).replace('C', wings) for a, r in zip(left, rows)] + \
+        ['.......', f'..{tail * 3}..', f'...{tail}...']
 
 
 def gem(value, ink):
@@ -368,11 +362,12 @@ ICONS = [
      'G.....G', 'G.....G', '.G...G.', '..GGG..'],
     ['...W...', '.B.W.B.', '..BWB..', 'W..W..W', '.W.W.W.', '..WWW..', 'BWWWWWB', '..WWW..', '.W.W.W.',
      'W..W..W', '..BWB..', '.B.W.B.', '...W...'],
-    # rank marks: six colours; the dark one is hollow and crossed out
-    medal('1', 'V', 'V', 'G'), medal('2', 'G', 'G', 'V'), medal('3', 'B', 'B', 'O'), medal('4', 'O', 'O', 'B'),
-    medal('5', 'W', 'W', 'O'), medal('6', 'O', 'B', 'W'),
-    ['VVVVVVV', '.V...V.', '.V...V.', '..VVV..', '..VVV..', '.V...V.', 'VW...WV', 'V.W.W.V', 'V..W..V',
-     'V.W.W.V', 'VW...WV', '.V...V.', '..VVV..'],
+    # rank marks: a winged digit; the dark one: a chevron upside down under a
+    # cross
+    rank_mark('1', 'V', 'G'), rank_mark('2', 'G', 'V'), rank_mark('3', 'B', 'O'), rank_mark('4', 'O', 'B'),
+    rank_mark('5', 'V', 'G'), rank_mark('6', 'B', 'O'),
+    ['WW...WW', '.WW.WW.', '..WWW..', '..WWW..', '.WW.WW.', 'WW...WW', '.......', 'V.....V', 'VV...VV',
+     'VVV.VVV', '.VVVVV.', '..VVV..', '...V...'],
     # the two games: a burning rock, a card turned over another
     ['O...O.O', '.O.O.OO', '..OOOOO', '.O.OOWO', '..OOWWO', '.WWWWO.', 'WW.WWO.', 'WWWWWOO', 'W.WWWO.',
      'WWWW.O.', 'WW.WW..', '.WWW...', '.......'],
