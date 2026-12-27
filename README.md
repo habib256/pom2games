@@ -64,6 +64,7 @@ Each title links to the project's development notes.
 
 [Graphics, audio and physics demos](demos/) have their own build and test targets.
 Try [HGR](dist/demos/HGR.dsk) on the II+ or [DHGR](dist/demos/DHGR.dsk) on a 128 KB //e or //c.
+With an E-Z Color card (TMS9918A), try the [nine demos from POM1](demos/ezcolor/) on [EZCOLOR](dist/demos/EZCOLOR.dsk).
 Their [WOZ images](dist/demos/woz/) are separate from the game disks.
 For a first assembly or C project, start with [Hello or the minimal examples](dev/examples/).
 
@@ -89,7 +90,7 @@ For published versions, use the [release links](#released-games) above.
     make games           # games only
     make demos           # graphics, audio and physics
     make test-games      # fast tests for games
-    make test-demos      # tests for all nine demos
+    make test-demos      # tests for all ten demos
     make -C games/dirtbike run    # build one game and run it in POM2
     make test            # fast tests (make test-all: both tiers, about an hour)
     make check           # rebuild those disks, fail if dist/ does not match
