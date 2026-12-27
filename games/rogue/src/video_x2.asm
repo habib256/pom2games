@@ -1,20 +1,22 @@
 ; VERHILLE Arnaud — GPL-3.0 (see LICENSE at repository root).
 ; ============================================================================
-; video_x2.asm -- ROGUE.DHGR's game view, the X2 way (POM1's ROGUE X2)
+; video_x2.asm -- ROGUE.DHGR's game view: big cells, native DHGR pictures
 ; ============================================================================
 ; Included by video_dhgr.asm. The playfield of the virtual TMS9918 screen
-; (name rows 0..19 + the sprites above row 20) drawn at x2 in big colour
-; cells: a 9 x 5 window of 14 x 32 cells (lines 0..159, colour pixels
-; 7..132 = groups 1..18), CENTRE-LOCKED on the hero (cell 4, 2); the window
-; hangs past the map edges (black cells there). tools/x2_dhgr.py: the art,
-; the palette, the model (render_screen) the tests hold this code to.
+; (name rows 0..19 + the sprites above row 20) drawn the way of POM1's ROGUE
+; X2, in big cells: a 9 x 5 window of 14 x 32 cells (lines 0..159, colour
+; pixels 7..132 = groups 1..18), CENTRE-LOCKED on the hero (cell 4, 2); the
+; window hangs past the map edges (black cells there). The pictures:
+; src/gfx/dhgr_art.txt, 16 colours. tools/x2_dhgr.py: their bytes and the
+; model (render_screen) the tests hold this code to.
 ;
 ;   x2_frame    the wanted frame from the virtual screen: the camera (sprite
 ;               0 when it is the hero: the hero's cell - (4, 2), else the
-;               last one), then 45 keys (tile = top-left name / 4; front and
-;               back sprite = name / 4 + 1, + $40 for a hit: colour 8, not
-;               the boss), from the sprite entries on the 16-pixel grid above
-;               row 20, the two first of each cell (entry 0 in front);
+;               last one), then 45 keys (picture code of the tile: black,
+;               lit floor, wall top / face / torch, stairs..; front and back
+;               sprite = name / 4 + 1, + $40 for a hit: colour 8, not the
+;               boss), from the sprite entries on the 16-pixel grid above row
+;               20, the two first of each cell (entry 0 in front);
 ;   x2_idle     double buffering: the frame goes to the HIDDEN page (only
 ;               the cells whose key differs from what that page shows, then
 ;               its HUD rows by the text engine), then the page is shown at
@@ -24,27 +26,39 @@
 ;               catches up instead, without a flip (stopped by a key: the
 ;               turn comes first): the next turn draws on a page one frame
 ;               old, i.e. only what this turn changed;
-;   x2_cell     a cell: its tile picture, or the tile + its sprites composed
-;               in x2_cbuf (b = b XOR ((b XOR ink) AND dots)), written to the
-;               page: 8 byte columns x 32 lines, each source row twice
-;               (x2_w: 16 x LDA / STA / STA, ~14 cycles a row), aux columns
-;               then main ones, IRQs masked during the aux ones.
+;   x2_cell     a cell: its tile's picture, or the tile + its sprites composed
+;               in x2_cbuf (b = (b AND see-through) OR picture; a hit: the
+;               slash over it), written to the page: 8 byte columns x 32
+;               lines (x2_w), aux columns then main ones.
 ;
-; A cell picture (x2_timg + 128 t, x2_cbuf) = 8 stream bytes x 16 rows,
-; byte k of row r at 16 k + r (k even: aux byte k/2 of the cell's 4 a line,
-; k odd: main); its 32 lines = rows 0,0,1,1 ... Every byte of the window is
-; written at most once an update, with its final value.
+; AUXILIARY MEMORY holds all the pictures and the composition: x2_art (page
+; 0 black, then 256 bytes a picture: byte column k, line r at 32 k + r, k
+; even: aux byte k/2 of the cell's 4 a line, k odd: main), x2_msk (the
+; sprites' masks), and x2_m / x2_cbuf, at X2LOW's addresses but in the aux
+; bank. This code runs in the language card, which RAMRD / RAMWRT do not
+; move: it reads and writes there with them on, IRQs masked meanwhile (a
+; few thousand cycles at a time: the Mockingboard's service waits).
+; Every byte of the window is written at most once an update, with its final
+; value.
 ; ============================================================================
 
 X2_W     = 9                    ; window, cells
 X2_H     = 5
 X2_BOSS0 = 14                   ; the boss's first quarter (name 56 / 4)
+X2_HIT   = 19                   ; the slash's sprite code
+X2_FLOOR = 1                    ; tile codes: lit floor,
+X2_CAP   = 2                    ; a wall from above
+
+x2_ol_n  = 12                   ; bytes of one of x2_over's steps
+x2_art   = $6000                ; aux: the pictures, page aligned
+x2_spage = >x2_art + X2_NTILES  ; sprite code c: page x2_spage + c
+x2_msk   = x2_art + 256 * (1 + X2_NTILES + X2_NSPR)
 
 .segment "ZEROPAGE"
 x2_np:    .res 2                ; names row / tile picture pointer
-x2_bp0:   .res 2                ; x2_overlay: left halves of the 16 rows
-x2_bp1:   .res 2                ; right halves
-x2_ink:   .res 4                ; the ink in bytes j = 0..3 of a group
+x2_sp:    .res 2                ; x2_frame: names of the row south
+x2_mr:    .res 1                ; its map row
+x2_ink:   .res 4                ; banner: the ink in bytes j = 0..3 of a group
 x2_i:     .res 1                ; cell 0..44
 x2_vr:    .res 1                ; its window row, column
 x2_vc:    .res 1
@@ -53,20 +67,17 @@ x2_n:     .res 1                ; counter
 x2_pg:    .res 1                ; the page drawn
 x2_cur:   .res 1                ; bit 7: the page shown has the frame
 x2_x:     .res 1                ; screen byte of a cell's first column
-x2_off:   .res 1                ; its picture: low byte (x2_src: high)
 x2_src:   .res 1                ; the page x2_w's loads point at
 x2_ko:    .res 1                ; 45 * page: its keys
 x2_tv:    .res 1
 x2_tw:    .res 1
 x2_code:  .res 1
 
-.segment "X2LOW"                ; page aligned, rogue_dhgr.cfg
-x2_m:     .res 512              ; x2_m + 128 j + v: the dots of the 7-pixel
-                                ; half v (bit 6 = left) in byte j of a group
-x2_cbuf:  .res 128              ; a composed cell picture
-
-.segment "X2IMG"                ; page aligned
-x2_timg:  .res 8 * 128          ; the 8 tile pictures
+.segment "X2LOW"                ; page aligned, rogue_dhgr.cfg; the AUX bank
+x2_m:     .res 512              ; x2_m + 128 j + v: the dots of byte j of a
+                                ; group OUTSIDE the 7-pixel half v (bit 6 = left)
+x2_cbuf:  .res 256              ; a composed cell picture
+.assert <x2_cbuf = 0, error, "x2_cbuf: page aligned"
 
 .segment "BSS"
 x2_kt:    .res 90               ; what each page shows: page p, cell i at
@@ -81,9 +92,13 @@ x2_camr:  .res 1
 .segment "LCCODE"
 
 ; ----------------------------------------------------------------------------
-; x2_init -- the half masks, the tile pictures; no cell known on either page.
+; x2_init -- the half masks (aux); no cell known on either page.
 ; ----------------------------------------------------------------------------
 x2_init:
+        PHP
+        SEI
+        STA     RAMRDON
+        STA     RAMWRTON
         LDA     #0
         STA     x2_m
         STA     x2_m+128
@@ -110,50 +125,17 @@ x2_init:
         .endrepeat
         INX
         BPL     @v
-        LDA     #0              ; tile t: its bits in x2_cbuf, then copied
-        STA     x2_n
-@t:     JSR     x2_zero
-        LDA     x2_n
-        ASL
-        ASL
-        ASL
-        ASL
-        PHA
-        CLC
-        ADC     #<x2_tb0
-        STA     x2_bp0
-        LDA     #>x2_tb0
-        ADC     #0
-        STA     x2_bp0+1
-        PLA
-        CLC
-        ADC     #<x2_tb1
-        STA     x2_bp1
-        LDA     #>x2_tb1
-        ADC     #0
-        STA     x2_bp1+1
-        LDX     x2_n
-        LDA     x2_tink,X
-        JSR     x2_overlay
-        LDA     x2_n
-        LSR
-        PHP
-        CLC
-        ADC     #>x2_timg
-        STA     x2_np+1
+        LDX     #127            ; the dots outside
+@inv:   .repeat 4, j
+        LDA     x2_m+128*j,X
+        EOR     #$7F
+        STA     x2_m+128*j,X
+        .endrepeat
+        DEX
+        BPL     @inv
+        STA     RAMRDOFF
+        STA     RAMWRTOFF
         PLP
-        LDA     #0
-        ROR
-        STA     x2_np
-        LDY     #127
-@c:     LDA     x2_cbuf,Y
-        STA     (x2_np),Y
-        DEY
-        BPL     @c
-        INC     x2_n
-        LDA     x2_n
-        CMP     #8
-        BNE     @t
         LDX     #0
         JSR     x2_forget
         LDX     #1
@@ -307,18 +289,24 @@ x2_frame:
         ADC     x2_vr
         CMP     #10
         BCS     @blank          ; off the map (or above it: "negative")
-        STA     x2_mc
+        STA     x2_mr
         LSR
         LSR
         CLC
         ADC     #>DG_VRAM
         STA     x2_np+1         ; names row 2 mr = $1800 + 64 mr
-        LDA     x2_mc
+        LDA     x2_mr
         AND     #3
         LSR
         ROR
         ROR
         STA     x2_np
+        CLC
+        ADC     #64
+        STA     x2_sp
+        LDA     x2_np+1
+        ADC     #0
+        STA     x2_sp+1
         LDA     x2_camc
         STA     x2_mc
         LDA     #X2_W
@@ -333,12 +321,39 @@ x2_frame:
         LDA     (x2_np),Y       ; the cell's top-left name
         LSR
         LSR
+        BNE     @solid
+        INY                     ; names 0, 1, 2, 3: lit floor (code 1);
+        LDA     (x2_np),Y       ; 0, 0, 0, 0: unseen (0)
 @st:    STA     x2_ft,X
         INX
         INC     x2_mc
         DEC     x2_n
         BNE     @c
         BEQ     @nrow
+@solid: CMP     #1
+        BEQ     @wall
+        TAY
+        LDA     x2_tmap,Y
+        BNE     @st             ; always
+@wall:  LDA     x2_mr           ; a wall: its face if the cell south is seen
+        CMP     #9              ; and is no wall, else its top
+        BEQ     @cap
+        LDA     (x2_sp),Y
+        LSR
+        LSR
+        CMP     #1
+        BEQ     @cap
+        BCS     @face
+        INY
+        LDA     (x2_sp),Y
+        BEQ     @cap            ; unseen
+@face:  LDA     x2_mc
+        EOR     x2_mr
+        TAY
+        LDA     x2_var,Y        ; bricks, + a torch or a skull
+        BNE     @st             ; always
+@cap:   LDA     #X2_CAP
+        BNE     @st             ; always
 @blank: LDA     #0
         LDY     #X2_W
 :       STA     x2_ft,X
@@ -348,8 +363,9 @@ x2_frame:
 @nrow:  INC     x2_vr
         LDA     x2_vr
         CMP     #X2_H
-        BNE     @row
-        ; the sprites, entry 0 first: front, then back of each cell
+        BEQ     :+
+        JMP     @row
+:       ; the sprites, entry 0 first: front, then back of each cell
         LDA     #0
         LDX     #44
 :       STA     x2_fa,X
@@ -506,51 +522,29 @@ x2_draw_page:
 ; ----------------------------------------------------------------------------
 x2_cell:
         LDY     x2_i
-        LDA     x2_fa,Y
-        BNE     @spr
-        LDA     x2_ft,Y         ; the tile alone: x2_timg + 128 t
-        LSR
-        PHA
-        LDA     #0
-        ROR
-        STA     x2_off
-        PLA
+        LDA     x2_ft,Y
         CLC
-        ADC     #>x2_timg
-        BNE     @write          ; always
-@spr:   LDA     x2_ft,Y         ; the tile, then the sprites: x2_cbuf
-        BNE     @tile
-        JSR     x2_zero
-        JMP     @ovl
-@tile:  LSR
-        PHA
-        LDA     #0
-        ROR
-        STA     x2_np
-        PLA
-        CLC
-        ADC     #>x2_timg
-        STA     x2_np+1
-        LDY     #127
-:       LDA     (x2_np),Y
-        STA     x2_cbuf,Y
-        DEY
-        BPL     :-
-@ovl:   LDY     x2_i
+        ADC     #>x2_art        ; the tile's picture
+        LDX     x2_fa,Y
+        BEQ     x2_write
+        JSR     x2_copy         ; + its sprites, the back one first
+        LDY     x2_i
         LDA     x2_fb,Y
         BEQ     :+
         JSR     x2_sprite
         LDY     x2_i
 :       LDA     x2_fa,Y
         JSR     x2_sprite
-        LDA     #<x2_cbuf
-        STA     x2_off
         LDA     #>x2_cbuf
-@write: CMP     x2_src          ; x2_w's 16 loads: the picture's page
+        ; fall through
+
+; x2_write -- the picture at page A (aux) to the cell.
+x2_write:
+        CMP     x2_src          ; x2_w's 32 loads: the picture's page
         BEQ     :+
         STA     x2_src
-        .repeat 16, r
-        STA     x2_w+9*r+2
+        .repeat 32, r
+        STA     x2_w+6*r+2
         .endrepeat
 :       LDA     x2_vc
         ASL
@@ -558,44 +552,39 @@ x2_cell:
         ADC     #2              ; C = 0: the cell's first byte (groups 1+2vc)
         STA     x2_x
         TAX
-        LDY     x2_off          ; k = 0, 2, 4, 6: aux bytes 0..3
         PHP
         SEI
+        STA     RAMRDON
         STA     RAMWRTON
-        JSR     x2_w
-        .repeat 3
-        INX
-        TYA
-        CLC
-        ADC     #32
-        TAY
-        JSR     x2_w
-        .endrepeat
+        LDY     #0              ; k = 0, 2, 4, 6: aux bytes 0..3
+        JSR     x2_w4
         STA     RAMWRTOFF
-        PLP
         LDX     x2_x            ; k = 1, 3, 5, 7: main bytes 0..3
-        LDA     x2_off
-        CLC
-        ADC     #16
-        TAY
+        LDY     #32
+        JSR     x2_w4
+        STA     RAMRDOFF
+        PLP
+        RTS
+
+; x2_w4 -- picture byte columns Y, Y + 64 .. to screen bytes X, X + 1 ..
+x2_w4:
         JSR     x2_w
         .repeat 3
         INX
         TYA
         CLC
-        ADC     #32
+        ADC     #64
         TAY
         JSR     x2_w
         .endrepeat
         RTS
 
-; x2_w -- one byte column of a cell: picture bytes Y .. Y + 15 (rows) to
-; screen byte X of its 32 lines, each row on two lines. Operands: the
-; picture's page (x2_cell), the lines (x2_lines). Keeps X, Y.
+; x2_w -- one byte column of a cell: picture bytes Y .. Y + 31 to screen byte
+; X of its 32 lines. Operands: the picture's page (x2_write), the lines
+; (x2_lines). Keeps X, Y.
 x2_w:
-        .repeat 16, r
+        .repeat 32, r
         LDA     $1100+r,Y
-        STA     $2000,X
         STA     $2000,X
         .endrepeat
         RTS
@@ -610,13 +599,13 @@ x2_lines:
         .repeat 4, q
         LDA     dg_rlo+q,Y
         .repeat 8, l
-        STA     x2_w+9*(4*q+l/2)+4+3*(l .mod 2)
+        STA     x2_w+6*(8*q+l)+4
         .endrepeat
         LDA     dg_rhi+q,Y
         CLC
         ADC     dg_pgo
         .repeat 8, l
-        STA     x2_w+9*(4*q+l/2)+5+3*(l .mod 2)
+        STA     x2_w+6*(8*q+l)+5
         .if l < 7
         ADC     #4
         .endif
@@ -624,96 +613,92 @@ x2_lines:
         .endrepeat
         RTS
 
-; x2_zero -- x2_cbuf = 0 (a black tile).
-x2_zero:
-        LDA     #0
-        LDY     #15
-:       .repeat 8, k
-        STA     x2_cbuf+16*k,Y
+; x2_copy -- the picture at page A into x2_cbuf (both aux).
+x2_copy:
+        .repeat 8, k
+        STA     x2_cp+6*k+2
+        .endrepeat
+        PHP
+        SEI
+        STA     RAMRDON
+        STA     RAMWRTON
+        LDY     #31
+x2_cp:  .repeat 8, k
+        LDA     x2_art+32*k,Y
+        STA     x2_cbuf+32*k,Y
         .endrepeat
         DEY
-        BPL     :-
+        BPL     x2_cp
+        STA     RAMRDOFF
+        STA     RAMWRTOFF
+        PLP
         RTS
 
-; x2_sprite -- A = a sprite key (name / 4 + 1, + $40 for the flash): its art
-; over x2_cbuf, in its ink.
+; x2_sprite -- A = a sprite key (name / 4 + 1, + $40 for a hit): its picture
+; over x2_cbuf, then the slash.
 x2_sprite:
         STA     x2_code
         AND     #$3F
-        SEC
-        SBC     #1
-        TAX
-        ASL
-        ASL
-        ASL
-        ASL
-        STA     x2_tv           ; 16 * art, carry = its bit 8
-        LDA     #0
-        ROL
-        STA     x2_tw
-        LDA     x2_tv
-        CLC
-        ADC     #<x2_sb0
-        STA     x2_bp0
-        LDA     x2_tw
-        ADC     #>x2_sb0
-        STA     x2_bp0+1
-        LDA     x2_tv
-        CLC
-        ADC     #<x2_sb1
-        STA     x2_bp1
-        LDA     x2_tw
-        ADC     #>x2_sb1
-        STA     x2_bp1+1
+        JSR     x2_over
         BIT     x2_code
         BVS     :+
-        LDA     x2_sink,X
-        JMP     x2_overlay
-:       LDA     x2_sfl,X
-        ; fall through
-; x2_overlay -- A = an ink (DHGR pixel value), x2_bp0 / x2_bp1 = 16 rows of
-; left / right 7-pixel halves: those pixels of x2_cbuf painted with it.
-x2_overlay:
-        ASL
-        ASL
-        ASL
-        ASL
-        TAX
-        .repeat 4, j
-        LDA     dg_cpat+j,X
-        STA     x2_ink+j
-        .endrepeat
-        LDA     x2_bp0
-        STA     @a+1
-        LDA     x2_bp0+1
-        STA     @a+2
-        LDA     x2_bp1
-        STA     @b+1
-        LDA     x2_bp1+1
-        STA     @b+2
-        LDY     #15
-@r:
-@a:     LDX     $FFFF,Y
-        BEQ     @b
-        .repeat 4, j
-        LDA     x2_cbuf+16*j,Y
-        EOR     x2_ink+j
-        AND     x2_m+128*j,X
-        EOR     x2_cbuf+16*j,Y
-        STA     x2_cbuf+16*j,Y
-        .endrepeat
-@b:     LDX     $FFFF,Y
-        BEQ     @nx
-        .repeat 4, j
-        LDA     x2_cbuf+64+16*j,Y
-        EOR     x2_ink+j
-        AND     x2_m+128*j,X
-        EOR     x2_cbuf+64+16*j,Y
-        STA     x2_cbuf+64+16*j,Y
-        .endrepeat
-@nx:    DEY
-        BPL     @r
         RTS
+:       LDA     #X2_HIT
+        ; fall through
+; x2_over -- sprite code A's picture over x2_cbuf, where its mask says.
+x2_over:
+        TAX
+        CLC
+        ADC     #x2_spage
+        .repeat 4, j
+        STA     x2_ol+x2_ol_n*j+8
+        STA     x2_or+x2_ol_n*j+8
+        .endrepeat
+        DEX                     ; its mask: x2_msk + 64 (code - 1)
+        TXA
+        LSR
+        LSR
+        CLC
+        ADC     #>x2_msk
+        STA     x2_ml+2
+        STA     x2_mr2+2
+        TXA
+        AND     #3
+        LSR
+        ROR
+        ROR
+        STA     x2_ml+1
+        ORA     #32
+        STA     x2_mr2+1
+        PHP
+        SEI
+        STA     RAMRDON
+        STA     RAMWRTON
+        LDY     #31
+x2_ml:  LDX     x2_msk,Y        ; the line's left half
+        BEQ     x2_mr2
+x2_ol:  .repeat 4, j
+        LDA     x2_cbuf+32*j,Y
+        AND     x2_m+128*j,X
+        ORA     x2_art+32*j,Y
+        STA     x2_cbuf+32*j,Y
+        .endrepeat
+x2_mr2: LDX     x2_msk,Y        ; its right one
+        BEQ     x2_onx
+x2_or:  .repeat 4, j
+        LDA     x2_cbuf+128+32*j,Y
+        AND     x2_m+128*j,X
+        ORA     x2_art+128+32*j,Y
+        STA     x2_cbuf+128+32*j,Y
+        .endrepeat
+x2_onx: DEY
+        BPL     x2_ml
+        STA     RAMRDOFF
+        STA     RAMWRTOFF
+        PLP
+        RTS
+.assert <x2_msk = 0, error, "x2_msk: page aligned"
+.assert x2_or - x2_ol = 4 * x2_ol_n + 5, error, "x2_over: its steps"
 
 ; x2_margins -- lines 0..159 of page dg_pgo: groups 0 and 19 black (a full
 ; page draws there; the window does not).
@@ -788,11 +773,17 @@ x2_banner:
         LDX     x2_ban,Y
         BEQ     @gn
         LDY     x2_x
+        PHP
+        SEI
+        STA     RAMRDON         ; x2_m: aux; dg_lb: main
         .repeat 4, j
         LDA     x2_m+128*j,X
+        EOR     #$7F
         AND     x2_ink+j
         STA     dg_lb+j,Y
         .endrepeat
+        STA     RAMRDOFF
+        PLP
 @gn:    INC     x2_i
         LDA     x2_x
         CLC

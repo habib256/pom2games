@@ -9,7 +9,7 @@ against tools/x2_dhgr.py's model (tests/test_dhgr.py's oracle):
   title     the title page and its banner
   game      the first dungeon (test_dhgr.py's pinned PRNG): hero, monster,
             ration, rubble, walls, door
-  hit       the hero next to a monster, bumping it: both flash (a hit)
+  hit       the hero next to a monster, bumping it: a slash over the one hit
   stairs    the hero beside the stairs down
   boss      the demon's room (the title's hidden B), the hero facing it
   bag       the bag (a full one: the icons)

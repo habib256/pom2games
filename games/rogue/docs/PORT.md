@@ -122,43 +122,37 @@ des tuiles de 8 × 16, jugées laides face au moniteur de la carte.
   fenêtre peut déborder de la carte : cases noires. Un pas la décale d'une
   case ; un coup, un repos, le vol d'une dague ne la bougent pas (le héros
   n'a pas changé de case) : seules les cases changées se redessinent.
-- **Une case = une clé de 3 octets** : la tuile (le nom en haut à gauche de
-  ses 4 noms, / 4 : 0 sol ou inconnu (noir, comme sur la TMS), 1 mur,
-  2 escalier, 3 porte, 4 arche / éboulis, 5 fosse, 6 or, 7 potion), le sprite
-  de devant, celui de derrière (nom / 4 + 1, + `$40` si sa couleur est 8 :
-  le rouge « touché » du cœur, sauf le démon, toujours en couleur 8). Les
-  sprites retenus : ceux de la grille de 16 au-dessus de la rangée 20 (les
-  icônes du HUD sont dessous), les deux premiers de chaque case (l'entrée la
-  plus basse devant, comme sur la puce ; un troisième, rarissime, est
-  caché). Le démon = ses 4 quarts, 4 cases.
-- **Dessins** (`tools/x2_dhgr.py`) : chaque tuile / sprite 16 × 16 perd 2
-  colonnes (les deux vides des sprites, les bords des tuiles, les colonnes
-  3 et 11 du mur, pour que ses briques gardent un pas de 7 ; les quarts du
-  démon perdent leurs colonnes extérieures, vides) et double ses lignes :
-  16 rangées de deux moitiés de 7 pixels, 32 octets. Les tuiles sont
-  composées au démarrage en images d'octets de 128 octets (8 octets × 16
-  rangées, `x2_timg`) ; un sprite est peint sur sa case au moment du dessin
-  par `b = b XOR ((b XOR encre) AND points)`, les points d'une moitié de
-  7 pixels donnés par 4 tables de 128 (`x2_m`, construites au démarrage
-  depuis les 28 octets `x2_pm`), l'encre par octet par `dg_cpat` : la
-  couleur n'est qu'un paramètre, le flash ne coûte rien de plus.
-- **Couleurs** : la table de ROGUE X2 (`TILE_HUES`, `SPRITE_HUES`)
-  transposée en DHGR pour le héros (bleu clair), les monstres (zombie et
-  troll verts, fantôme violet, squelette blanc, DEATH et démon orange) et
-  les tuiles (mur gris comme sur la TMS, escalier vert, porte orange,
-  fosse violette ; l'arche, utilisée en éboulis, jaune comme sur la TMS au
-  lieu du blanc de X2). Les **objets** gardent leur couleur TMS9918
-  (`tiles_dhgr.PALETTE_MAP` de `item_color_table`) : celle de leurs icônes
-  dans le sac et le HUD, que la vue X2 ne change pas (ROGUE X2 n'avait que
-  4 teintes et les choisissait autrement). Coup reçu : orange, blanc pour ce
-  qui est déjà orange (X2 inversait la palette HGR, ce qui ne marche pas
-  pour le blanc).
-- **Écriture** (`x2_w`) : 16 × `LDA image,Y / STA ligne 2r,X / STA ligne
-  2r+1,X` (chaque rangée sur deux lignes, 14 cycles), une colonne d'octets
-  de la case par appel, les 4 colonnes auxiliaires (IRQ masquées, RAMWRT
-  aux) puis les 4 principales : ~2 000 cycles la case. Les 32 adresses de
-  lignes sont posées dans `x2_w` une fois par rangée de la fenêtre dessinée
-  (`x2_lines`, déroulé), la page de l'image une fois par image différente.
+- **Une case = une clé de 3 octets** : l'image de la tuile, le sprite de
+  devant, celui de derrière (nom / 4 + 1, + `$40` si sa couleur est 8 : le
+  rouge « touché » du cœur, sauf le démon, toujours en couleur 8). La tuile
+  vient de ses 4 noms : `0,0,0,0` inconnu (0, noir), `0,1,2,3` sol éclairé
+  (1) ; un mur dont la case au sud est vue et n'est pas un mur montre sa
+  **façade** (3, ou 4 avec une torche, 9 avec un crâne, selon colonne XOR
+  rangée : `x2_var`), sinon son **dessus** (2) ; escalier 5, porte 6,
+  éboulis 7, fosse 8 (`x2_tmap`). Le sol n'a qu'une image : quand la fenêtre
+  défile, sol sur sol ne se redessine pas. Les sprites retenus : ceux de la
+  grille de 16 au-dessus de la rangée 20 (les icônes du HUD sont dessous),
+  les deux premiers de chaque case (l'entrée la plus basse devant, comme sur
+  la puce ; un troisième, rarissime, est caché). Le démon = ses 4 quarts.
+- **Dessins** (2026-12-27) : `src/gfx/dhgr_art.txt`, 14 × 32 pixels en 16
+  couleurs + transparent, contour noir ajouté par `tools/x2_dhgr.py`. Avant,
+  c'étaient les motifs TMS à 1 bit, lignes doublées, une encre par sprite.
+  Une image = 256 octets, ceux de l'écran (colonne d'octets k, ligne r à
+  32 k + r) ; un sprite a en plus 64 octets de masque (32 moitiés gauches,
+  32 droites).
+- **Mémoire auxiliaire** : les images (`x2_art`, `$6000`), les masques
+  (`x2_msk`), les tables de moitiés (`x2_m`) et le tampon de composition
+  (`x2_cbuf`) y sont tous. Le moteur tourne dans la carte langage, que
+  RAMRD / RAMWRT ne déplacent pas : il les allume et travaille directement
+  là-bas, IRQ masquées quelques milliers de cycles à la fois.
+- **Composition** : l'image de la tuile copiée dans `x2_cbuf`, puis chaque
+  sprite par `b = (b AND hors-masque) OR image`, les points hors d'une moitié
+  de 7 pixels donnés par `x2_m` (4 tables de 128, construites au démarrage).
+  Un coup reçu = un sprite de plus (l'entaille, code 19) par-dessus.
+- **Écriture** (`x2_w`) : 32 × `LDA image,Y / STA ligne,X` (9 cycles), une
+  colonne d'octets par appel, les 4 auxiliaires puis les 4 principales. Les
+  32 adresses de lignes sont posées une fois par rangée de la fenêtre
+  (`x2_lines`), la page de l'image une fois par image différente.
 - **Double tampon** : `vid_idle` calcule l'image voulue (`x2_frame` : caméra
   + 45 clés, sautée si rien n'a été écrit depuis), puis dessine sur la
   **page cachée** les cases dont la clé diffère de celle que cette page
@@ -236,8 +230,11 @@ balayage comprise) :
 
 | | médiane | 90 % | max |
 |---|---|---|---|
-| un pas (la fenêtre défile), 63 pas | 74 903 | 91 753 | 108 649 |
-| une action sans pas (coup), 57 | 5 328 | 43 354 | 53 788 |
+| un pas (la fenêtre défile), 63 pas | 94 049 | 117 770 | 143 076 |
+| une action sans pas (coup), 57 | 5 370 | 52 278 | 79 482 |
+
+Avec les anciens dessins à une couleur : 74 843 / 91 625 / 108 599 et 5 370 /
+43 292 / 53 751. Le détail ci-dessous date de cette version.
 
 Un tour entier (de la touche à l'attente de la suivante : l'image, le son
 puis l'autre page qui rattrape) : médiane 108 834. Dans un tour moyen :
@@ -428,8 +425,9 @@ l'écart entre deux accès VDP, jamais ne le raccourcit. Données générées pa
 ### ROGUE.DHGR (Apple //e 128 Ko ou //c, sans DOS pendant le jeu)
 
 Les deux pages DHGR (`$2000-$5FFF`, principale et auxiliaire) ne laissent
-pas la place au jeu sous le DOS. DOS 3.3 charge le fichier en `$2400` (le
-`BRUN` du lanceur, ou celui de `HELLO`), puis `STARTUP` :
+pas la place au jeu sous le DOS. DOS 3.3 charge le fichier en `$0800` (le
+`BRUN` du lanceur, ou celui de `HELLO`, qu'il recouvre), puis `STARTUP`
+(qui recopie d'abord `ART`, les dessins, en mémoire auxiliaire à `$6100`) :
 
 1. lit l'emplacement du lecteur de démarrage (`$B7E9`, pour la sortie :
    `APPLE2_REBOOT_INIT`) et pointe le vecteur RESET sur `rg_reset`
@@ -438,30 +436,30 @@ pas la place au jeu sous le DOS. DOS 3.3 charge le fichier en `$2400` (le
    langage (lecture ROM, écriture RAM), puis passe en lecture / écriture RAM
    banque 2 (`$C083` deux fois) : `tune.asm` appelle `WAIT` (`$FCA8`) ;
 3. recopie `LCCODE` + `LCDATA` (le back-end : moteur texte, vue X2, leurs
-   tables) de `$250F` à `$D000` ;
+   tables) à `$D000` ;
 4. recopie `RODATA` + `SNDDATA` (les constantes, les morceaux AYS du
-   Mockingboard) de `$474A` à `$9E8D`, après la BSS ;
+   Mockingboard) à `$9A8D`, après la BSS ;
 5. `snd_init` (un Mockingboard : son interruption à 50 Hz par `$03FE`), puis
    `JMP start` : le DOS (`$9600-$BFFF`) n'est plus qu'une zone de données.
 
 | Zone | Contenu |
 |---|---|
-| `$0050-$00FE` | page zéro (175 o : le cœur, le moteur texte 43 o, la vue X2 24 o, `rg_ptr` 2 o, le Mockingboard 8 o) |
+| `$0050-$00FE` | page zéro (173 o : le cœur, le moteur texte 43 o, la vue X2 22 o, `rg_ptr` 2 o, le Mockingboard 8 o) |
 | `$0800-$0FFF` | `DGPAGE` : l'état du moteur texte pour la page 1 (`$0800` : `dg_shown` 768 o, `dg_drawn` 128 o, `dg_touch` 24 o) et la page 2 (`$0C00`) ; `QUIT_MARK` en `$0FFE` |
 | `$1000-$12F7` | `LOWBSS` : carte, visibilité, monstres, objets, sac, ombres de render_map et du HUD |
-| `$1400-$167F` | `X2LOW` : les masques des moitiés de 7 pixels (`x2_m`, 512 o), le tampon de composition d'une case (`x2_cbuf`, 128 o) |
+| `$1400-$17FF` | libre (en mémoire auxiliaire : `X2LOW`, les masques des moitiés de 7 pixels `x2_m`, 512 o, et le tampon de composition `x2_cbuf`, 256 o) |
 | `$1800-$1F0F` | `DHGRBSS` : l'écran TMS virtuel **à ses propres adresses** (`$1800` noms, `$1B00` sprites), le tampon de lignes du moteur texte (`$1C00-$1EFF`), drapeaux par page |
 | `$2000-$3FFF` | page DHGR 1 (principale ; et l'auxiliaire) |
-| `$4000-$5FFF` | page DHGR 2 (idem) ; au chargement (dès `$2400`) : `STARTUP` (`$2400-$250E`), `LCCODE` + `LCDATA` (8,6 Ko), `RODATA` + `SNDDATA` (5,2 Ko), complétés jusqu'à `$6000` |
+| `$4000-$5FFF` | page DHGR 2 (idem) ; au chargement (dès `$0800`) : `STARTUP`, `LCCODE` + `LCDATA`, `RODATA` + `SNDDATA`, `ART` (8,2 Ko, jusqu'à `$5E55`), complétés jusqu'à `$6000` |
 | `$6000-$8AE7` | le fichier : `CODE` (le cœur, `plat_quit`, `apple2_reboot`, les bibliothèques du Mockingboard) 10 950 o, `DGFIX` 34 o ; `$8AE8-$95FF` libres (2 840 o) |
-| `$9600-$99FF` | (le DOS) `X2IMG` : les 8 images de tuiles (1 Ko) |
-| `$9A00-$9E8C` | `BSS` : clés des cases des deux pages, image voulue, groupes sales du moteur texte, l'état du Mockingboard |
-| `$9E8D-$B38C` | `RODATA` 4 264 o (le cœur, `video_dhgr_data.inc`), `SNDDATA` 1 112 o (les morceaux AYS) ; `$B38D-$BFFF` libres (3,1 Ko) |
-| `$D000-$F23A` | carte langage, RAM banque 2 et commune : le back-end (`LCCODE` 6,5 Ko, `LCDATA` 2,0 Ko) ; `$F23B-$F7FF` libres (1,4 Ko) |
+| `$9600-$9A8C` | (le DOS) `BSS` : clés des cases des deux pages, image voulue, groupes sales du moteur texte, l'état du Mockingboard |
+| `$9A8D-$AF8C` | `RODATA` 4 264 o (le cœur, `video_dhgr_data.inc`), `SNDDATA` 1 112 o (les morceaux AYS) ; `$AF8D-$BFFF` libres (4,1 Ko) |
+| `$D000-$EF55` | carte langage, RAM banque 2 et commune : le back-end (`LCCODE` 6,6 Ko, `LCDATA` 1,2 Ko) ; `$EF56-$F7FF` libres (2,2 Ko) |
 | `$F800-$FFFF` | carte langage : la copie de la ROM du moniteur |
 
-Fichier : 26 344 octets (103 secteurs, 950 octets de remplissage avant
-`$6000`). Mémoire auxiliaire : seulement ses moitiés des deux pages DHGR.
+Fichier : 33 545 octets (132 secteurs de données). Mémoire auxiliaire : ses
+moitiés des deux pages DHGR, `X2LOW`, et `$6000-$81BF` les dessins (une page
+noire, 9 tuiles, 19 sprites, 19 masques).
 
 **Sortie** (ESC au titre, ESC puis Y, Ctrl-RESET : `plat_quit` /
 `apple2_reboot`, de `dev/lib/apple2/exit.asm` avec `EXIT_REBOOT_ONLY`,

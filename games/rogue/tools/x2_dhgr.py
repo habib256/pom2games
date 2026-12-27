@@ -1,25 +1,22 @@
 #!/usr/bin/env python3
-"""ROGUE.DHGR, the X2 way: the playfield at x2 in big colour cells.
+"""ROGUE.DHGR, the game view: big cells of native double hi-res pictures.
 
     python3 tools/x2_dhgr.py src/video_x2_data.inc [--png DIR]
 
-The design is POM1's ROGUE X2 (sketchs/gen2/game_rogue_x2, HGR on the
+The layout is POM1's ROGUE X2 (sketchs/gen2/game_rogue_x2, HGR on the
 Apple-1): the 16 x 10 map is not shown whole, but through a window of big
 cells CENTRE-LOCKED on the hero, who always sits in the middle cell; the
 window hangs past the map edges (off-map cells are black); every move
 scrolls it by one cell, a free action (bump, rest, dagger flight) keeps it.
-Colours per entity are baked into the art.
 
 On the //e double hi-res screen (140 x 192 colour pixels):
 
   - a cell = 14 x 32 colour pixels = exactly two groups of 7 pixels (4
-    bytes each, aux / main interleaved): byte-aligned blits, no shifting.
-    A TMS 16 x 16 tile or sprite loses 2 columns (blank ones for the
-    sprites, the outer ones for the tiles, two inner ones for the wall so
-    its bricks stay 7 pixels apart) and doubles its lines;
+    bytes each, aux / main interleaved): byte-aligned blits, no shifting;
   - the window = 9 x 5 cells (126 x 160 pixels, groups 1..18, lines
-    0..159), the hero in cell (4, 2): truly centred (X2: 8 x 5, the hero
-    at (3, 2), half a cell off);
+    0..159), the hero in cell (4, 2): truly centred;
+  - the pictures are src/gfx/dhgr_art.txt: every pixel of the 14 x 32 its
+    own colour among 16, the sprites with a mask and a black outline;
   - lines 160..191 (text rows 20..23, the HUD) and every full-page screen
     (title, briefing, bag, help, death, victory) stay the halved TMS
     picture of tools/tiles_dhgr.py; the title's "ROGUE" becomes a big
@@ -32,19 +29,20 @@ TMS9918 screen (docs/VIDEO_API.md):
   - the camera: sprite 0 when it is the hero (name 0, on the 16-pixel
     grid, above row 20): window column 0 = hero column - 4, row 0 = hero
     row - 2 (else the last camera);
-  - a cell's tile: the name at its top left (base 0..28 of its 4 names),
-    / 4: 0 floor or unseen (black), 1 wall, 2 stairs, 3 door, 4 arch,
-    5 pit, 6 gold, 7 potion;
+  - a cell's picture (tile_code): from its 4 names. All 0: unseen, black;
+    0, 1, 2, 3: lit floor. A wall whose south neighbour is seen and is not
+    a wall shows its FACE (bricks, a torch or a skull on some: VARIANT), any other
+    wall its TOP;
   - its sprites: the entries on the 16-pixel grid above row 20 (the HUD
     icons are below), the two front ones (lower entry = in front, as on
-    the chip) per cell: name / 4 -> the art (the boss = 4 cells), its ink
-    from the entity (INK), colour 8 (the core's "hit" red) on anything but
-    the boss -> its FLASH ink.
+    the chip) per cell: name / 4 -> the picture (the boss = 4 cells);
+    colour 8 (the core's "hit" red) on anything but the boss -> the "hit"
+    slash over it.
 
-Data (video_x2_data.inc, byte-stable): every asset as two 7-pixel halves a
-row (bit 6 = left pixel), 16 rows; inks as DHGR pixel values (the 4 dots,
-tiles_dhgr.nib); the dot masks of one pixel (x2_pm: the back-end builds
-its 4 x 128 half masks from them at start); the banner's rows.
+Data (video_x2_data.inc, byte-stable): segment ART, copied to auxiliary
+memory at start: each picture 256 bytes (byte column k, 0..7, line r at
+32 k + r: the screen's own bytes), tiles then sprites; then the sprites'
+masks, 64 bytes each (32 left halves, 32 right; bit 6 = left pixel).
 render_screen() is the model the tests compare both DHGR pages with.
 """
 import argparse
@@ -68,46 +66,21 @@ MAP_W, MAP_H = 16, 10
 # 0 black 1 magenta 2 dark blue 3 purple 4 dark green 5 grey 6 medium blue
 # 7 light blue 8 brown 9 orange 10 grey 11 pink 12 green 13 yellow 14 aqua
 # 15 white
-TILES = [  # (TMS base, columns dropped, ink): X2's table (TILE_HUES)
-    (0, (0, 15), 0),        # floor / unseen: black
-    (4, (3, 11), 5),        # wall: grey (TMS grey; X2 white)
-    (8, (0, 15), 12),       # stairs down: green
-    (12, (0, 15), 9),       # door: orange
-    (16, (0, 15), 13),      # arch / rubble: yellow (TMS light yellow; X2 white)
-    (20, (0, 15), 3),       # pit: violet
-    (24, (0, 15), 9),       # gold (reserved): orange
-    (28, (0, 15), 3),       # potion (reserved): violet
-]
-SPRITES = [  # (name / 4, columns dropped, ink): the hero and the monsters
-    # in X2's SPRITE_HUES, in DHGR; the items in their TMS colour through
-    # tiles_dhgr.PALETTE_MAP (the core's item_color_table), the colour the
-    # bag and the HUD icons show them in (X2 had only 4 hues to choose from)
-    ('hero', (0, 15), 7),           # light blue (TMS light blue)
-    ('undead', (0, 15), 12),        # green
-    ('ghost', (0, 15), 3),          # violet
-    ('death', (0, 15), 9),          # orange
-    ('ration', (0, 15), 13),        # TMS 11 light yellow -> yellow
-    ('skeleton', (0, 15), 15),      # white bones
-    ('dagger', (0, 15), 5),         # TMS 14 grey
-    ('potion', (0, 15), 3),         # TMS 13 magenta -> violet
-    ('scroll', (0, 15), 14),        # TMS 7 cyan -> aqua
-    ('sword', (0, 15), 15),         # TMS 15 white
-    ('tunic', (0, 15), 1),          # TMS 6 dark red -> magenta (deep red)
-    ('amulet', (0, 15), 13),        # TMS 10 dark yellow -> yellow
-    ('troll', (0, 15), 12),         # green
-    ('torch', (0, 15), 11),         # TMS 9 light red -> pink
-    ('boss_tl', (0, 1), 9),         # the demon, 2 x 2 cells: orange; its
-    ('boss_tr', (14, 15), 9),       # quarters lose their outer columns
-    ('boss_bl', (0, 1), 9),         # (blank: nothing lost, the halves
-    ('boss_br', (14, 15), 9),       # still meet)
-]
-ITEM_TMS = {4: 11, 6: 14, 7: 13, 8: 7, 9: 15, 10: 6, 11: 10, 13: 9}   # art -> TMS colour
+
+# pictures of dhgr_art.txt: tile code 1.. (0 = black), sprite code 1..
+TILES = ['floor', 'wall_cap', 'wall_face', 'wall_torch', 'stairs', 'door', 'rubble', 'pit',
+         'wall_skull']
+SPRITES = ['hero', 'undead', 'ghost', 'death', 'ration', 'skeleton', 'dagger', 'potion', 'scroll',
+           'sword', 'tunic', 'amulet', 'troll', 'torch', 'boss_tl', 'boss_tr', 'boss_bl', 'boss_br',
+           'hit']
+FLOOR, CAP, FACE, TORCH, SKULL = 1, 2, 3, 4, 9
+# TMS tile (name / 4) -> code; 0 and 1: tile_code(). Gold and potion tiles are
+# reserved in the core, never on the map: plain floor.
+TILE_CODE = [0, CAP, 5, 6, 7, 8, FLOOR, FLOOR]
+# wall faces, by (map column XOR map row): bricks, a torch or a skull on them
+VARIANT = [FACE, FACE, FACE, TORCH, FACE, SKULL, FACE, FACE, TORCH, FACE, FACE, SKULL, FACE, FACE, TORCH, FACE]
 BOSS0 = 14                  # first boss quarter (name 56)
-
-
-def flash_ink(ink):
-    """A hit: orange, or white for what is orange already."""
-    return 15 if ink == 9 else 9
+HIT = 19                    # the slash's sprite code
 
 
 # the title's banner: "ROGUE" in the TMS font, each TMS pixel 2 colour
@@ -121,32 +94,47 @@ BANNER_INK = [13, 13, 13, 9, 9, 9, 1, 1]    # per glyph row: yellow, orange, red
 
 # ------------------------------------------------------------------ assets
 
-def cell16(chars, base):
-    """The 16 rows (16 bits, MSB = left) of the 2x2 tile at name base."""
-    return [chars[8 * (base + (0 if r < 8 else 2)) + r % 8] << 8 |
-            chars[8 * (base + (1 if r < 8 else 3)) + r % 8] for r in range(16)]
+def load_art(path):
+    """dhgr_art.txt -> {name: rows of text}."""
+    art, rows = {}, None
+    for n, line in enumerate(path.read_text().splitlines(), 1):
+        if line.startswith(';') or not line:
+            continue
+        if line.startswith('@'):
+            rows = art.setdefault(line[1:], [])
+        elif rows is None or set(line) - set('.0123456789abcdef'):
+            raise SystemExit(f'{path.name}:{n}: {line!r}')
+        else:
+            rows.append(line)
+    for name, rows in art.items():
+        w, h = (28, 64) if name == 'boss' else (CW, CH)
+        if len(rows) != h or any(len(r) != w for r in rows):
+            raise SystemExit(f'{path.name}: {name} is not {w} x {h}')
+    return art
 
 
-def sprite16(spr, s):
-    blk = spr[32 * s:32 * s + 32]
-    return [blk[r] << 8 | blk[16 + r] for r in range(16)]
+def picture(rows):
+    """Text rows -> rows of colour numbers, None = see-through; the black
+    outline added."""
+    px = [[None if c == '.' else int(c, 16) for c in r] for r in rows]
+    h, w = len(px), len(px[0])
 
-
-def drop14(rows, drop):
-    """16-pixel rows -> 14-pixel rows (bit 13 = left), columns `drop` gone."""
-    keep = [c for c in range(16) if c not in drop]
-    return [sum(1 << (13 - i) for i, c in enumerate(keep) if r >> (15 - c) & 1) for r in rows]
+    def lit(y, x):
+        return 0 <= y < h and 0 <= x < w and bool(px[y][x])
+    return [[0 if c is None and (lit(y, x - 1) or lit(y, x + 1) or lit(y - 1, x) or lit(y + 1, x))
+             else c for x, c in enumerate(r)] for y, r in enumerate(px)]
 
 
 def load():
-    chars, colours, spr = tiles_dhgr.load_inputs(ROOT / 'src')
-    for art, tms in ITEM_TMS.items():
-        if SPRITES[art][2] != tiles_dhgr.PALETTE_MAP[tms]:
-            raise SystemExit(f'{SPRITES[art][0]}: not its TMS colour')
-    tiles = [(drop14(cell16(chars, b), d), ink) for b, d, ink in TILES]
-    sprites = [(drop14(sprite16(spr, s), d), ink) for s, (_, d, ink) in enumerate(SPRITES)]
-    lost = [(SPRITES[s][0], sum(bin(r).count('1') for r in sprite16(spr, s)) -
-             sum(bin(r).count('1') for r in sprites[s][0])) for s in range(len(SPRITES))]
+    chars, _, _ = tiles_dhgr.load_inputs(ROOT / 'src')
+    art = {name: picture(rows) for name, rows in load_art(ROOT / 'src/gfx/dhgr_art.txt').items()}
+    boss = art.pop('boss')
+    for i, q in enumerate(('tl', 'tr', 'bl', 'br')):
+        art['boss_' + q] = [r[CW * (i % 2):][:CW] for r in boss[CH * (i // 2):][:CH]]
+    tiles = [[[0] * CW for _ in range(CH)]] + [art[n] for n in TILES]
+    if any(c is None for t in tiles for r in t for c in r):
+        raise SystemExit('dhgr_art.txt: a see-through pixel in a tile')
+    sprites = [art[n] for n in SPRITES]
     banner = []
     for gr in range(8):
         bits = [0] * (7 * BANNER_NG)
@@ -157,7 +145,7 @@ def load():
                     x = BANNER_X + 16 * i + 2 * k
                     bits[x] = bits[x + 1] = 1
         banner.append(bits)
-    return dict(tiles=tiles, sprites=sprites, lost=lost, banner=banner,
+    return dict(tiles=tiles, sprites=sprites, banner=banner,
                 tdata=tiles_dhgr.load_data()[1])
 
 
@@ -183,9 +171,25 @@ def hero_cam(sat):
     return (x >> 4) - HERO_VC, (y >> 4) - HERO_VR
 
 
+def tile_code(names, mc, mr):
+    """The picture of map cell (mc, mr): 0 black, else 1 + its TILES index."""
+    at = 64 * mr + 2 * mc
+    t = names[at] >> 2
+    if t == 0:
+        return FLOOR if names[at + 1] else 0        # 0, 1, 2, 3: lit floor
+    if t != 1:
+        return TILE_CODE[t]
+    if mr == MAP_H - 1:
+        return CAP
+    south = names[at + 64] >> 2
+    if south == 1 or (south == 0 and not names[at + 65]):
+        return CAP
+    return VARIANT[mc ^ mr]
+
+
 def cell_keys(names, sat, cam):
-    """45 (tile, front sprite, back sprite) keys, row by row; sprite codes:
-    0 none, else name / 4 + 1, + $40 for the flash ink."""
+    """45 (tile code, front sprite, back sprite) keys, row by row; sprite
+    codes: 0 none, else name / 4 + 1, + $40 for a hit."""
     cc, cr = cam
     keys = []
     spr = [[] for _ in range(VW * VH)]
@@ -207,7 +211,7 @@ def cell_keys(names, sat, cam):
             mc, mr = cc + vc, cr + vr
             t = 0
             if 0 <= mc < MAP_W and 0 <= mr < MAP_H:
-                t = names[64 * mr + 2 * mc] >> 2
+                t = tile_code(names, mc, mr)
             s = spr[vr * VW + vc] + [0, 0]
             keys.append((t, s[0], s[1]))
     return keys
@@ -216,22 +220,14 @@ def cell_keys(names, sat, cam):
 def render_cell(key, data):
     """14 x 32 colour pixels of one cell."""
     t, sa, sb = key
-    rows, ink = data['tiles'][t]
-    px = [[ink if r >> (13 - k) & 1 else 0 for k in range(CW)] for r in rows]
+    px = [list(r) for r in data['tiles'][t]]
     for code in (sb, sa):
-        if not code:
-            continue
-        srows, sink = data['sprites'][(code & 0x3F) - 1]
-        if code & 0x40:
-            sink = flash_ink(sink)
-        for y, r in enumerate(srows):
-            for k in range(CW):
-                if r >> (13 - k) & 1:
-                    px[y][k] = sink
-    out = []
-    for r in px:
-        out += [r, list(r)]
-    return out
+        for c in ([code & 0x3F] if code else []) + ([HIT] if code & 0x40 else []):
+            for y, r in enumerate(data['sprites'][c - 1]):
+                for x, ink in enumerate(r):
+                    if ink is not None:
+                        px[y][x] = ink
+    return px
 
 
 def render_screen(names, sat, data, cam=None):
@@ -262,9 +258,22 @@ def render_screen(names, sat, data, cam=None):
 
 # ------------------------------------------------------------------ output
 
-def halves(rows):
-    """14-pixel rows -> (left 7 pixels, right 7), bit 6 = left."""
-    return [r >> 7 for r in rows], [r & 0x7F for r in rows]
+def picture_bytes(px):
+    """14 x 32 pixels -> its 256 bytes (byte column k, line r at 32 k + r)."""
+    cols = [[0] * CH for _ in range(8)]
+    for y, r in enumerate(px):
+        for x, c in enumerate(r):
+            for d in range(4):
+                if tiles_dhgr.nib(c or 0) >> d & 1:
+                    k, bit = divmod(4 * x + d, 7)
+                    cols[k][y] |= 1 << bit
+    return sum(cols, [])
+
+
+def mask_bytes(px):
+    """14 x 32 pixels -> its 64 mask bytes: 32 left halves, 32 right ones."""
+    return [sum(1 << (6 - i) for i in range(7) if r[x0 + i] is not None)
+            for x0 in (0, 7) for r in px]
 
 
 def pixel_masks():
@@ -280,8 +289,7 @@ def pixel_masks():
 def inc_text(data):
     nib = tiles_dhgr.nib
     out = ['; video_x2_data.inc -- GENERATED by tools/x2_dhgr.py. DO NOT EDIT.',
-           '; Tiles: Quale\'s SCROLL-O-SPRITES (CC-BY-3.0), boss: Hexany\'s Monster',
-           '; Menagerie (CC0); the X2 design (cells, palette): POM1\'s game_rogue_x2.',
+           '; Pictures: src/gfx/dhgr_art.txt.',
            '', '.segment "LCDATA"', '']
 
     def table(label, values, comment=None):
@@ -290,15 +298,8 @@ def inc_text(data):
         out.append(f'{label}:')
         out.append(asm_bytes(values, per_line=16).rstrip('\n'))
 
-    tl, tr = zip(*[halves(rows) for rows, _ in data['tiles']])
-    table('x2_tb0', sum(tl, []), 'tiles (name / 4) x 16 rows: left 7 pixels (bit 6 = left)')
-    table('x2_tb1', sum(tr, []), 'right 7 pixels')
-    table('x2_tink', [nib(ink) for _, ink in data['tiles']], 'tile inks (DHGR pixel values)')
-    sl, sr = zip(*[halves(rows) for rows, _ in data['sprites']])
-    table('x2_sb0', sum(sl, []), 'sprites (name / 4) x 16 rows: left 7 pixels')
-    table('x2_sb1', sum(sr, []), 'right 7 pixels')
-    table('x2_sink', [nib(ink) for _, ink in data['sprites']], 'sprite inks')
-    table('x2_sfl', [nib(flash_ink(ink)) for _, ink in data['sprites']], 'their hit flash')
+    table('x2_tmap', TILE_CODE, 'TMS tile (name / 4) -> picture code (0, 1: x2_frame)')
+    table('x2_var', VARIANT, 'a wall face, by map column XOR map row')
     table('x2_pm', pixel_masks(), 'x2_pm + 7 j + p: the dots of pixel p in byte j of a group')
     ban = []
     for gr in range(8):
@@ -306,6 +307,13 @@ def inc_text(data):
         ban += [sum(bits[7 * g + i] << (6 - i) for i in range(7)) for g in range(BANNER_NG)]
     table('x2_ban', ban, f'the title banner: 8 rows x {BANNER_NG} groups (bit 6 = left)')
     table('x2_bink', [nib(c) for c in BANNER_INK], 'its ink per row')
+    out += ['', '.segment "ART"', '; to auxiliary memory (rogue_dhgr.s): tile codes 1.., sprite codes 1..: 256',
+            '; bytes a picture; then the sprites\' masks: 64 bytes each', 'x2_art_load:']
+    for name, px in list(zip(TILES, data['tiles'][1:])) + list(zip(SPRITES, data['sprites'])):
+        out += [f'; {name}', asm_bytes(picture_bytes(px), per_line=16).rstrip('\n')]
+    for name, px in zip(SPRITES, data['sprites']):
+        out += [f'; {name}: mask', asm_bytes(mask_bytes(px), per_line=16).rstrip('\n')]
+    out += ['x2_art_end:', f'X2_NTILES = {len(TILES)}', f'X2_NSPR = {len(SPRITES)}']
     return '\n'.join(out) + '\n'
 
 
@@ -318,13 +326,16 @@ def mock(data):
 
 def atlas(data):
     px = [[0] * 140 for _ in range(192)]
-    items = [(r, ink) for r, ink in data['tiles'][1:]] + list(data['sprites'])
-    for i, (rows, ink) in enumerate(items):
-        ox, oy = 2 + (i % 8) * 17, 2 + (i // 8) * 36
-        for y, r in enumerate(rows):
-            for k in range(CW):
-                if r >> (13 - k) & 1:
-                    px[oy + 2 * y][ox + k] = px[oy + 2 * y + 1][ox + k] = ink
+    items = data['tiles'][1:] + data['sprites'][:14] + data['sprites'][18:]
+    for i, pic in enumerate(items):
+        ox, oy = 1 + (i % 8) * 17, 2 + (i // 8) * 36
+        for y, r in enumerate(pic):
+            for k, c in enumerate(r):
+                px[oy + y][ox + k] = c or 0
+    for i in range(4):
+        for y, r in enumerate(data['sprites'][BOSS0 + i]):
+            for k, c in enumerate(r):
+                px[118 + 32 * (i // 2) + y][56 + 14 * (i % 2) + k] = c or 0
     return px
 
 
@@ -341,9 +352,6 @@ def main(argv=None):
     ap.add_argument('--png', type=Path)
     args = ap.parse_args(argv)
     data = load()
-    for name, n in data['lost']:
-        if n and not name.startswith('hero'):
-            raise SystemExit(f'{name}: {n} pixels lost by the 16 -> 14 columns')
     write_if_changed(args.out, inc_text(data))
     if args.png:
         write_previews(args.png, data)

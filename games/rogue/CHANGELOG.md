@@ -2,6 +2,17 @@
 
 Finished lots, moved out of [TODO.md](TODO.md) on 2026-11-16 (newest first).
 
+## DHGR: native dark fantasy pictures (2026-12-27)
+
+The game view no longer shows the TMS patterns doubled in one ink: every
+sprite and tile is drawn for its 14 × 32 cell in 16 colours, outlined
+(`src/gfx/dhgr_art.txt`, plain text). Walls have a face (bricks, some with a
+torch or a skull) or a top, the lit floor differs from the unseen, a hit is a
+slash over the sprite, the item icons of the bag and the HUD are redrawn. The
+pictures and the composition live in auxiliary memory; `ROGUE.DHGR` loads at
+`$0800`. A step takes 94,000 cycles from key to picture (median; 75,000
+before). The core and `ROGUE.TMS` are unchanged.
+
 ## Mockingboard (2026-11-16)
 
 Both binaries play their 14 sounds and 3 tunes on a Mockingboard when one

@@ -154,8 +154,8 @@ STORE = re.compile(r'^store ([0-9A-F]{4}) ([0-9A-F]{4}) \S+ A=([0-9A-F]{2}) X=[0
 
 def write_once(out, main, aux, tag):
     """storewatch lines of one update (or turn): every (bank, address) of
-    both pages once, with the value the page ends with, RAMRD off; aux
-    stores with IRQs masked (the core keeps them masked anyway)."""
+    both pages once, with the value the page ends with; IRQs masked when
+    RAMRD (the pictures are in aux memory) or RAMWRT is on."""
     seen = {}
     for line in out.splitlines():
         m = STORE.match(line)
@@ -171,8 +171,8 @@ def write_once(out, main, aux, tag):
         if not check(value == final, f'{tag}: {bank} ${addr:04X} stored ${value:02X}, '
                      f'ends ${final:02X}'):
             return seen
-        if not check(m[5] == '0' and (bank == 'main' or int(m[4], 16) & 4),
-                     f'{tag}: IRQ mask / RAMRD around the store: {line}'):
+        if not check((m[5] == '0' and bank == 'main') or int(m[4], 16) & 4,
+                     f'{tag}: IRQs not masked with RAMRD / RAMWRT on: {line}'):
             return seen
     return seen
 

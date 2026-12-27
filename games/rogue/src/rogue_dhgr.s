@@ -9,9 +9,10 @@
 ;                         virtual TMS9918 screen; the game view the X2 way,
 ;                         video_x2.asm)
 ;
-; DOS 3.3 loads the file at $2400 and is then given up: the game needs both
-; DHGR pages ($2000-$5FFF), so the part of the file below $6000 moves: the
-; back-end (segments LCCODE / LCDATA) to the language card's RAM ($D000-,
+; DOS 3.3 loads the file at $0800 (over HELLO, which never gets control back)
+; and is then given up: the game needs both DHGR pages ($2000-$5FFF), so the
+; part of the file below $6000 moves: the game view's pictures (ART) to
+; auxiliary memory at x2_art, the back-end (segments LCCODE / LCDATA) to the language card's RAM ($D000-,
 ; the Monitor ROM copied to $F800-$FFFF first: tune.asm calls WAIT), the
 ; constants (RODATA) and the Mockingboard's songs (SNDDATA) to $9600-$BFFF
 ; (DOS's place), after the BSS. Nothing is loaded afterwards.
@@ -35,6 +36,8 @@ QUIT_MARK = $0FFE               ; = src/hello.bas PEEK (4094), (4095): "QU"
 .import __LCDATA_LOAD__, __LCDATA_SIZE__
 .import __RODATA_LOAD__, __RODATA_RUN__, __RODATA_SIZE__, __SNDDATA_SIZE__
 
+.import __ART_LOAD__, __ART_SIZE__
+
 .segment "ZEROPAGE"
 rg_ptr:  .res 2
 
@@ -49,6 +52,34 @@ entry:
 @iie:   SEI
         APPLE2_REBOOT_INIT      ; the boot drive's slot, for the way out
         APPLE2_SOFTEV rg_reset          ; Ctrl-RESET: the same way out
+        ; the pictures to auxiliary memory, first (they lie where the game's
+        ; low variables go): a black one, then ART. Pointers in page zero:
+        ; this code is in main memory, which RAMWRT hides from its stores
+        STA     STORE80OFF
+        LDA     #<__ART_LOAD__
+        STA     rg_ptr
+        LDA     #>__ART_LOAD__
+        STA     rg_ptr+1
+        LDA     #<x2_art
+        STA     z:dg_ptr
+        LDA     #>x2_art
+        STA     z:dg_ptr+1
+        LDX     #>(__ART_SIZE__ + 255)
+        LDY     #0
+        STA     RAMWRTON
+        TYA
+@blk:   STA     (dg_ptr),Y
+        INY
+        BNE     @blk
+@art:   INC     z:dg_ptr+1
+:       LDA     (rg_ptr),Y
+        STA     (dg_ptr),Y
+        INY
+        BNE     :-
+        INC     rg_ptr+1
+        DEX
+        BNE     @art
+        STA     RAMWRTOFF
         ; the language card: the Monitor ROM into its RAM, then RAM
         BIT     ROMIN
         BIT     ROMIN
@@ -124,7 +155,9 @@ entry:
 @key:   LDA     KBD
         BPL     @key
         BIT     KBDSTRB
-        JMP     DOSWARM        ; nothing was touched: DOS is still there
+        JMP     DOSCOLD        ; DOS is still there; HELLO is not (the file is
+                               ; over it): a cold start, no program
+DOSCOLD = $03D3
 
 msg_need:
         .byte   "ROGUE.DHGR NEEDS AN APPLE //E 128K OR //C", $0D
