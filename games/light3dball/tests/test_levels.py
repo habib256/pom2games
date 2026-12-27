@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
 """Packed levels, unobstructed-shot exclusion, transitions and actual campaign."""
 from fractions import Fraction
-import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'dev/tools'))
 import a2test
+from layout import CORNERS, LEVELS, MOVING, opening, phases
 
 ROOT = Path(__file__).resolve().parents[2]
 GAME = ROOT / 'light3dball'
 L = a2test.labels(GAME / 'build/game.lbl', strip=True)
 DISK = ROOT.parent / 'dist/LIGHT3DBALL.dsk'
-LEVELS = json.loads((GAME / 'levels.json').read_text())
 
 
 def polygon_clip(points, a, b, c):
@@ -29,19 +28,6 @@ def polygon_clip(points, a, b, c):
     return result
 
 
-def opening(obstacle, phase):
-    if obstacle is None:
-        return 0, 127, 0
-    width = obstacle['width']
-    if obstacle['kind'] == 'R':
-        return 0, width, 0
-    if obstacle['kind'] == 'L':
-        return 128-width, 127, 0
-    t = (phase+2*obstacle['phase']) & 31
-    left = 8+4*(t if t < 16 else 31-t)
-    return left, left+width, 1
-
-
 def word(value):
     return list((value & 65535).to_bytes(2, 'little'))
 
@@ -53,20 +39,26 @@ for index, level in enumerate(LEVELS):
     assert level['length'] == [1536, 1792, 2048, 2560, 3072][index]
     obstacles = level['obstacles']
     assert len(obstacles) == [8, 10, 12, 14, 18][index]
-    assert len([o for o in obstacles if o['kind'] == 'D']) == [0, 0, 3, 0, 4][index]
+    assert len([o for o in obstacles if o['kind'] in MOVING]) == [0, 0, 3, 0, 4][index]
+    # Both axes matter from level 2 on; level 1 only teaches left and right.
+    assert (sum(o['kind'] in 'UBV' for o in obstacles) >= 4) == (index > 0)
+    assert level['bonus']['z'] not in [o['z'] for o in obstacles]
+    assert level['bonus']['z'] < obstacles[-1]['z']
     assert obstacles[-1]['z'] == level['length']-256
     assert all(o['z'] % 128 == 0 and 0 < o['z'] < level['length'] for o in obstacles)
     assert len({o['z'] for o in obstacles}) == len(obstacles)
-    # At most two doors in the four-slot horizon: six rectangles plus back
-    # wall/target need at most 32 contour records per page.
-    doors = {o['z']//128-1 for o in obstacles if o['kind'] == 'D'}
-    assert max(sum(slot in doors for slot in range(first, first+4))
-               for first in range(24)) <= 2
+    # 32 contour records per page: a wall is one box, a door two, the bonus a
+    # box and a plus sign; the back wall and the target add two boxes.
+    lines = [0]*28
+    for o in obstacles:
+        lines[o['z']//128-1] = 8 if o['kind'] in MOVING else 4
+    lines[level['bonus']['z']//128-1] = 6
+    assert max(sum(lines[first:first+4]) + 8 for first in range(24)) <= 32
     polygon = [(Fraction(x), Fraction(y)) for x, y in [(0, 56), (127, 56), (127, 72), (0, 72)]]
     for obstacle in obstacles:
-        if obstacle['kind'] == 'D':
-            continue  # fixed walls alone must block every possible straight shot
-        left, right, _ = opening(obstacle, 0)
+        if obstacle['kind'] not in 'LR':
+            continue  # fixed side walls alone must block every straight shot
+        left, right = opening(obstacle)[:2]
         z, length = obstacle['z']-2, level['length']-2
         polygon = polygon_clip(polygon, length-z, z, (left+2)*length)
         polygon = polygon_clip(polygon, -(length-z), -z, -(right-2)*length)
@@ -85,19 +77,26 @@ for index, level in enumerate(LEVELS):
     expected = []
     for slot in range(level['length']//128):
         obstacle=obstacles.get(slot)
-        phases=range(32) if obstacle and obstacle['kind']=='D' else (0,)
-        for phase in phases:
+        for phase in phases(obstacle):
             steps += ['poke:0700:%02X'%slot, L.poke('door_phase',phase),
                       L.until('opening'), L.until('frame_mark'),
-                      L.peek('plane',2), L.peek('aperture_l'), L.peek('aperture_r'), L.peek('aperture_moving')]
-            expected.append((slot, opening(obstacles.get(slot),phase)))
+                      L.peek('plane',2), L.peek('aperture_l'), L.peek('aperture_r'),
+                      L.peek('aperture_t'), L.peek('aperture_b'), L.peek('aperture_moving'),
+                      L.peek('bonus_x'), L.peek('bonus_y')]
+            expected.append((slot, opening(obstacle,phase)))
     r = a2test.run(DISK,steps)
     assert int.from_bytes(r.mem(L['level_length'],2),'little') == level['length']
     assert r.mem(L['level_slots'],1) == bytes([level['length']//128])
     for occurrence,(slot,values) in enumerate(expected):
         assert r.mem(L['plane'],2,occurrence) == bytes(word((slot+1)*128))
-        for name,value in zip(('aperture_l','aperture_r','aperture_moving'),values):
+        for name,value in zip(('aperture_l','aperture_r','aperture_t','aperture_b','aperture_moving'),values):
             assert r.mem(L[name],1,occurrence) == bytes([value]), (index,slot,name,values)
+        bonus = level['bonus']
+        if slot == bonus['z']//128-1:
+            assert (r.mem(L['bonus_x'],1,occurrence)[0], r.mem(L['bonus_y'],1,occurrence)[0]) \
+                == CORNERS[bonus['corner']], ('bonus corner',index)
+        else:
+            assert r.mem(L['bonus_x'],1,occurrence) == b'\0', ('bonus outside its cell',index,slot)
 
 # Campaign progression requires a target hit, then a deliberate new input.
 steps = ['wait:1100', L.until('frame_mark')]

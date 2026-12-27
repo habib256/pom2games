@@ -89,6 +89,59 @@ z, vz = scenario(base + [('ball_z', 125, True), ('vel_z', 1, False), ('ball_x', 
                   [('ball_z', True), ('vel_z', False)])
 assert z == 129 and vz == 1, ('opening', z, vz)
 
+# Floor and ceiling panels stop the ball on Y exactly like side panels on X.
+# Level 2 cell 2 (z 384) opens upwards 0..48, cell 3 (z 512) downwards 80..127.
+def level_scenario(number, values, names):
+    steps = ['wait:1100', f'key:{number}', L.until('physics'), L.until('frame_mark'),
+             L.until('physics'), L.until('frame_mark'), L.until('physics')]
+    for name, value, word in values:
+        steps += setv(name, value, word)
+    steps += [L.until('frame_mark')] + [L.peek(name, 2 if word else 1) for name, word in names]
+    result = checked_run(DISK, steps)
+    return [int.from_bytes(result.mem(L[name], 2 if word else 1), 'little', signed=word)
+            for name, word in names]
+
+
+for plane, y, passes in [(384, 46*16, True), (384, 46*16+1, False), (384, 2*16, True),
+                         (512, 82*16, True), (512, 82*16-1, False), (512, 2000, True)]:
+    for direction in (1, -1):
+        z, vz = level_scenario(2, base + [
+            ('camera_z', plane-128, True), ('ball_z', plane-3*direction, True),
+            ('vel_z', direction, False), ('ball_y', y, True)], [('ball_z', True), ('vel_z', False)])
+        assert vz == (direction if passes else -direction) & 255, \
+            ('floor/ceiling panel', plane, y, direction, z, vz)
+
+# The bonus of level 1 (z 640, centre 88,40) gives one life, once, up to nine.
+for x, y, lives, expected in [(88, 40, 4, (5, 1)), (77, 29, 4, (5, 1)), (76, 40, 4, (4, 0)),
+                              (88, 52, 4, (4, 0)), (88, 40, 9, (9, 1))]:
+    got = level_scenario(1, base + [('camera_z', 530, True), ('ball_z', 637, True),
+        ('vel_z', 1, False), ('ball_x', x*16, True), ('ball_y', y*16, True),
+        ('lives', lives, False)], [('lives', False), ('bonus_taken', False), ('vel_z', False)])
+    assert tuple(got) == (*expected, 1), ('bonus', x, y, lives, got)
+taken = level_scenario(1, base + [('camera_z', 530, True), ('ball_z', 637, True),
+    ('vel_z', 1, False), ('ball_x', 88*16, True), ('ball_y', 40*16, True),
+    ('bonus_taken', 1, False)], [('lives', False)])
+assert taken == [4], 'bonus collected twice'
+
+# Extra lives follow the player to the next course; fewer than four do not.
+for lives, expected in [(6, 6), (2, 4)]:
+    steps = ['wait:1100', L.until('frame_mark'), L.poke('won', 1), L.poke('lives', lives),
+             'key:\\r', L.until('physics'), L.until('frame_mark'), L.peek('lives'), L.peek('level')]
+    r = checked_run(DISK, steps)
+    assert (r.mem(L['lives'], 1)[0], r.mem(L['level'], 1)[0]) == (expected, 1), ('carried lives', lives)
+
+# An image that redrew the corridor is followed by two ball ticks but only one
+# player step, so the ball keeps its speed while the player advances.
+steps = ['wait:1100', L.until('physics')]
+for name, value, word in base + [('ball_z', 60, True), ('vel_z', 1, False),
+                                 ('scene_redrawn', 1, False), ('ticks', 0, False)]:
+    steps += setv(name, value, word)
+steps += [L.poke('advancing', 1), L.until('frame_mark'), L.peek('ball_z', 2),
+          L.peek('camera_z', 2), L.peek('ticks'), L.peek('scene_redrawn')]
+r = checked_run(DISK, steps)
+assert (r.mem(L['ball_z'], 2)[0], r.mem(L['camera_z'], 2)[0], r.mem(L['ticks'], 1)[0],
+        r.mem(L['scene_redrawn'], 1)[0]) == (68, 2, 2, 1), 'catch-up tick'
+
 # A close ball reflects off a side wall without escaping the world bounds.
 x, vx, hits = scenario(base + [('ball_z', 40, True), ('vel_z', 1, False),
                               ('ball_x', 33, True), ('vel_x', -4, True),

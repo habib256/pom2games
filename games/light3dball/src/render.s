@@ -9,6 +9,8 @@ HGR_PAGES_ORA = 1                ; no RAM left for a second row table
 .export _frame_mark
 .export _erase_scene, _refresh_rays, _scene_rectangle, _rect_cursor
 .export _scene_line_count, _scene_clip_left, _scene_clip_right
+.export _scene_line, _scene_clip_top, _scene_clip_bottom
+.export _ball_clip_top, _ball_clip_bottom
 .export _ray_left_top, _ray_left_bottom, _ray_right_top, _ray_right_bottom
 .export _ray_row0, _ray_row1
 .import _ray_upper_y
@@ -45,15 +47,19 @@ ray_value: .res 1
 mul_bits: .res 1
 _ball_clip_left: .res 1
 _ball_clip_right: .res 1
+_ball_clip_top: .res 1
+_ball_clip_bottom: .res 1
 clip_keep: .res 2
 clip_col: .res 1
 clip_row: .res 1
 clip_rows: .res 1
+clip_hidden: .res 1
 WF_COL_TABLE = _hgr_col7
 WF_MASK_TABLE = _hgr_mask7
 wf_ptr = repair_ptr
 HGR_WIRE_AFTER_HLINE = wire_restore_hline
 HGR_WIRE_AFTER_VLINE = restore_vertical_rays
+HGR_WIRE_CLIP_Y = 1
 .include "hgr_wireframe.asm"
 _line_x0 = wf_x0
 _line_y0 = wf_y0
@@ -61,6 +67,9 @@ _line_x1 = wf_x1
 _line_y1 = wf_y1
 _scene_clip_left = wf_clip_left
 _scene_clip_right = wf_clip_right
+_scene_clip_top = wf_clip_top
+_scene_clip_bottom = wf_clip_bottom
+_scene_line = hgr_wire_line
 _scene_line_count = wf_count
 _rect_cursor = wf_history
 _fast_line = hgr_wire_span
@@ -395,10 +404,6 @@ _clip_ball:
     inx
     cpx #2
     bne @mask
-    lda clip_keep
-    and clip_keep+1
-    cmp #$7F
-    beq clip_ball_done
     ldx _hgr_ms_x
     lda _hgr_col7,x
     sta clip_col
@@ -411,8 +416,31 @@ _clip_ball:
     sta repair_src
     lda _hgr_ms_under+1
     sta repair_src+1
+    lda clip_keep           ; nothing hidden on either axis: done
+    and clip_keep+1
+    cmp #$7F
+    bne clip_ball_row
+    lda clip_row
+    cmp _ball_clip_top
+    bcc clip_ball_row
+    clc
+    adc clip_rows
+    sbc #0                  ; last row (carry clear: row + rows - 1)
+    cmp _ball_clip_bottom
+    bcc clip_ball_done
+    beq clip_ball_done
 clip_ball_row:              ; not @ labels: the page site ends their scope
     ldx clip_row
+    lda #0                  ; whole row hidden above or below the opening
+    sta clip_hidden
+    cpx _ball_clip_top
+    bcc @row_hidden
+    cpx _ball_clip_bottom
+    bcc @row_ready
+    beq @row_ready
+@row_hidden:
+    dec clip_hidden
+@row_ready:
     lda _hgr_rowlo,x
     clc
     adc clip_col
@@ -424,11 +452,16 @@ clip_ball_row:              ; not @ labels: the page site ends their scope
     ldx #0
 @byte:
     lda clip_keep,x
+    bit clip_hidden
+    bpl @keep
+    lda #0
+@keep:
+    sta ray_value
     eor #255
     and (repair_src),y
     sta repair_offset
     lda (repair_ptr),y
-    and clip_keep,x
+    and ray_value
     ora repair_offset
     sta (repair_ptr),y
     iny

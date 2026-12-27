@@ -77,7 +77,8 @@ steps = fixture(call('scene_rectangle'), clear=True)
 expected = []
 for x0, y0, x1, y1 in rects:
     steps += write(L['rect_cursor'], [0, 0x10])
-    steps += [L.poke('scene_clip_left', 0), L.poke('scene_clip_right', 255)]
+    steps += [L.poke('scene_clip_left', 0), L.poke('scene_clip_right', 255),
+              L.poke('scene_clip_top', 0), L.poke('scene_clip_bottom', 159)]
     for name, value in [('line_x0', x0), ('line_y0', y0), ('line_x1', x1), ('line_y1', y1)]:
         steps.append(L.poke(name, value))
     steps += [L.until('scene_rectangle'), L.until('frame_mark'), L.peek('hgr_base'), 'peek:2000:16384']
@@ -122,6 +123,7 @@ for phase in range(7):
     x0 = 70+phase
     steps += write(L['hgr_ms_x'], [x0, 0]) + [L.poke('hgr_ms_y', 57),
              L.poke('ball_clip_left', 0), L.poke('ball_clip_right', 255),
+             L.poke('ball_clip_top', 0), L.poke('ball_clip_bottom', 159),
              L.until('hgr_msu_run'), L.until('frame_mark'), L.peek('hgr_base'), 'peek:2000:16384']
     page = bytearray([0x55] * 8192)
     for y, row in enumerate(['.##.', '####', '####', '.##.']):
@@ -290,14 +292,18 @@ steps += write(L['hgr_ms_under'], [0, 0x10])
 expected = []
 for phase in range(7):
     x0 = 70+phase
-    for clip0, clip1 in [(0, 255), (x0+2, 255), (0, x0+3), (x0+1, x0+5), (x0+9, 255)]:
+    for clip0, clip1, row0, row1 in [
+            (0, 255, 0, 159), (x0+2, 255, 0, 159), (0, x0+3, 0, 159), (x0+1, x0+5, 0, 159),
+            (x0+9, 255, 0, 159), (0, 255, 59, 159), (0, 255, 0, 60), (0, 255, 57, 64),
+            (0, 255, 58, 64), (0, 255, 57, 63), (x0+2, x0+6, 59, 62), (0, 255, 70, 159), (0, 255, 0, 40)]:
         steps += write(L['hgr_ms_x'], [x0, 0]) + [L.poke('hgr_ms_y', 57),
                  L.poke('ball_clip_left', clip0), L.poke('ball_clip_right', clip1),
+                 L.poke('ball_clip_top', row0), L.poke('ball_clip_bottom', row1),
                  L.until('hgr_msu_run'), L.until('frame_mark'), L.peek('hgr_base'), 'peek:2000:16384']
         page = bytearray([0x55] * 8192)
         for y in range(8):
             for x in range(8):
-                if coverage[y][x] == '#' and clip0 <= x0+x <= clip1:
+                if coverage[y][x] == '#' and clip0 <= x0+x <= clip1 and row0 <= 57+y <= row1:
                     paint(page, x0+x, 57+y, lit[y][x] == '#')
         expected.append(page)
 check_pages(a2test.run(DISK, steps), expected)

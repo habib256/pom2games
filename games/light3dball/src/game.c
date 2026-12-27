@@ -12,8 +12,8 @@
 #include "assets.h"
 #include "background.h"
 #include "levels.h"
-#pragma rodata-name(pop)
 #include "mousemap.h"
+#pragma rodata-name(pop)
 
 extern unsigned char line_x0, line_y0, line_x1, line_y1;
 #pragma zpsym("line_x0")
@@ -24,12 +24,16 @@ extern void fast_line(void), frame_mark(void);
 extern void erase_scene(void), refresh_rays(void), scene_rectangle(void);
 extern unsigned char *rect_cursor;
 extern unsigned char scene_line_count, scene_clip_left, scene_clip_right;
+extern unsigned char scene_clip_top, scene_clip_bottom;
+extern void scene_line(void);
 extern unsigned char ray_left_top, ray_left_bottom, ray_right_top, ray_right_bottom;
 extern unsigned char ray_row0, ray_row1;
 #pragma zpsym("rect_cursor")
 #pragma zpsym("scene_line_count")
 #pragma zpsym("scene_clip_left")
 #pragma zpsym("scene_clip_right")
+#pragma zpsym("scene_clip_top")
+#pragma zpsym("scene_clip_bottom")
 #pragma zpsym("ray_left_top")
 #pragma zpsym("ray_left_bottom")
 #pragma zpsym("ray_right_top")
@@ -47,11 +51,20 @@ unsigned frame_count;
 unsigned char draw_page, mouse_enabled;
 unsigned char level, level_slots, door_visible, aperture_moving;
 int level_length, end_contact, camera_limit, plane;
-unsigned char aperture_l, aperture_r;
+/* levels.s: the opening of the last cell read, and the ball/paddle tests on
+ * it. They index paddle_x/paddle_y and ball_x/ball_y as pairs. */
+extern unsigned char aperture_l, aperture_r, aperture_t, aperture_b;
+extern unsigned char bonus_x, bonus_y;
+extern unsigned char panel_hit(void), bonus_hit(void);
+extern unsigned char __fastcall__ clearance(unsigned char margin);
+unsigned char bonus_taken;
+/* The last image redrew the scene and took about twice as long. */
+unsigned char scene_redrawn;
 extern void __fastcall__ load_level(unsigned char number);
 extern void __fastcall__ opening(unsigned char slot);
 
-static unsigned char mouse_old, page_door[2], page_hud[2];
+static unsigned char mouse_old, page_door[2], page_hud[2], page_bonus[2];
+static unsigned char page_lives[2];
 static unsigned char last_mouse_x, last_mouse_y;
 static unsigned page_camera[2];
 static unsigned char keyboard_advance;
@@ -79,8 +92,11 @@ static unsigned char ball_size, bx, by;
 extern void clip_ball(void);
 extern void draw_paddle(void);
 extern unsigned char ball_clip_left, ball_clip_right;
+extern unsigned char ball_clip_top, ball_clip_bottom;
 #pragma zpsym("ball_clip_left")
 #pragma zpsym("ball_clip_right")
+#pragma zpsym("ball_clip_top")
+#pragma zpsym("ball_clip_bottom")
 static unsigned char paddle_screen_x, paddle_screen_y;
 
 /* Geometry and shape used for each page's previous sprites. Restore in reverse
@@ -118,9 +134,7 @@ static unsigned char serve_blocked(void)
 {
     if ((camera_z&127)<118) return 0;
     opening(camera_z>>7);
-    if (paddle_x<aperture_l+2) return 2;
-    if (paddle_x>aperture_r-2) return 1;
-    return 0;
+    return clearance(2);
 }
 
 static void serve(void)
@@ -135,6 +149,7 @@ static void reset(void)
     load_level(level);
     end_contact=level_length-2; camera_limit=level_length-32;
     last_mouse_x=last_mouse_y=255;
+    bonus_taken=0; scene_redrawn=0;
     camera_z=0; paddle_x=64; paddle_y=64; lives=4;
     paused=0; won=0; ticks=0; door_phase=0;
     frame_count=0; hits=0; wall_hits=0; blocked=0;
@@ -147,7 +162,7 @@ static void reset(void)
 
 static unsigned char input(void)
 {
-    unsigned char k=apple2_readkey();
+    unsigned char extra, k=apple2_readkey();
     if (k>='a' && k<='z') k-=32;
     if (k==KC_ESC || k=='Q') return 0;
     if (k>='1' && k<='5') { level=k-'1'; reset(); }
@@ -158,7 +173,11 @@ static unsigned char input(void)
      * not become a fresh serve edge when play resumes. */
     if (mouse_enabled) mouse_poll();
     if (won && level<4 && (k==KC_RET || k==' ' ||
-        ((mouse_buttons&128) && !(mouse_old&128)))) { ++level; reset(); }
+        ((mouse_buttons&128) && !(mouse_old&128)))) {
+        /* Bonus lives above the usual four are kept for the next course. */
+        extra=lives; ++level; reset();
+        if (extra>lives) lives=extra;
+    }
     if (!paused && !won && lives) {
         if (mouse_enabled) {
             /* An idle mouse must leave keyboard movement on each axis intact. */
@@ -183,7 +202,7 @@ static unsigned char input(void)
     return 1;
 }
 
-void physics(void)
+static void tick(void)
 {
     unsigned char step, i, old_wall_hits;
     int dx, dy;
@@ -203,7 +222,12 @@ void physics(void)
         if (vel_z<0 && (ball_z&127)==2 && ball_z>=128) i=(ball_z>>7)-1;
         if (i<level_slots && i>=(unsigned char)(camera_z>>7)) {
             opening(i);
-            if (ball_x<((int)aperture_l+2)*16 || ball_x>((int)aperture_r-2)*16) {
+            if (bonus_x) {
+                if (bonus_hit()) {
+                    bonus_taken=1; if (lives<9) ++lives;
+                    ++dirty_hud; sound_period=16;
+                }
+            } else if (panel_hit()) {
                 vel_z=-vel_z; ++wall_hits;
             }
         }
@@ -239,23 +263,39 @@ void physics(void)
             opening(camera_z>>7);
             /* A side opening reaches the corridor edge: only solid panel
              * edges block the paddle, not the open side of the passage. */
-            if (aperture_l && (int)paddle_x<(int)aperture_l+14) blocked=2;
-            else if (aperture_r<127 && (int)paddle_x+14>aperture_r) blocked=1;
+            blocked=clearance(14);
         }
         if (!blocked && camera_z<camera_limit) camera_z+=2;
     }
 }
 
-static void panel(unsigned char x0, unsigned char x1)
+/* An image that redraws the corridor lasts about two still ones. Give the
+ * ball and the doors a second tick then, so that they keep the same speed on
+ * screen whether the player advances or not. The player moves once. */
+void physics(void)
 {
-    if (x1<=x0) return;
-    line_x0=x0; line_x1=x1; line_y0=top; line_y1=top+sy;
-    scene_rectangle();
+    unsigned char hold;
+    if (scene_redrawn) {
+        scene_redrawn=0;
+        hold=advancing; advancing=0;
+        tick();
+        if (launched && !won) advancing=hold;
+    }
+    tick();
 }
+
+/* Outline of the whole section at the selected depth; callers narrow it. */
+static void section(void)
+{
+    line_x0=left; line_x1=left+sx; line_y0=top; line_y1=top+sy;
+}
+
+#define LOWER(v,n) if ((n)<(v)) (v)=(n)
+#define RAISE(v,n) if ((n)>(v)) (v)=(n)
 
 static void scene(unsigned char pg)
 {
-    unsigned char i, a, b, first=(unsigned char)(camera_z>>7), last=first+4;
+    unsigned char i, a, b, bottom, first=(unsigned char)(camera_z>>7), last=first+4;
     if (last>level_slots) last=level_slots;
     door_visible=0;
     perspective(level_length-camera_z);
@@ -265,11 +305,24 @@ static void scene(unsigned char pg)
         opening(i);
         door_visible|=aperture_moving;
         perspective(plane-camera_z);
-        if (aperture_l && top<ray_left_top) {
-            ray_left_top=top; ray_left_bottom=top+sy;
+        bottom=top+sy;
+        /* Each diagonal hides from its first covered row to the centre. A
+         * floor or ceiling panel covers both sides over its own rows. */
+        if (aperture_l) {
+            LOWER(ray_left_top,top); RAISE(ray_left_bottom,bottom);
         }
-        if (aperture_r<127 && top<ray_right_top) {
-            ray_right_top=top; ray_right_bottom=top+sy;
+        if (aperture_r<127) {
+            LOWER(ray_right_top,top); RAISE(ray_right_bottom,bottom);
+        }
+        if (aperture_t) {
+            a=project_y(aperture_t);
+            LOWER(ray_left_top,top); RAISE(ray_left_bottom,a);
+            LOWER(ray_right_top,top); RAISE(ray_right_bottom,a);
+        }
+        if (aperture_b<127) {
+            a=project_y(aperture_b);
+            LOWER(ray_left_top,a); RAISE(ray_left_bottom,bottom);
+            LOWER(ray_right_top,a); RAISE(ray_right_bottom,bottom);
         }
         /* A broad panel can also cover the opposite corridor diagonal.
          * Clip at its actual raster intersection, not just its own side. */
@@ -277,18 +330,14 @@ static void scene(unsigned char pg)
             a=project_x(aperture_l);
             if (a>140) {
                 b=ray_upper_y[254-a];
-                if (b<ray_right_top) {
-                    ray_right_top=b; ray_right_bottom=160-b;
-                }
+                LOWER(ray_right_top,b); b=160-b; RAISE(ray_right_bottom,b);
             }
         }
         if (aperture_r<127) {
             a=project_x(aperture_r);
             if (a<116) {
                 b=ray_upper_y[a-2];
-                if (b<ray_left_top) {
-                    ray_left_top=b; ray_left_bottom=160-b;
-                }
+                LOWER(ray_left_top,b); b=160-b; RAISE(ray_left_bottom,b);
             }
         }
     }
@@ -324,22 +373,45 @@ static void scene(unsigned char pg)
     old_rays[pg][2]=ray_right_top; old_rays[pg][3]=ray_right_bottom;
     rect_cursor=scene_lines[pg];
     scene_clip_left=0; scene_clip_right=255;
+    scene_clip_top=0; scene_clip_bottom=159;
     /* Near-to-far visibility windows: hidden strokes are never drawn. */
     for (i=first; i<last; ++i) {
         opening(i); perspective(plane-camera_z);
-        a=project_x(aperture_l); b=project_x(aperture_r);
         if (aperture_l) {
-            panel(left,a);
+            a=project_x(aperture_l);
+            section(); line_x1=a; scene_rectangle();
             if (a>=scene_clip_left) scene_clip_left=a+1;
         }
         if (aperture_r<127) {
-            panel(b,left+sx);
+            b=project_x(aperture_r);
+            section(); line_x0=b; scene_rectangle();
             if (b<=scene_clip_right) scene_clip_right=b-1;
+        }
+        if (aperture_t) {
+            a=project_y(aperture_t);
+            section(); line_y1=a; scene_rectangle();
+            if (a>=scene_clip_top) scene_clip_top=a+1;
+        }
+        if (aperture_b<127) {
+            b=project_y(aperture_b);
+            section(); line_y0=b; scene_rectangle();
+            if (b<=scene_clip_bottom) scene_clip_bottom=b-1;
+        }
+        if (bonus_x) {
+            /* A box with a plus sign: hides nothing, so no window change. */
+            line_x0=a=project_x(bonus_x-8); line_x1=b=project_x(bonus_x+8);
+            line_y0=project_y(bonus_y-8); line_y1=project_y(bonus_y+8);
+            scene_rectangle();
+            line_x0=a; line_x1=b;
+            line_y0=line_y1=project_y(bonus_y);
+            scene_line();
+            line_x0=line_x1=project_x(bonus_x);
+            line_y0=project_y(bonus_y-8); line_y1=project_y(bonus_y+8);
+            scene_line();
         }
     }
     perspective(level_length-camera_z);
-    line_x0=left; line_x1=left+sx; line_y0=top; line_y1=top+sy;
-    scene_rectangle();
+    section(); scene_rectangle();
     if (level_length-camera_z<=256) {
         line_x0=project_x(54); line_x1=project_x(74);
         line_y0=project_y(54); line_y1=project_y(74);
@@ -367,6 +439,10 @@ static void sprite(unsigned char pg, unsigned char id, unsigned char x,
     old_shape[pg][id]=shape; old_x[pg][id]=x; old_y[pg][id]=y;
 }
 
+static char *const blocked_text[4]={
+    "BLOCKED:MOVE LEFT", "BLOCKED:MOVE RIGHT", "BLOCKED:MOVE UP", "BLOCKED:MOVE DOWN"
+};
+
 static void hud(unsigned char pg)
 {
     unsigned char status=won ? 5 : !lives ? 4 : paused ? 3 : blocked ? blocked+8 :
@@ -374,18 +450,26 @@ static void hud(unsigned char pg)
     if (hud_status!=status) { hud_status=status; ++dirty_hud; }
     if (page_hud[pg]==dirty_hud) return;
     if (!pg) hud_rows();
-    hgr_fill_rect(160,32,0,40,0);
     level_title[9]='1'+level;
     level_title[17]='0'+lives;
-    hgr_puts8(7,160,level_title);
+    /* The full panel only after a reset; then the changed line alone. */
+    if (!page_hud[pg]) {
+        hgr_fill_rect(160,32,0,40,0);
+        hgr_puts8(7,182,"1-5:LEVEL P:PAUSE M:SOUND Q:QUIT");
+        reset_gauge(pg);
+        page_lives[pg]=0;
+    } else hgr_fill_rect(170,8,0,40,0);
+    if (page_lives[pg]!=lives+1) {
+        page_lives[pg]=lives+1;
+        hgr_fill_rect(160,8,0,23,0);
+        hgr_puts8(7,160,level_title);
+    }
     hgr_puts8(7,170,status==5 ? (level<4 ? "TARGET HIT! CLICK/RETURN" : "FINAL CLEAR! R:NEW GAME") : status==4 ? "GAME OVER  R:RESTART" :
         status==3 ? "PAUSED  P:RESUME" : status==0 ?
         (mouse_enabled ? "CLICK:SERVE  MOVE MOUSE" : "RETURN:SERVE  IJKL:MOVE") :
-        status==9 ? "BLOCKED:MOVE LEFT" : status==10 ? "BLOCKED:MOVE RIGHT" : "");
-    hgr_puts8(7,182,"1-5:LEVEL P:PAUSE M:SOUND Q:QUIT");
+        status>8 ? blocked_text[status-9] : "");
     if (!pg) hud_rows();
     page_hud[pg]=dirty_hud;
-    reset_gauge(pg);
 }
 
 void render(void)
@@ -396,9 +480,10 @@ void render(void)
     restore(pg);
     /* Cache the exact pose used to draw each page. A four-unit cache key
      * retained different two-unit projections on alternating pages at rest. */
-    if (page_camera[pg]!=(unsigned)camera_z ||
+    if (page_camera[pg]!=(unsigned)camera_z || page_bonus[pg]!=bonus_taken ||
         (door_visible && page_door[pg]!=door_phase)) {
         scene(pg); page_camera[pg]=(unsigned)camera_z; page_door[pg]=door_phase;
+        page_bonus[pg]=bonus_taken; scene_redrawn=1;
     }
     dist=ball_z-camera_z;
     if (dist<0) dist=0;
@@ -408,6 +493,7 @@ void render(void)
     /* Intersect the nearer openings. Clip the sprite's actual pixels instead
      * of making the whole sphere vanish when its centre crosses an edge. */
     ball_clip_left=0; ball_clip_right=255;
+    ball_clip_top=0; ball_clip_bottom=159;
     if (last>level_slots) last=level_slots;
     for (i=first; i<last; ++i) {
         opening(i);
@@ -421,8 +507,16 @@ void render(void)
             edge=project_x(aperture_r)-1;
             if (edge<ball_clip_right) ball_clip_right=edge;
         }
+        if (aperture_t) {
+            edge=project_y(aperture_t)+1;
+            if (edge>ball_clip_top) ball_clip_top=edge;
+        }
+        if (aperture_b<127) {
+            edge=project_y(aperture_b)-1;
+            if (edge<ball_clip_bottom) ball_clip_bottom=edge;
+        }
     }
-    if (ball_clip_left<=ball_clip_right && lives) {
+    if (ball_clip_left<=ball_clip_right && ball_clip_top<=ball_clip_bottom && lives) {
         i=balls[ball_size]->h>>1;
         sprite(pg,0,bx-i,by-i,balls[ball_size]);
         clip_ball();

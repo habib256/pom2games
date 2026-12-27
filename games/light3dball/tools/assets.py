@@ -119,8 +119,11 @@ for level in levels:
     for obstacle in level['obstacles']:
         index = obstacle['z']//128-1
         width = [48,40,44,36].index(obstacle['width']) << 4
-        side = {'R':1, 'L':65, 'D':128}[obstacle['kind']]
+        side = {'R':1, 'L':65, 'U':3, 'B':67, 'D':128, 'V':192}[obstacle['kind']]
         slots[index] = side | width | obstacle['phase']
+    bonus = level['bonus']
+    assert not slots[bonus['z']//128-1], 'bonus inside a wall'
+    slots[bonus['z']//128-1] = 4 | bonus['corner'] << 4
     maps.extend(slots)
 data = array('level_maps', maps)
 data += array('level_counts', [level['length']//128 for level in levels])

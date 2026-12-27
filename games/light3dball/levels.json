@@ -51,10 +51,14 @@
         "width": 48,
         "phase": 0
       }
-    ]
+    ],
+    "bonus": {
+      "z": 640,
+      "corner": 1
+    }
   },
   {
-    "name": "Double turns",
+    "name": "Floors and ceilings",
     "length": 1792,
     "obstacles": [
       {
@@ -71,13 +75,13 @@
       },
       {
         "z": 384,
-        "kind": "R",
+        "kind": "U",
         "width": 48,
         "phase": 0
       },
       {
         "z": 512,
-        "kind": "L",
+        "kind": "B",
         "width": 48,
         "phase": 0
       },
@@ -95,13 +99,13 @@
       },
       {
         "z": 1024,
-        "kind": "R",
+        "kind": "U",
         "width": 48,
         "phase": 0
       },
       {
         "z": 1152,
-        "kind": "L",
+        "kind": "B",
         "width": 48,
         "phase": 0
       },
@@ -113,11 +117,15 @@
       },
       {
         "z": 1536,
-        "kind": "R",
+        "kind": "U",
         "width": 48,
         "phase": 0
       }
-    ]
+    ],
+    "bonus": {
+      "z": 896,
+      "corner": 2
+    }
   },
   {
     "name": "Moving doors",
@@ -137,7 +145,7 @@
       },
       {
         "z": 384,
-        "kind": "R",
+        "kind": "U",
         "width": 48,
         "phase": 0
       },
@@ -149,7 +157,7 @@
       },
       {
         "z": 640,
-        "kind": "L",
+        "kind": "B",
         "width": 48,
         "phase": 0
       },
@@ -161,19 +169,19 @@
       },
       {
         "z": 896,
-        "kind": "L",
+        "kind": "U",
         "width": 48,
         "phase": 0
       },
       {
         "z": 1024,
-        "kind": "D",
+        "kind": "V",
         "width": 48,
         "phase": 5
       },
       {
         "z": 1280,
-        "kind": "R",
+        "kind": "B",
         "width": 48,
         "phase": 0
       },
@@ -191,11 +199,15 @@
       },
       {
         "z": 1792,
-        "kind": "R",
+        "kind": "U",
         "width": 48,
         "phase": 0
       }
-    ]
+    ],
+    "bonus": {
+      "z": 1152,
+      "corner": 1
+    }
   },
   {
     "name": "Offset passages",
@@ -215,19 +227,19 @@
       },
       {
         "z": 384,
-        "kind": "L",
+        "kind": "U",
         "width": 48,
         "phase": 0
       },
       {
         "z": 512,
-        "kind": "R",
+        "kind": "L",
         "width": 48,
         "phase": 0
       },
       {
         "z": 768,
-        "kind": "L",
+        "kind": "B",
         "width": 48,
         "phase": 0
       },
@@ -239,13 +251,13 @@
       },
       {
         "z": 1152,
-        "kind": "L",
+        "kind": "U",
         "width": 48,
         "phase": 0
       },
       {
         "z": 1280,
-        "kind": "R",
+        "kind": "B",
         "width": 48,
         "phase": 0
       },
@@ -257,19 +269,19 @@
       },
       {
         "z": 1664,
-        "kind": "R",
+        "kind": "U",
         "width": 48,
         "phase": 0
       },
       {
         "z": 1920,
-        "kind": "L",
+        "kind": "R",
         "width": 48,
         "phase": 0
       },
       {
         "z": 2048,
-        "kind": "R",
+        "kind": "B",
         "width": 48,
         "phase": 0
       },
@@ -281,11 +293,15 @@
       },
       {
         "z": 2304,
-        "kind": "R",
+        "kind": "U",
         "width": 48,
         "phase": 0
       }
-    ]
+    ],
+    "bonus": {
+      "z": 1408,
+      "corner": 2
+    }
   },
   {
     "name": "Grand corridor",
@@ -305,7 +321,7 @@
       },
       {
         "z": 384,
-        "kind": "R",
+        "kind": "U",
         "width": 48,
         "phase": 0
       },
@@ -317,7 +333,7 @@
       },
       {
         "z": 640,
-        "kind": "L",
+        "kind": "B",
         "width": 48,
         "phase": 0
       },
@@ -329,7 +345,7 @@
       },
       {
         "z": 896,
-        "kind": "D",
+        "kind": "V",
         "width": 48,
         "phase": 4
       },
@@ -341,7 +357,7 @@
       },
       {
         "z": 1152,
-        "kind": "R",
+        "kind": "U",
         "width": 48,
         "phase": 0
       },
@@ -353,7 +369,7 @@
       },
       {
         "z": 1408,
-        "kind": "L",
+        "kind": "B",
         "width": 48,
         "phase": 0
       },
@@ -365,25 +381,25 @@
       },
       {
         "z": 1792,
-        "kind": "L",
+        "kind": "U",
         "width": 48,
         "phase": 0
       },
       {
         "z": 2048,
-        "kind": "D",
+        "kind": "V",
         "width": 48,
         "phase": 12
       },
       {
         "z": 2304,
-        "kind": "R",
+        "kind": "L",
         "width": 48,
         "phase": 0
       },
       {
         "z": 2432,
-        "kind": "L",
+        "kind": "B",
         "width": 48,
         "phase": 0
       },
@@ -395,10 +411,14 @@
       },
       {
         "z": 2816,
-        "kind": "L",
+        "kind": "U",
         "width": 48,
         "phase": 0
       }
-    ]
+    ],
+    "bonus": {
+      "z": 1920,
+      "corner": 3
+    }
   }
 ]
