@@ -47,7 +47,9 @@ AUXMEM_CHUNK_NATIVE = 1          ; its own zero-page loop, not the ROM's AUXMOVE
 .export mods, draft, drafted, d_card, event, route, mag_t, grazes, novas, remix, ovl_in
 .export continues, run_start, md_check, mv, md_new
 .export draft_screen, draft_deal, dr_loop, draft_exit
+.export ending, ending_screen, en_loop, ship_s0, guard_s0
 .import __STORMM_START__, __STORMM_LAST__, __COMBM_START__, __COMBM_LAST__
+.import __ENDM_START__, __ENDM_LAST__
 .import __DRAFTM_START__, __DRAFTM_LAST__, __TITLEXM_START__, __TITLEXM_LAST__
 .export shots_erase, aliens_pass, form_draw, movers_draw, stars_draw, hud_draw
 .export alien_sta, alien_sta_done, alien_eor, alien_eor_done, alien_clr, alien_clr_done
@@ -376,6 +378,7 @@ m_up:        .res MEM_CELLS     ; face up
 ; Lot 14: the run's build and what a remixed run draws for a level.
 mods:        .res 2             ; modules owned (MOD_*)
 draft:       .res 1             ; choosing one: DRAFT_LEVEL, DRAFT_LAUNCH
+ending:      .res 1             ; DOOM down in a real game (lot 15): ending.s
 drafted:     .res 1             ; done at this teleport
 d_card:      .res 3             ; the modules offered (DRAFT_CARDS), $FF none
 event:       .res 1             ; EV_*
@@ -513,9 +516,7 @@ playing:
         plx
         dex
         bne :-
-        lda shop                 ; the shop (lot 7), Memory Station (lot 8)
-        ora station              ; or a module to choose (lot 14)
-        ora draft
+        jsr screens              ; a fixed screen to show?
         beq render_frame
         jsr shop_run
 render_frame:
@@ -570,7 +571,9 @@ AUX_ALL = $C000 - AUX_BASE      ; (the draft last)
 .assert __SCORE_START__ = AUX_BASE + $0800, error, "score layout"
 .assert __LOWBSS_RUN__ + __LOWBSS_SIZE__ <= __LOWHI_START__, error, "LOWBSS runs into LOWHI"
 .assert __BOOTM_START__ = __LOWBSS_RUN__ && __BOOTM_LAST__ <= __LOWBSS_RUN__ + __LOWBSS_SIZE__, error, "the boot code is not where LOWBSS is"
-.assert __AUXM_LAST__ <= AUX_PACKS, error, "the PT3 player runs into the packs"
+.assert __AUXM_LAST__ <= ENDING_AUX, error, "the PT3 player runs into the ending"
+.assert ENDING_AUX + (__ENDM_LAST__ - __ENDM_START__) <= SHIPS_AUX, error, "the ending runs into the ships"
+.assert SHIPS_AUX + 240 <= AUX_PACKS, error, "the ships run into the packs"
 .assert __SCORE_LAST__ <= TITLEX_AUX, error, "the score runs into titlex.s"
 .assert TITLEX_AUX + TITLEX_LEN <= __TRAMP_RUN__, error, "titlex.s runs into the trampoline"
 .assert SHOP_AUX + OVL_LEN <= LOW_AUX, error, "the overlay runs into the storm"
@@ -732,6 +735,8 @@ DRAFT_AUX = $BB00                ; draft.s (lot 14)
 DRAFT_LEN = __DRAFTM_LAST__ - __DRAFTM_START__
 TITLEX_AUX = $1BB0               ; titlex.s (lot 14), after the score
 TITLEX_LEN = __TITLEXM_LAST__ - __TITLEXM_START__
+ENDING_AUX = $2A80               ; ending.s (lot 15), after the PT3 player
+SHIPS_AUX = $2F00                ; the four ships (tools/sprites.py --ships)
 WALL_AUX = $A200                 ; the walls' textures (tools/walls.py)
 WALL_TILE = 512                  ; WALL_H rows of 8 bytes, one a quarter
 WALL_H   = 64
@@ -742,33 +747,30 @@ shop_run:
         ldy #>SHOP_LEN
         jsr ovl_load
 sr_screen:
-        lda station
+        lda ending               ; the ending (lot 15)
+        beq :+
+        lda #<ENDING_AUX
+        ldy #>ENDING_AUX
+        jsr ovl_mid
+        jsr ending_screen
+        bra sr_next
+:       lda station
         beq :+
         jsr mem_screen
         jsr station_exit         ; (maybe the shop next)
         bra sr_next
 :       lda draft                ; draft.s runs where Memory Station was
         beq :+
-        ldx #<DRAFT_LEN
-        stx af_len
-        ldx #>DRAFT_LEN
-        stx af_len+1
-        ldx #<__DRAFTM_START__
-        stx af_dst
-        ldx #>__DRAFTM_START__
-        stx af_dst+1
         lda #<DRAFT_AUX
         ldy #>DRAFT_AUX
-        jsr aux_fetch
+        jsr ovl_mid
         jsr draft_screen
         jsr draft_exit
         bra sr_next
 :       jsr shop_screen
         jsr shop_exit
 sr_next:
-        lda shop
-        ora station
-        ora draft
+        jsr screens
         beq :+
         lda #$20
         jsr clear_page
@@ -780,6 +782,31 @@ sr_next:
         jsr render_init
         lda page
         jmp select_page
+
+; Z = 0: the shop (lot 7), Memory Station (lot 8), a module to choose (lot
+; 14) or the ending (lot 15) waits.
+screens:
+        lda shop
+        ora station
+        ora draft
+        ora ending
+        rts
+
+; An overlay of the middle of the shop's page, from aux (A lo, Y hi):
+; draft.s, titlex.s or ending.s where Memory Station is.
+MID_LEN = $04C0
+.assert __DRAFTM_START__ = __TITLEXM_START__ && __DRAFTM_START__ = __ENDM_START__, error, "ovl_mid: one place"
+.assert __DRAFTM_START__ + MID_LEN <= $4B00, error, "ovl_mid runs into the speaker player"
+ovl_mid:
+        ldx #<MID_LEN
+        stx af_len
+        ldx #>MID_LEN
+        stx af_len+1
+        ldx #<__DRAFTM_START__
+        stx af_dst
+        ldx #>__DRAFTM_START__
+        stx af_dst+1
+        jmp aux_fetch
 
 ; The code at OVL_RUN: combat.s, or Meteor Storm's (lot 14), from its page
 ; of aux memory unless it is there already. ~55 000 cycles.
@@ -830,17 +857,9 @@ front_run:
         ldx #<OVL_LEN
         ldy #>OVL_LEN
         jsr ovl_load
-        ldx #<TITLEX_LEN         ; titlex.s where Memory Station is
-        stx af_len
-        ldx #>TITLEX_LEN
-        stx af_len+1
-        ldx #<__TITLEXM_START__
-        stx af_dst
-        ldx #>__TITLEXM_START__
-        stx af_dst+1
-        lda #<TITLEX_AUX
+        lda #<TITLEX_AUX         ; titlex.s where Memory Station is
         ldy #>TITLEX_AUX
-        jsr aux_fetch
+        jsr ovl_mid
         pla
         jsr front_main
         pha
@@ -898,12 +917,10 @@ new_game:
         ora #$01                 ; never 0/0
         sta prng_hi
         plx                      ; lot 14: a real game draws its levels again
-        lda demo                 ; and has a ship, a module to choose or what
+                                 ; and has a ship, a module to choose or what
                                  ; C carries (combat.s)
-        ora practice
-        bne :+
-        jsr run_start
-:       jmp render_init
+        jsr run_open
+        jmp render_init
 
 .pushseg
 .segment "BOOT"

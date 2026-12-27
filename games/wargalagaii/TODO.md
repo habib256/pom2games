@@ -19,92 +19,6 @@ game, in `wargalagaii/src` or `tools`.
 
 See [CHANGELOG.md](CHANGELOG.md) for completed work.
 
-## Content
-
-### Lot 3 — remaining
-
-- [ ] Decimal conversion outside BCD: not useful yet (shop, records).
-
-### Toward Warblade
-
-The Warblade features of the original plan (lots 6 to 8). Each task says
-what the game has today and what is still missing.
-
-- [ ] `[game]` `tools/levels.py` → 25 packs of 4 levels (waves, paths,
-      fire rate, the pack's alien drawing), 4th level bonus / kamikaze in
-      turn, bosses on levels 25/50/75/100, loop mirrored and faster after
-      100. **Exists**: all of it, but as formulas in `tools/model.py`
-      (`level_kind`, `level_form`, `level_params`, `alien_combo`; 9
-      formation shapes, two species a pack) and the `lv_*` tables of
-      `tools/bonus.py`; **missing**: `tools/levels.py` itself (a table a
-      level instead of formulas) and paths of its own for each pack: the 4
-      entry curves and 4 dives of `tools/paths.py` serve every pack.
-- [ ] Aux memory reserve: `WG2.AUX` loaded once at boot (drawings × tints,
-      paths, music); copy of the current pack into main memory by
-      `AUXMOVE` (`$C311`) during the "teleport". LZ4FH compression if
-      needed (`dev/lib/apple2/lz4fh.asm`, tool `$(FHPACK)` of
-      `dev/cc65/fhpack.mk`). **Exists**: `WG2.AUX` loaded once (packs,
-      PT3, overlay, Meteor Storm, demo, walls, boss, rocks, texts, `LOW2`
-      paths), the pack copied into `cur_alien` / `cur_big` by `pack_check`
-      in 64-byte `aux_fetch` chunks between two levels; **missing**: one
-      song only (no music of its own per pack or screen), paths copied once
-      at boot, not per pack; LZ4FH serves only the title picture (not
-      needed so far: aux `$0200-$0FFF` and `$BB00-$BFFF` are still free).
-- [x] Boss weak points. Two independently destructible guns flank the core
-      and contribute two bombs each to the spread. Practice any boss from
-      the menu with 1–4. The HUD shows the core HP and both gun bars.
-- [x] Each of the four bosses has a distinct 24 × 28 drawing and colour.
-      The title presents the same sprites in practice key order.
-- [x] Each boss has its own spread and a nine-step warning. MOTH and
-      DOOM alternate directions. All four keep an aimed shot between waves.
-- [x] Four quick kills trigger NOVA. Clear incoming bombs and give the
-      player a temporary automatic fan, preserving all purchased upgrades.
-- [ ] Hurry-up: a ship that passes if the level drags. **Exists**: after
-      1,800 steps (60 s) on a normal or big level, a saucer crosses the
-      top, out of reach, and drops a bomb drifting toward the ship every
-      12 steps; **missing**: Warblade's homing missiles (left aside in
-      `docs/warblade-reference.md`); none on bonus, kamikaze or boss
-      levels.
-- **Accepted if**: an autopilot (`tools/autopilot.py`, model) finishes
-  level 1 and all four bosses, with the worst level within the budget
-  (`make test-long` checks the first part since lot 6; the budget: see the
-  Lot 6 deviations).
-- [ ] Shop after each pack if ≥ 50 credits: ~12 items (speed, extra shot,
-      double/triple, autofire, armour, life, time, rank mark, 2-3 weapons),
-      prices after the reference; fixed **HGR** screen, slow routines
-      allowed (text, digits, frames); arrows + RETURN, or joystick up/down
-      + button 0. Overlay loaded at `$4000` like CHROMABREAK's `ENDING`
-      (outside the game). **Exists**: all of it with 10 items (lot 7);
-      **missing**: Warblade's new weapons (Quad, Super Triple, Plasma, Fire
-      Balls, Laser Beam, War. I. Plasma), which need other shots, and Game
-      Secret.
-- [ ] Ranks: 6 colour marks; all 6 → next rank on leaving the shop; dark
-      mark: lower rank. **Exists**: the marks dropped by big aliens, the
-      dark mark, rank 0-99 changed on leaving the shop, RANK MARKER, rank
-      and marks in the HUD, rank × 10,000 on the GAME BONUSES screen;
-      **missing**: the rank kept in `HIGHSCORES`, Warblade's reward for the
-      marks in rainbow order (Super Autofire).
-- [ ] Meteor Storm: asteroids coming down, fire = speed up (slowing down is
-      faster than speeding up), speed and distance gauges, crash = back to
-      the game without losing a life, prize by speed. Same sprites and same
-      rate as the game. **Exists**: all of it, rebuilt after Warblade's
-      wiki in lot 11 (the icon ends the level, gauge beside the ship,
-      vertical distance bar, rocks of three sizes, prize by percentage);
-      **missing**: what the Lot 11 deviations list (gems and Gem Drop,
-      Random bonus and rock variety).
-- [ ] Memory Station: grid of pairs, time = T gauge, larger grid after
-      each success (+25,000), pirate flag = end. Fixed HGR screen, cursor
-      by keyboard or joystick. **Exists**: all of it (lot 8): grids 3×3,
-      5×3, 5×5 and 7×5, pairs of bonuses, the skull ends it; **missing**:
-      rank marks among the pairs (Warblade gives them), grids larger than
-      7×5 (later rounds repeat it); time counted per grid (see the Lot 8
-      deviations).
-
-### Waves
-
-- [x] FREEZE lets waves in when there is no target. The level banner now
-      overlaps the last drops, and the next wave launches after the banner.
-
 ## Deviations to validate
 
 ### Lot 6
@@ -175,11 +89,17 @@ what the game has today and what is still missing.
 
 - [ ] Balance by hand: the ships, the modules and the threat after each
       boss were tuned with a simulated pilot (`tools/model.py`), not by
-      players. For that pilot BULL goes furthest and WASP least far
-      (12 games each: medians 44 and 8 in NORMAL, 25 and 11 in HARD).
+      players. Since lot 15, 60 games a ship give medians of level 17
+      (FALCON), 14 (WASP), 25 (BULL) and 16 (MYSTIC) in NORMAL.
 - [ ] All twelve modules at level 97 or against DOOM, with a Mockingboard:
-      5.3 % late frames in emulation, above the 5 % goal.
-- [ ] The four ships share one drawing.
+      5.0 % and 5.5 % late frames in emulation, above the 5 % goal.
+
+### Lot 15
+
+- [ ] The prize of the ending (100,000 points, no multiplier) and what ESC
+      does there (retire with the end bonuses) are my choices.
+- [ ] Memory Station now draws its pairs from 32 kinds, six of them rank
+      marks.
 
 ## Performance and lib
 
@@ -200,7 +120,7 @@ what the game has today and what is still missing.
 
 - Remaining reserves include ZP `$CF`, `$F0-$FF`, `TXT6` (51 bytes),
   aux `$0200-$07FF`, the aux language card and the ends of the `WG2.AUX`
-  zones (see README, Memory). Main RAM: 186 bytes free.
+  zones (see README, Memory). Main RAM: 188 bytes free.
 
 ## To check on hardware
 
@@ -268,3 +188,9 @@ Remaining:
 6. Four precomputed HGR tints for six small and two big aliens. Four boss
    designs, one for each quarter of the game.
 7. No mouse as an input; on //c, its firmware serves only as the VBL clock.
+8. Left out of the finished game (lot 15), from Warblade: homing missiles of
+   the hurry-up ship, the weapons that need other shots (Quad, Super Triple,
+   Plasma, Fire Balls, Laser Beam), Game Secret, Gem Drop, the reward for
+   marks in rainbow order, dive paths and a song of their own for each pack.
+   The level formulas stay in `tools/model.py` (no `tools/levels.py`).
+   The rank is paid in points at the end instead of being kept on disk.

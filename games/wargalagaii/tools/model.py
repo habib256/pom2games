@@ -24,7 +24,7 @@ dive at the ship) or a bonus level (odd pack: aliens fly past and
 never fire, all 40 shot = a prize). A complete kamikaze wave pays a prize.
 Levels 25/50/75/100 are boss
 levels (step 4). Each pack is harder; after level 100 the game loops,
-mirrored and harder still. The teleport runs alongside the last drops.
+mirrored and harder still (a real game: after the ending, lot 15). The teleport runs alongside the last drops.
 """
 import fleet
 import paths
@@ -83,6 +83,7 @@ POINTS_SEATED, POINTS_FLYING = 50, 100
 PASS, KAMI = 6, 7               # alien states: flies past (bonus), dives at the ship
 NORMAL, BIG, BONUS, KAMIKAZE, BOSS = range(5)   # level kinds
 LEVELS = 100
+ENDING_PRIZE = 100000           # DOOM down in a real game (lot 15), no multiplier
 TELEPORT_T = 30                 # minimum steps between two levels
 BONUS_PRIZE = 10000             # all 40 shot on a bonus level
 KAMI_PRIZE = 2000               # a kamikaze wave shot down: 2000, 4000, 8000...
@@ -145,9 +146,9 @@ MODS_ALL = (1 << len(MODULES)) - 1
 # The ships (V on the title): what a real game starts with. Lives, S,
 # weapon, armour, modules.
 SHIPS = [('FALCON', 3, 1, 0, 0, 0, 'BALANCED'),
-         ('WASP', 2, 4, 0, 0, MOD['OVERCLOCK'], 'FAST, OVERCLOCK'),
+         ('WASP', 3, 3, 0, 0, MOD['OVERCLOCK'], 'FAST, OVERCLOCK'),
          ('BULL', 2, 1, 1, 2, MOD['REPAIR'], 'DOUBLE GUN, ARMOUR, REPAIR'),
-         ('MYSTIC', 2, 2, 0, 0, MOD['PRIMER'] | MOD['GRAZER'], 'NOVA: PRIMER, GRAZER')]
+         ('MYSTIC', 2, 2, 0, 2, MOD['PRIMER'] | MOD['GRAZER'], 'ARMOUR, PRIMER, GRAZER')]
 # C at GAME OVER: the pack again with everything carried but the score, which
 # starts at the number of continues (points come in tens: the last digit
 # tells, as in the arcades).
@@ -253,7 +254,10 @@ M_MEGA = ('MEGA BONUS', 101, 40000, 500)
 # the next grid. T gauge: seconds a grid (the screen's clock, not the logic).
 MEM_GRIDS = [(3, 3), (5, 3), (5, 5), (7, 5)]
 MEM_KINDS = ['c50', 'c100', 'c200', 's', 'b', 't', 'life', 'armour', 'w2', 'w3',
-             'e', 'x', 'lt', 'r', 'a', 'x2']
+             'e', 'x', 'lt', 'r', 'a', 'x2',
+             # (lot 15) Warblade's rank marks, and more of the useful pairs
+             'mark0', 'mark1', 'mark2', 'mark3', 'mark4', 'mark5', 'c100', 'c200', 's', 'b', 't',
+             'armour', 'w2', 'w3', 'shield', 'x5']
 MEM_CELLS = 35
 MEM_PRIZE = 25000
 MEM_NONE = 0xFF
@@ -551,6 +555,7 @@ class Game:
         self.shop, self.rank = 0, 0
         self.mods = self.draft = self.drafted = 0
         self.d_card = [0xFF] * DRAFT_CARDS
+        self.ending = 0
         self.remix = self.event = self.route = 0
         self.mag_t = self.grazes = self.novas = self.continues = 0
         self.perfects = 0                 # bonus levels all shot (front.s pays them)
@@ -941,8 +946,14 @@ class Game:
         if self.level == LEVELS:
             self.level = 0
             self.loop = min(255, self.loop + 1)   # (wrapped to 0: easy again)
+            self.ending = self.remix    # the ending's screen, then the next loop
         self.setup_level()
         self.entry_t = 1                # the LEVEL banner already gave warning
+
+    def ending_exit(self):
+        """The ending shown: the prize. (ESC there retires: the title, paid.)"""
+        self.ending = 0
+        self.score = min(99999999, self.score + ENDING_PRIZE)
 
     # --- shop (lot 7) -------------------------------------------------------
     def can_buy(self, item):
@@ -1143,7 +1154,7 @@ class Game:
         n = cols * rows
         cards = []
         for _ in range(n // 2):
-            cards += [K[MEM_KINDS[self.rand8() & 15]]] * 2
+            cards += [K[MEM_KINDS[self.rand8() & 31]]] * 2
         cards.append(K['skull'])
         for i in reversed(range(1, n)):
             j = self.rand8() % (i + 1)
@@ -1750,6 +1761,7 @@ class Game:
                 'rank': bytes([self.rank]),
                 'mods': self.mods.to_bytes(2, 'little'),
                 'draft': bytes([self.draft]),
+                'ending': bytes([self.ending]),
                 'drafted': bytes([self.drafted]),
                 'event': bytes([self.event]),
                 'route': bytes([self.route]),

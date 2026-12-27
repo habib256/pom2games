@@ -51,7 +51,7 @@ mem_deal:
         ldx #0
 md_pair:
         jsr rand8                ; a pair (n is odd: n - 1 cards)
-        and #15
+        and #31
         tay
         lda mem_kinds,y
         sta m_card,x
