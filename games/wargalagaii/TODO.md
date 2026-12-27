@@ -120,7 +120,7 @@ See [CHANGELOG.md](CHANGELOG.md) for completed work.
 
 - Remaining reserves include ZP `$CF`, `$F0-$FF`, `TXT6` (51 bytes),
   aux `$0200-$07FF`, the aux language card and the ends of the `WG2.AUX`
-  zones (see README, Memory). Main RAM: 188 bytes free.
+  zones (see README, Memory). Main RAM: 95 bytes free.
 
 ## To check on hardware
 
@@ -191,6 +191,7 @@ Remaining:
 8. Left out of the finished game (lot 15), from Warblade: homing missiles of
    the hurry-up ship, the weapons that need other shots (Quad, Super Triple,
    Plasma, Fire Balls, Laser Beam), Game Secret, Gem Drop, the reward for
-   marks in rainbow order, dive paths and a song of their own for each pack.
+   marks in rainbow order, a song of its own for each pack (14 themes serve
+   them). Dive paths came in lot 16.
    The level formulas stay in `tools/model.py` (no `tools/levels.py`).
    The rank is paid in points at the end instead of being kept on disk.

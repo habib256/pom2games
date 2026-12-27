@@ -1659,7 +1659,7 @@ class Game:
             i = i + 1 if i < NALIENS - 1 else 0
         else:
             return
-        route = DIVES[self.rand8() & 3]
+        route = DIVES[paths.level_dives(self.level)[self.rand8() & 3]]
         self.a_state[i] = DIVE
         self.a_route[i], self.a_path[i] = route, 0
         self.a_mirror[i] = int(i % COLS >= COLS // 2) ^ (self.loop & 1)

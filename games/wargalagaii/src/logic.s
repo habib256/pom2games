@@ -796,6 +796,45 @@ lv_get: sta tmp
         stz af_len+1
         pla
         jmp aux_fetch
+; Lot 16: the level's three dives beside the common one, from the library in
+; aux memory: b, c and (b + c) mod NLIBRARY, LV_FLIGHT = b << 4 | c.
+flight_load:
+        lda a:lv_rec+LV_FLIGHT
+        and #15
+        pha
+        ldx #2
+        jsr fl_slot
+        lda a:lv_rec+LV_FLIGHT
+        lsr
+        lsr
+        lsr
+        lsr
+        pha
+        ldx #1
+        jsr fl_slot
+        pla
+        sta tmp
+        pla
+        clc
+        adc tmp
+        cmp #NLIBRARY
+        bcc :+
+        sbc #NLIBRARY            ; carry is set
+:       ldx #3
+fl_slot:                         ; library dive A -> slot X
+        tay
+        lda dive_lo,x
+        sta af_dst
+        lda dive_hi,x
+        sta af_dst+1
+        lda #FLY_SLOT
+        sta af_len
+        stz af_len+1
+        lda flib_lo,y
+        ldx flib_hi,y
+        phx
+        ply
+        jmp aux_fetch
 ; Each row's stagger and species, from the record.
 lv_shape:
         ldx #ROWS-1
@@ -818,6 +857,7 @@ setup_level:
         lda level
         ldx #0
         jsr lv_get
+        jsr flight_load
         lda a:lv_rec+LV_KIND
         sta lkind
         lda a:lv_rec+LV_DIVE
