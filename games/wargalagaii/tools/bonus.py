@@ -95,7 +95,11 @@ def emit():
     out.append(f'MEM_PRIZE = ${M.MEM_PRIZE:06}')
     out.append('mem_cols: .byte ' + ','.join(str(c) for c, r in M.MEM_GRIDS))
     out.append('mem_rows: .byte ' + ','.join(str(r) for c, r in M.MEM_GRIDS))
+    assert len(M.MEM_KINDS) == 32       # (memory.s: rand8 & 31)
+    out += ['.pushseg', '.segment "STATION"']
     out.append('mem_kinds: .byte ' + ','.join(f'K_{k.upper()}' for k in M.MEM_KINDS))
+    out.append('.popseg')
+    out.append(f'ENDING_PRIZE = ${M.ENDING_PRIZE:06}')
     carry = [b for n in M.CARRY for b in ([n, n + '+1'] if n in ('credits', 'mods') else [n])]
     # lot 14: the modules, the draft (its overlay), the events, grazing
     out.append(f'NMODS = {len(M.MODULES)}')
@@ -119,6 +123,7 @@ def emit():
             for name, lives, s, weapon, armour, mods, _ in M.SHIPS]
     out += ['carry_lo: .lobytes ' + ','.join(carry), 'carry_hi: .hibytes ' + ','.join(carry), 'CARRY_N = * - carry_hi']
     out += ['.segment "TITLEX"', 'sp_names:'] + [f'        .byte "{s[0].ljust(6)}"' for s in M.SHIPS]
+    out += ['.segment "ENDING"', 'en_names:'] + [f'        .byte "{s[0].ljust(6)}"' for s in M.SHIPS] + ['.segment "TITLEX"']
     out += ['SP_TEXT = 26', 'sp_texts:'] + [f'        .byte "{s[6].ljust(26)}"' for s in M.SHIPS]
     assert all(len(s[0]) <= 6 and len(s[6]) <= 26 for s in M.SHIPS) and len(M.SHIPS) == 4
     # the medals: which value, at least how much (three are BCD in the game)

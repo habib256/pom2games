@@ -537,6 +537,94 @@ ov_row: ldx #OV_TOP+OV_KEYS*8
 ; the ship chosen; then C: what carry_save kept, the pack again; else the
 ; first module. model.py: SHIPS, CARRY, launch, continue_run.
 .segment "COMBAT"
+run_open:                        ; every new game: X as run_start's
+        lda demo
+        ora practice
+        bne ship_load0           ; the demo and the drills fly the plain ship
+        jsr run_start
+        lda rec_buf+FR_SET
+        and #$60
+        bra ship_load
+ship_load0:
+        lda #0
+; The drawing of ship A / 32: shift 0 of the ship and of its guard from aux,
+; the six others built here (as boss_check's: one dot more is 4 cells
+; further, 0 4 1 5 2 6 3). The first byte's bit 7 is the palette of all.
+ship_load:
+        lsr                      ; * 60 = * 64 - * 4
+        lsr
+        lsr
+        sta tmp
+        asl
+        asl
+        asl
+        asl
+        sec
+        sbc tmp
+        pha
+        ldx #<ship_s0
+        ldy #>ship_s0
+        jsr sl_table
+        pla
+        clc
+        adc #SHIP_LEN
+        ldx #<guard_s0
+        ldy #>guard_s0
+sl_table:
+        stx af_dst
+        sty af_dst+1
+        stx src
+        sty src+1
+        ldx #SHIP_LEN
+        stx af_len
+        stz af_len+1
+        ldy #>SHIPS_AUX
+        jsr aux_fetch
+        lda (src)
+        and #$80
+        sta tmp
+        ldx #6
+sl_next:
+        phx
+        txa
+        lsr
+        bcs :+
+        lda src                  ; X even: 4 shifts further
+        adc #4*SHIP_LEN          ; (carry clear)
+        sta dst
+        lda src+1
+        adc #0
+        bra :++
+:       lda src                  ; odd: 3 back (carry set)
+        sbc #3*SHIP_LEN
+        sta dst
+        lda src+1
+        sbc #0
+:       sta dst+1
+        ldy #0
+        ldx #SHIP_LEN
+        clc                      ; (the last dot of a row is black)
+sl_byte:
+        lda (src),y
+        rol
+        cmp #$80                 ; next carry = old bit 6
+        and #$7F
+        ora tmp
+        sta (dst),y
+        iny
+        dex
+        bne sl_byte
+        lda dst
+        sta src
+        lda dst+1
+        sta src+1
+        plx
+        dex
+        bne sl_next
+        rts
+SHIP_LEN = SHIP_W * SHIP_H
+.assert <SHIPS_AUX = 0 && SHIP_LEN = 30, error, "ship_load"
+.assert ship_s4 = ship_s0 + 4*SHIP_LEN && guard_s4 = guard_s0 + 4*SHIP_LEN, error, "ship_load: tables in a row"
 run_start:
         phx
         inc remix

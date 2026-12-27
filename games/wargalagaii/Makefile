@@ -54,7 +54,7 @@ $(BUILD)/HIGHSCORES: tools/records.py
 	@mkdir -p $(@D)
 	$(PYTHON) tools/records.py $@
 
-$(BUILD)/game.o: src/game.s src/logic.s src/render.s src/sound.s src/shop.s src/memory.s src/storm.s src/front.s src/demo.s src/combat.s src/draft.s src/titlex.s $(APPLE2)/duet.asm $(APPLE2)/mb_irq.asm $(APPLE2)/lz4fh.asm $(PRODOS)/file.asm src/sprites.inc src/paths.inc src/sound.inc src/bonus.inc src/hud.inc src/demo.inc $(BUILD)/title.lz4 $(BUILD)/HIGHSCORES $(A2_ASM_DEPS)
+$(BUILD)/game.o: src/game.s src/logic.s src/render.s src/sound.s src/shop.s src/memory.s src/storm.s src/front.s src/demo.s src/combat.s src/draft.s src/titlex.s src/ending.s $(APPLE2)/duet.asm $(APPLE2)/mb_irq.asm $(APPLE2)/lz4fh.asm $(PRODOS)/file.asm src/sprites.inc src/paths.inc src/sound.inc src/bonus.inc src/hud.inc src/demo.inc $(BUILD)/title.lz4 $(BUILD)/HIGHSCORES $(A2_ASM_DEPS)
 $(BUILD)/%.o: src/%.s
 	@mkdir -p $(@D)
 	$(CA65) $(ASFLAGS) --bin-include-dir $(BUILD) -o $@ $<
@@ -90,7 +90,7 @@ $(BUILD)/WG2.SYS: $(BUILD)/game.bin src/startup.s $(PRODOS_SYS_CFG) $(PRODOS_SYS
 	$(CA65) --bin-include-dir $(BUILD) -I $(PRODOS) -o $(BUILD)/startup.o src/startup.s
 	$(LD65) -C $(PRODOS_SYS_CFG) -o $@ $(BUILD)/startup.o
 
-# WG2.AUX: combat.s (for $0A00) at $0800, PT3 score at $1000, titlex.s at $1BB0, player at $2000, packs at $3000, the
+# WG2.AUX: combat.s (for $0A00) at $0800, PT3 score at $1000, titlex.s at $1BB0, player at $2000, ending.s at $2A80, the four ships at $2F00, packs at $3000, the
 # overlay (shop, Memory Station, title) at $7000, the demo's player (for
 # $0800) at $9000, Meteor Storm's code (for $0A00) at $9200, the resident data for $1C40 at
 # $9800, the level records at $9C00, the walls' textures at $A200, the
@@ -107,9 +107,10 @@ $(BUILD)/WG2.AUX: tools/sprites.py tools/fleet.py tools/auxfile.py $(BUILD)/WG2.
 	@mkdir -p $(@D)
 	$(PYTHON) tools/sprites.py --aux $@.packs
 	$(PYTHON) tools/sprites.py --storm $@.storm
+	$(PYTHON) tools/sprites.py --ships $@.ships
 	$(PYTHON) tools/auxfile.py $@ 0800:$(BUILD)/game.bin.combat 1000:$(BUILD)/game.bin.score \
 		1BB0:$(BUILD)/game.bin.titlex \
-		2000:$(BUILD)/game.bin.mus 3000:$@.packs 7000:$(BUILD)/game.bin.shop 9000:$(BUILD)/game.bin.low \
+		2000:$(BUILD)/game.bin.mus 2A80:$(BUILD)/game.bin.ending 2F00:$@.ships 3000:$@.packs 7000:$(BUILD)/game.bin.shop 9000:$(BUILD)/game.bin.low \
 		9200:$(BUILD)/game.bin.storm 9800:$(BUILD)/game.bin.hi 9C00:$(BUILD)/game.bin.lv A200:$@.walls \
 		AA00:$@.boss B100:$@.storm B600:$(BUILD)/game.bin.pick B900:$(BUILD)/game.bin.low2 \
 		BB00:$(BUILD)/game.bin.draft
@@ -134,6 +135,7 @@ test: all $(if $(A2SHOT_HOST),$(BUILD)/iic_probe)
 	$(PYTHON) tests/test_shop.py --disk $(DISK) --labels $(BUILD)/game.lbl
 	$(PYTHON) tests/test_subgames.py --disk $(DISK) --labels $(BUILD)/game.lbl
 	$(PYTHON) tests/test_front.py --disk $(DISK) --labels $(BUILD)/game.lbl
+	$(PYTHON) tests/test_ending.py --disk $(DISK) --labels $(BUILD)/game.lbl
 ifneq ($(A2SHOT_HOST),)
 	$(PYTHON) tests/test_iic.py --probe $(BUILD)/iic_probe --roms $(DEV)/tools/a2shot/roms --disk $(DISK) --labels $(BUILD)/game.lbl
 endif

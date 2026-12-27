@@ -1,5 +1,26 @@
 # WARGALAGA II — history
 
+## Lot 15: the ending, four ships drawn (2026-12-26)
+
+- **Ending.** Beating DOOM at level 100 of a real game went straight back
+  to level 1. The four bosses now go down again one by one, the run's
+  numbers are shown and the victory pays 100,000 points whatever the
+  multiplier. RETURN or the button flies on into the next loop, ESC
+  retires to the end bonuses and the records. Not shown in the drills or
+  the demo. `ending.s` runs where Memory Station does.
+- **Ships.** WASP, BULL and MYSTIC have their own drawing, also under the
+  shield and beside their name on the title. `WG2.AUX` holds one shift of
+  each; the 65C02 builds the other six when a game starts. The drills and
+  the demo keep the FALCON.
+- **Balance.** WASP: three lives and speed 3 instead of two and 4. MYSTIC:
+  two points of armour. With a simulated pilot (reactions of up to 14
+  steps, 60 games a ship, NORMAL) the medians went from 17 / 7 / 25 / 10.5
+  to 17 / 14 / 25 / 16 for FALCON / WASP / BULL / MYSTIC.
+- **Memory Station** can deal the six rank marks, SHIELD and X5.
+- Tried and dropped: holding the formation's sway up to 36 steps while
+  seven or more ships fly. Late frames with all twelve modules did not
+  improve (202 in 3,482, then 224 in 3,469).
+
 ## Lot 14: builds, remixed runs, ships, continue, medals (2026-12-26)
 
 - **Modules.** A draft of three cards at launch, after each of the first

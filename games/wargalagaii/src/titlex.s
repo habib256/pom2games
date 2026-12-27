@@ -58,7 +58,24 @@ sp_draw:
         bra :-
 :       ldx #SP_TEXT
         ldy #11
-        jmp sh_chars
+        jsr sh_chars
+        jsr combat_load          ; its drawing (lot 15), on an even column
+        lda rec_buf+FR_SET
+        and #$60
+        jsr ship_load
+        lda #17*8-2
+        sta r_row
+        lda #30
+        sta r_col
+        lda #<ship_s0
+        sta src
+        lda #>ship_s0
+        sta src+1
+        lda #SHIP_W
+        sta r_w
+        lda #SHIP_H
+        sta r_h
+        jmp rect_sta
 ; A and fr_tmp = the ship, 0..3; C = 0.
 sp_index:
         lda rec_buf+FR_SET

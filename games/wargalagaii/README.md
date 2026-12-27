@@ -51,14 +51,23 @@ En contrepartie des modules, l'ennemi se durcit d'un cran après chaque
 boss, y compris quand les 100 niveaux recommencent. Les duels d'entraînement et la démo gardent les niveaux d'origine.
 
 **Quatre vaisseaux** — **V** au titre change d'appareil. Tous sont
-ouverts dès le début et le choix est mémorisé.
+ouverts dès le début et le choix est mémorisé. Chacun a son propre dessin,
+affiché à côté de son nom.
 
 | Vaisseau | Vies | Départ |
 |---|---:|---|
 | FALCON | 3 | Équilibré |
-| WASP | 2 | Vitesse 4 et OVERCLOCK |
+| WASP | 3 | Vitesse 3 et OVERCLOCK |
 | BULL | 2 | Canon double, deux points de blindage et REPAIR |
-| MYSTIC | 2 | Vitesse 2, PRIMER et GRAZER |
+| MYSTIC | 2 | Vitesse 2, deux points de blindage, PRIMER et GRAZER |
+
+**La fin** — Battre DOOM au niveau 100 termine l'histoire : les quatre
+boss tombent une dernière fois, le bilan de la partie s'affiche et la
+victoire rapporte 100 000 points. **Entrée** ou le bouton repart pour une
+boucle plus dure, **Échap** prend sa retraite avec les primes de fin et
+une place possible au classement. L'entraînement contre DOOM ne montre pas la fin.
+
+![La fin : les quatre boss vaincus, le bilan et le choix de continuer](screenshots/ending.png)
 
 **Continuer** — **C** garde l'arsenal, les armes, les crédits et les
 marques ; ces crédits ne sont payés en points qu'à la vraie fin. Le score
@@ -548,7 +557,7 @@ la manette sur le port jeu du //e ou sur la prise DB-9 du //c.
 
 ## Mémoire
 
-La carte mémoire (`src/game.cfg`, `build/game.map`) garde **186 octets libres**
+La carte mémoire (`src/game.cfg`, `build/game.map`) garde **188 octets libres**
 en RAM principale entre `$6000` et `$BDE4`.
 
 | Zone | Usage |
@@ -571,6 +580,8 @@ en RAM principale entre `$6000` et `$BDE4`.
 | aux `$0800-$0FFF` | `combat.s` |
 | aux `$1BB0-$1FDF` | `titlex.s` : aide et médailles, copié en `$4640` avec l'écran titre |
 | aux `$2000-$2A0B` | Lecteur PT3 et tables de progression des 14 thèmes |
+| aux `$2A80-$2EFF` | `ending.s` : la fin, copiée en `$4640` à la place de Memory Station |
+| aux `$2F00-$2FEF` | dessins des quatre vaisseaux et de leur bouclier (un décalage sur sept, `ship_load` calcule les autres) |
 | aux `$3000-…` | dessins × teintes des paquets (copie par `AUXMOVE` entre deux niveaux) |
 | aux `$7000-$8FFF` | overlay : boutique, Memory Station, écran titre (copié en `$4000`) |
 | aux `$BB00-$BFFF` | `draft.s` : choix d'un module, copié en `$4640` à la place de Memory Station |
@@ -578,9 +589,9 @@ en RAM principale entre `$6000` et `$BDE4`.
 
 Les réserves en mémoire auxiliaire comprennent `$0200-$07FF` (1,5 Ko)
 et la carte langage auxiliaire (16 Ko, accès avec `ALTZP` et interruptions
-coupées). Il reste 177 octets pour `combat.s`, 50 après `titlex.s`,
-60 pour `draft.s` (place en `$4640`), 1 524 après les tables de musique et
-102 après l'overlay. La disquette utilise 183 blocs sur 280.
+coupées). Il reste 41 octets pour `combat.s`, 50 après `titlex.s`,
+60 pour `draft.s` (place en `$4640`), 429 pour `ending.s` et
+16 après l'overlay. La disquette utilise 183 blocs sur 280.
 
 ## Disquette
 

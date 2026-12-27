@@ -75,6 +75,64 @@ SPRITES = {
 }
 
 
+# Lot 15: a drawing per ship (model.SHIPS' order; the first is 'ship'), all
+# filling BOMB_HULL. The guard's arc goes round the same fuselage.
+SHIPS = [SPRITES['ship'][1], [      # WASP: a swept orange dart
+    '...R...',
+    '...W...',
+    '..RWR..',
+    '..WWW..',
+    '..RRR..',
+    '..WWW..',
+    '.RRRRR.',
+    'RRWWWRR',
+    'R.R.R.R',
+    '..L.L..',
+], [                                # BULL: a broad blue hull between two guns
+    '...L...',
+    'W..L..W',
+    'W.WWW.W',
+    'L.LWL.L',
+    'L.LWL.L',
+    'L.WLW.L',
+    'LWLLLWL',
+    'LWWWWWL',
+    'W.L.L.W',
+    '..R.R..',
+], [                                # MYSTIC: a white crescent, an orange eye
+    '...R...',
+    '...W...',
+    '..WRW..',
+    '..RRR..',
+    'R.WRW.R',
+    'W.LLL.W',
+    'WWLLLWW',
+    '.WWWWW.',
+    '..W.W..',
+    '..L.L..',
+]]
+GUARD_ARC = ['..R.R..', '.R...R.', *['R.....R'] * 6, '.R...R.', '..R.R..']
+
+
+def ship_guard(k):
+    """Ship k inside the arc (palette 0: its orange dots turn violet)."""
+    if not k:
+        return SPRITES['guard'][1]
+    return [''.join(a if a != '.' else c.replace('R', 'L') if 0 < x < 6 else '.'
+                    for x, (a, c) in enumerate(zip(arc, row))) for arc, row in zip(GUARD_ARC, SHIPS[k])]
+
+
+def ship_shapes(k):
+    """-> the 7 shifts of ship k, those of its guard."""
+    return (shifted(SHIPS[k], SPRITES['ship'][0])[1], shifted(ship_guard(k), SPRITES['guard'][0])[1])
+
+
+def ships_image():
+    """WG2.AUX: shift 0 of each ship, then of its guard, 30 bytes each. The
+    65C02 builds the other shifts (combat.s, ship_load)."""
+    return bytes(b for k in range(len(SHIPS)) for shapes in ship_shapes(k) for row in shapes[0] for b in row)
+
+
 def bomb_rows(shift, kind=0, pulse=False):
     """Single HGR byte per row. The collision cell stays on the nose."""
     tip = min(5, 2 * shift % 7)
@@ -600,6 +658,10 @@ def main():
     if '--storm' in sys.argv:
         Path(sys.argv[sys.argv.index('--storm') + 1]).write_bytes(storm_image())
         return
+    if '--ships' in sys.argv:
+        Path(sys.argv[sys.argv.index('--ships') + 1]).write_bytes(ships_image())
+        return
+    assert len(ships_image()) == 240 and all(len(s) == 10 and all(len(r) == 7 for r in s) for s in SHIPS)
     for _, a, b in SMALL:
         assert len(a) == len(b) == 8 and all(len(r) == 7 for r in a + b)
     for _, a, b in BIG:

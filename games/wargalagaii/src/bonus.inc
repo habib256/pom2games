@@ -229,7 +229,11 @@ MEM_ROUNDS = 4
 MEM_PRIZE = $025000
 mem_cols: .byte 3,5,5,7
 mem_rows: .byte 3,3,5,5
-mem_kinds: .byte K_C50,K_C100,K_C200,K_S,K_B,K_T,K_LIFE,K_ARMOUR,K_W2,K_W3,K_E,K_X,K_LT,K_R,K_A,K_X2
+.pushseg
+.segment "STATION"
+mem_kinds: .byte K_C50,K_C100,K_C200,K_S,K_B,K_T,K_LIFE,K_ARMOUR,K_W2,K_W3,K_E,K_X,K_LT,K_R,K_A,K_X2,K_MARK0,K_MARK1,K_MARK2,K_MARK3,K_MARK4,K_MARK5,K_C100,K_C200,K_S,K_B,K_T,K_ARMOUR,K_W2,K_W3,K_SHIELD,K_X5
+.popseg
+ENDING_PRIZE = $100000
 NMODS = 12
 MOD_PIERCE = 1
 MOD_SHRAPNEL = 2
@@ -298,9 +302,9 @@ dr_text_hi: .hibytes dr_text0,dr_text1,dr_text2,dr_text3,dr_text4,dr_text5,dr_te
 .segment "COMBAT"
 ship_init:
         .byte 3, 1, 0, 0, <0, >0      ; FALCON
-        .byte 2, 4, 0, 0, <4, >4      ; WASP
+        .byte 3, 3, 0, 0, <4, >4      ; WASP
         .byte 2, 1, 1, 2, <64, >64      ; BULL
-        .byte 2, 2, 0, 0, <2560, >2560      ; MYSTIC
+        .byte 2, 2, 0, 2, <2560, >2560      ; MYSTIC
 carry_lo: .lobytes level,loop,s_level,t_level,weapon,shot_limit,credits,credits+1,marks,mark_dark,extra_bits,mods,mods+1,continues
 carry_hi: .hibytes level,loop,s_level,t_level,weapon,shot_limit,credits,credits+1,marks,mark_dark,extra_bits,mods,mods+1,continues
 CARRY_N = * - carry_hi
@@ -310,12 +314,19 @@ sp_names:
         .byte "WASP  "
         .byte "BULL  "
         .byte "MYSTIC"
+.segment "ENDING"
+en_names:
+        .byte "FALCON"
+        .byte "WASP  "
+        .byte "BULL  "
+        .byte "MYSTIC"
+.segment "TITLEX"
 SP_TEXT = 26
 sp_texts:
         .byte "BALANCED                  "
         .byte "FAST, OVERCLOCK           "
         .byte "DOUBLE GUN, ARMOUR, REPAIR"
-        .byte "NOVA: PRIMER, GRAZER      "
+        .byte "ARMOUR, PRIMER, GRAZER    "
 NMEDALS = 12
 md_value: .byte 0,0,0,3,4,1,2,5,6,7,8,9
 md_least: .byte 25,50,100,50,16,25,12,$40,60,$01,$10,8

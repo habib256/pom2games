@@ -497,7 +497,7 @@ def keep_going(disk, L):
     got, want = blk.read(r), g.state()
     for n in fields:
         assert got[n] == want[n], f'{n}: 6502 {got[n].hex()} model {want[n].hex()}'
-    assert r.mem(L['prng_lo'], 2, 1) == want['prng'] and g.level == 20 and g.score == 2 and g.lives == 2
+    assert r.mem(L['prng_lo'], 2, 1) == want['prng'] and g.level == 20 and g.score == 2 and g.lives == M.SHIPS[1][1]
     assert r.mem(L['continues'], 1)[0] == 2 and r.mem(L['draft'], 1) == r.mem(L['game_over'], 1) == b'\0'
     r = a2test.run(disk, START(L) + ['key:1', L.until('game_tick', 600), 'wait:20', L.poke('game_over', 1), 'wait:10',
                                      'key:C', 'wait:20', L.peek('game_over'), L.peek('retry'), 'peek:2000:8192'], iie=True)

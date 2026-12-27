@@ -486,6 +486,7 @@ sh_static:
 .include "memory.s"
 .include "draft.s"
 .include "titlex.s"
+.include "ending.s"
 .include "front.s"
 
 ; The speaker's two-voice player, page aligned (its counted loop must not

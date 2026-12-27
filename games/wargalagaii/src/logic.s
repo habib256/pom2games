@@ -470,13 +470,19 @@ next_level:
         jsr demo_next
 :       sta level
         cmp #LEVELS
-        bne :+
+        bne nl_setup
         stz level
         lda loop                 ; saturates (255 + 1 was loop 0: easy again)
         inc a
         beq :+
         sta loop
-:       jsr setup_level
+:       lda remix                ; a real game (lot 15): the ending, then on
+        beq nl_setup
+        lda noshop               ; (tests: not shown)
+        bne nl_setup
+        inc ending
+nl_setup:
+        jsr setup_level
         lda #1                   ; the LEVEL banner already gave warning
         sta entry_t
         rts
