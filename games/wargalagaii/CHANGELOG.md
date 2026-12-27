@@ -1,5 +1,11 @@
 # WARGALAGA II — history
 
+## Lot 18: rank marks with wings (2026-12-27)
+
+- The six rank marks were medals with a small cut-out digit, hard to read.
+  They are now a tall white digit between two coloured wings; the dark mark
+  is a chevron upside down under a cross. Same size, no rule changed.
+
 ## Lot 17: the 35 pickups redrawn (2026-12-27)
 
 - Nearly every pickup was a disc in one colour with a small sign inside.
