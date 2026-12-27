@@ -269,130 +269,140 @@ GUN_ROWS = len(fleet.PODS.split())
 BOSS_HEIGHT = len(fleet.BOSSES[0][1])
 BOSS_WIDTH = len(fleet.BOSSES[0][1][0])
 
-# Items from art/loot.png. Native 7 x 13 drawings use the same order as
-# model.KINDS. Each line is a pair of HGR bytes. A ribbon can therefore
-# have a different palette from the gold below it, with no runtime work.
-# X is the item's colour, W a white highlight, . an unlit cell.
+# The 35 falling items (redrawn 2026-12-27), in model.KINDS order: 7 x 13
+# cells of two dots, two HGR bytes a line. Every family has its own outline:
+# money, gauges, guns, protections, letters, multipliers, medals, games, gems.
+# V G B O = violet, green, blue, orange, W white, . unlit; a line of 14 # and .
+# gives its dots one by one. Violet and green, or blue and orange, can meet
+# in a byte (its palette bit), the four colours on a line: no runtime work.
 ICON_H = 13
-COLOURS = {'violet': (0, 'L'), 'green': (0, 'R'), 'blue': (1, 'L'), 'orange': (1, 'R')}
-FONT5 = {               # 5 cells x 7 rows, strokes one cell (2 dots) wide
-    'S': ['.WWWW', 'W....', 'W....', '.WWW.', '....W', '....W', 'WWWW.'],
-    'B': ['WWWW.', 'W...W', 'W...W', 'WWWW.', 'W...W', 'W...W', 'WWWW.'],
-    'T': ['WWWWW', '..W..', '..W..', '..W..', '..W..', '..W..', '..W..'],
-    'E': ['WWWWW', 'W....', 'W....', 'WWWW.', 'W....', 'W....', 'WWWWW'],
-    'X': ['W...W', 'W...W', '.W.W.', '..W..', '.W.W.', 'W...W', 'W...W'],
-    'R': ['WWWW.', 'W...W', 'W...W', 'WWWW.', 'W.W..', 'W..W.', 'W...W'],
-    'A': ['.WWW.', 'W...W', 'W...W', 'WWWWW', 'W...W', 'W...W', 'W...W'],
-    '2': ['.WWW.', 'W...W', '....W', '..WW.', '.W...', 'W....', 'WWWWW'],
-    '5': ['WWWWW', 'W....', 'WWWW.', '....W', '....W', 'W...W', '.WWW.'],
-}
-DIGIT3 = {              # 3 cells x 5 rows, cut out of a medal
+INKS = {'.': (0, 0), 'W': (1, 1), 'V': (1, 0), 'G': (0, 1), 'B': (1, 0), 'O': (0, 1)}
+DIGIT3 = {              # 3 cells x 5 rows
     '1': ['.W.', 'WW.', '.W.', '.W.', 'WWW'], '2': ['WWW', '..W', 'WWW', 'W..', 'WWW'],
     '3': ['WWW', '..W', '.WW', '..W', 'WWW'], '4': ['W.W', 'W.W', 'WWW', '..W', '..W'],
     '5': ['WWW', 'W..', 'WWW', '..W', 'WWW'], '6': ['WWW', 'W..', 'WWW', 'W.W', 'WWW'],
 }
-DOLLAR = ['.W.', 'WWW', 'W..', 'WWW', '..W', 'WWW', '.W.']
-DIGIT3['0'] = ['WWW', 'W.W', 'W.W', 'W.W', 'WWW']
-DIGIT3['K'] = ['W.W', 'WW.', 'W..', 'WW.', 'W.W']
+LETTERS = {             # 5 cells x 9 rows
+    'E': 'WWWWW WWWWW WW... WW... WWWW. WW... WW... WWWWW WWWWW',
+    'X': 'WW.WW WW.WW .WWW. .WWW. ..W.. .WWW. .WWW. WW.WW WW.WW',
+    'T': 'WWWWW WWWWW ..W.. ..W.. ..W.. ..W.. ..W.. ..W.. ..W..',
+    'R': 'WWWW. WW.WW WW.WW WW.WW WWWW. WWW.. WW.W. WW.WW WW.WW',
+    'A': '.WWW. WW.WW WW.WW WW.WW WWWWW WWWWW WW.WW WW.WW WW.WW',
+}
 
 
-def stamp(shape, glyph, top, ink='.'):
-    """Carve a centred glyph or light it against a hollow field."""
-    out = list(shape)
-    for y, line in enumerate(glyph, top):
-        left = (7 - len(line)) // 2
+def letter(ch):
+    """EXTRA: a tall white letter between two green rails."""
+    return ['GGGGGGG', 'G.....G', *(f'.{row}.' for row in LETTERS[ch].split()), 'G.....G', 'GGGGGGG']
+
+
+def times(digit, ink):
+    """X2, X5: a small x, the digit as tall as the icon, on a coloured bar."""
+    rows = [r for r, n in zip(DIGIT3[digit], (2, 2, 2, 3, 2)) for _ in range(n)]
+    x = ['...'] * 3 + ['W.W', 'W.W', '.W.', 'W.W', 'W.W'] + ['...'] * 3
+    return [f'{a}.{b}' for a, b in zip(x, rows)] + ['.......'] + [ink * 7]
+
+
+def medal(digit, top, low, ribbon):
+    """A rank mark: its own colour, the digit cut out."""
+    out = [row.replace('R', ribbon) for row in ('RRRRRRR', '.RRRRR.', '.RRRRR.', '..RRR..')]
+    for y, width in enumerate((3, 5, 7, 7, 7, 7, 7, 5, 3)):
+        out.append(((top if y < 7 else low) * width).center(7, '.'))
+    for y, line in enumerate(DIGIT3[digit], 6):
         row = list(out[y])
-        for x, bit in enumerate(line, left):
+        for x, bit in enumerate(line, 2):
             if bit == 'W':
-                row[x] = ink
+                row[x] = '.'
         out[y] = ''.join(row)
     return out
 
 
-COIN = ['..XXX..', '.WWXXX.', 'XWXXXXX'] + ['XXXXXXX'] * 7 + ['XXXXXWX', '.XXXWX.', '..XXX..']
-CELL = ['..XWX..', '.XWWWX.', '.......'] + ['XXXXXXX'] * 7 + ['.......', '.XWWWX.', '..XXX..']
-BADGE = ['.......', '.WXXXX.', 'X.....X'] + ['X.....X'] * 7 + ['X.....X', '.XXXXW.', '.......']
-GEM = ['..XXX..', '.WWXXX.', 'XWXXXXX', 'XXXXXXX', 'WXXXXXW', 'XXXXXXX',
-       '.XXXXX.', '.XXXXX.', '.XXXXX.', '.XXXXX.', '..XXX..', '...X...', '.......']
+def gem(value, ink):
+    """Points: the value in white over a cut stone."""
+    stone = ['.CWWCC.', 'CWWCCCC', 'CCCCCCC', '.CWCCC.', '..CCC..', '...C...']
+    return [*value, '.......'] + [row.replace('C', ink) for row in stone] + ['.......']
 
 
-def weapon(lines):
-    # The unlit centre isolates the missile count from the purple wings.
-    rim = ['.......', '.WXXXX.', 'X.....X', 'X.....X', 'X.....X', 'X.....X',
-           'X.....X', 'X.....X', 'X.....X', '.X...X.', '..X.X..', '...X...', '.......']
-    return stamp(rim, lines, 2, 'W')
+K3 = ['W.W', 'W.W', 'WW.', 'W.W', 'W.W']
+ONE_K = [f'{a}.{b}' for a, b in zip(DIGIT3['1'], K3)]
+FIVE_K = [f'{a}.{b}' for a, b in zip(DIGIT3['5'], K3)]
+TEN_K = ['##.#####.##.##', '##.##.##.##.##', '##.##.##.####.', '##.##.##.##.##', '##.#####.##.##']
 
-
-def medal(digit):
-    body = ['XW...WX', '.XW.WX.', '..XWX..', '...X...', '..XXX..', '.WXXXX.',
-            'XWXXXXX', 'XXXXXXX', 'XXXXXXX', 'XXXXXXX', 'XXXXXXX', '.XXXXX.', '..XXX..']
-    return stamp(body, DIGIT3[digit], 6)
-
-
-def chip(top):
-    # Stack the value over K. In 10K the leading 1 takes only one cell.
-    rim = ['..XWX..', '.WWWWW.', 'XWWWWWX', 'WWWWWWW', 'XWWWWWX', '.WWWWW.',
-           'XWXXXWX', '.WWWWW.', 'XWWWWWX', 'WWWWWWW', 'XWWWWWX', '.WWWWW.', '..XWX..']
-    value = DIGIT3[top] if len(top) == 1 else ['W.' + row for row in DIGIT3['0']]
-    return stamp(stamp(rim, value, 1), DIGIT3['K'], 7)
-
-
-ICON_SHAPES = [
-    *((colour, stamp(COIN, DOLLAR, 3)) for colour in ('green', 'orange', 'blue', 'violet')),
-    *(('blue', stamp(CELL, FONT5[ch], 3)) for ch in 'SBT'),
-    ('violet', weapon(['..W..', '..W..', '..W..', '..W..', '.WWW.', '..W..', '.....', '..W..'])),
-    ('violet', weapon(['.W.W.', '.W.W.', '.W.W.', '.W.W.', '.W.W.', '.W.W.', '.....', '.W.W.'])),
-    ('violet', weapon(['..W..', '..W..', 'W.W.W', 'W.W.W', 'W.W.W', 'W.W.W', '.....', '..W..'])),
-    ('violet', weapon(['..W..', '.....', 'W...W', '..W..', '.....', 'W...W', '..W..'])),
-    ('blue', [  # armour
-        '.......', 'WWXXXXX', 'XWXXXXX', 'XXX.XXX', 'XXX.XXX', 'X.....X', 'XXX.XXX',
-        'XXX.XXX', '.XXXXX.', '.XXXWX.', '..XWX..', '...X...', '.......']),
-    ('orange', [  # life
-        '.......', '.......', '.XX.XX.', 'XWWXXWX', 'XWXXXXX', 'XXXXXXX', 'XXXXXXX',
-        '.XXXXX.', '.XXXXX.', '..XXX..', '...X...', '.......', '.......']),
-    ('white', [
-        '.......', '..WWW..', '.WWWWW.', 'WWWWWWW', 'WWWWWWW', 'W..W..W', 'W..W..W',
-        'WW...WW', '.WW.WW.', '.WWWWW.', '.W.W.W.', '.W.W.W.', '.......']),
-    *(('green', stamp(BADGE, FONT5[ch], 3, 'W')) for ch in 'EXTRA'),
-    *(('orange', stamp(GEM, DIGIT3[ch], 4)) for ch in '25'),
-    ('green', [  # force field
-        '..XXX..', '.W...X.', 'X.....X', 'X..W..X', 'X..W..X', 'X.W.W.X', 'X.WWW.X',
-        'XWW.WWX', 'X.....X', '.X...W.', '..XXX..', '.......', '.......']),
-    ('blue', [
-        '...W...', '.X.W.X.', '..WWW..', 'W..W..W', 'WW.W.WW', '..WWW..', 'XWW.WWX',
-        '..WWW..', 'WW.W.WW', 'W..W..W', '..WWW..', '.X.W.X.', '...W...']),
-    *(('orange', medal(str(i + 1))) for i in range(6)),
-    ('violet', [  # cursed medal
-        'XW...WX', '.XW.WX.', '..X.X..', '...X...', '..XXX..', '.X...X.', 'X.....X',
-        'XW...WX', 'X.X.X.X', 'X.....X', 'X.....X', '.X...X.', '..XXX..']),
-    ('orange', [  # meteor
-        '......X', '....X.X', '...X.WX', '...XWX.', '.XWWXX.', '.XXXX.X', 'XWX.XX.',
-        'XWXXXX.', 'XX.X.X.', 'XXXXX..', '.XXX...', '.......', '.......']),
-    ('green', [
-        '.XXXXX.', 'XWWXXXX', 'XW...XX', 'X.XXX.X', 'XXXXX.X', 'XXXX.XX', 'XXX.XXX',
-        'XXX.XXX', 'XXXXXXX', 'XXX.XXX', 'XXXXXWX', '.XXXXX.', '.......']),
-    ('blue', chip('1')), ('violet', chip('5')), ('orange', chip('10')),
+ICONS = [
+    # credits: a coin, a pile, banknotes, a bag
+    ['.......', '..OOO..', '.O...O.', 'O..W..O', 'O.WWW.O', 'O.W...O', 'O.WWW.O', 'O...W.O', 'O.WWW.O',
+     'O..W..O', '.O...O.', '..OOO..', '.......'],
+    ['.......', '.OOOOO.', 'OWWWWWO', '.OOOOO.', '.......', 'OWWOOOO', '.OOOOO.', '.......', 'OWWOOOO',
+     '.OOOOO.', '.......', 'OWWOOOO', '.OOOOO.'],
+    ['..GGGGG', '......G', '.GGGG.G', '.....G.', 'GGGGGG.', 'G....G.', 'G.WW.G.', 'GWWWWG.', 'GWWWWG.',
+     'G.WW.G.', 'G....G.', 'GGGGGG.', '.......'],
+    ['.VV.VV.', '..VVV..', '..WWW..', '.VVVVV.', 'VVVWVVV', 'VVWWWVV', 'VVWVVVV', 'VVWWWVV', 'VVVVWVV',
+     'VVWWWVV', 'VVVWVVV', 'VVVVVVV', '.VVVVV.'],
+    # gauges: lightning (speed), two cartridges (bullets), an hourglass (time)
+    ['...WWO.', '..WWO..', '..WWO..', '.WWO...', '.WWO...', 'WWWWWW.', '.OOWWO.', '...WWO.', '..WWO..',
+     '..WO...', '.WWO...', '.WO....', '.O.....'],
+    ['.......', '.W...W.', 'WWW.WWW', 'WWW.WWW', '.......', 'WOO.WOO', 'WOO.WOO', 'WOO.WOO', 'WOO.WOO',
+     'WOO.WOO', '.......', 'OOO.OOO', '.......'],
+    ['BBBBBBB', 'BBBBBBB', '.W...W.', '.WBBBW.', '.WBBBW.', '..WBW..', '...W...', '..WBW..', '.W.B.W.',
+     '.WBBBW.', '.WBBBW.', 'BBBBBBB', 'BBBBBBB'],
+    # guns: one, two and three shots leave a violet mount; auto fire: a sight
+    ['...W...', '...W...', '...W...', '.......', '...W...', '...W...', '.......', '..VVV..', '..VVV..',
+     '.VVWVV.', 'VVVWVVV', 'VVVWVVV', 'VV...VV'],
+    ['.W...W.', '.W...W.', '.W...W.', '.......', '.W...W.', '.W...W.', '.......', '.V...V.', '.V...V.',
+     'VVVWVVV', 'VVWWWVV', 'VVVWVVV', 'VV...VV'],
+    ['W..W..W', 'W..W..W', '.W.W.W.', '.W...W.', '...W...', '..WWW..', '.......', 'V..V..V', 'VV.V.VV',
+     'VVVWVVV', '.VWWWV.', '.VVWVV.', '..V.V..'],
+    ['...W...', '.OOWOO.', 'O..W..O', 'O.....O', 'O.....O', '.......', 'WW.W.WW', '.......', 'O.....O',
+     'O.....O', 'O..W..O', '.OOWOO.', '...W...'],
+    # armour, life, the skull and its bones
+    ['WWWWWWW', 'WBBBBBW', 'WBBWBBW', 'WBBWBBW', 'WBWWWBW', 'WBBWBBW', 'WBBWBBW', 'WBBBBBW', '.WBBBW.',
+     '.WBBBW.', '..WBW..', '...W...', '.......'],
+    ['.......', '.OO.OO.', 'OOOOOOO', 'OOOWOOO', 'OOOWOOO', 'OWWWWWO', 'OOOWOOO', 'OOOWOOO', '.OOOOO.',
+     '.OOOOO.', '..OOO..', '...O...', '.......'],
+    ['..WWW..', '.WWWWW.', 'WWWWWWW', 'WOOWOOW', 'WOOWOOW', 'WWW.WWW', '.WWWWW.', '.W.W.W.', '.......',
+     'WW...WW', '..WWW..', '..WWW..', 'WW...WW'],
+    *(letter(ch) for ch in 'EXTRA'),
+    times('2', 'O'), times('5', 'V'),
+    # shield: the ship in its bubble; freeze: a snowflake
+    ['..GGG..', '.GW..G.', 'GW....G', 'G..W..G', 'G..W..G', 'G.WWW.G', 'G.WWW.G', 'GWWWWWG', 'GW.W.WG',
+     'G.....G', 'G.....G', '.G...G.', '..GGG..'],
+    ['...W...', '.B.W.B.', '..BWB..', 'W..W..W', '.W.W.W.', '..WWW..', 'BWWWWWB', '..WWW..', '.W.W.W.',
+     'W..W..W', '..BWB..', '.B.W.B.', '...W...'],
+    # rank marks: six colours; the dark one is hollow and crossed out
+    medal('1', 'V', 'V', 'G'), medal('2', 'G', 'G', 'V'), medal('3', 'B', 'B', 'O'), medal('4', 'O', 'O', 'B'),
+    medal('5', 'W', 'W', 'O'), medal('6', 'O', 'B', 'W'),
+    ['VVVVVVV', '.V...V.', '.V...V.', '..VVV..', '..VVV..', '.V...V.', 'VW...WV', 'V.W.W.V', 'V..W..V',
+     'V.W.W.V', 'VW...WV', '.V...V.', '..VVV..'],
+    # the two games: a burning rock, a card turned over another
+    ['O...O.O', '.O.O.OO', '..OOOOO', '.O.OOWO', '..OOWWO', '.WWWWO.', 'WW.WWO.', 'WWWWWOO', 'W.WWWO.',
+     'WWWW.O.', 'WW.WW..', '.WWW...', '.......'],
+    ['GGGGG..', 'G.G.G..', 'GG.G...', 'G.WWWWW', 'GGWWWWW', 'G.W...W', 'GGWWW.W', 'GGWW.WW', '..WW.WW',
+     '..WWWWW', '..WW.WW', '..WWWWW', '..WWWWW'],
+    gem(ONE_K, 'B'), gem(FIVE_K, 'V'), gem(TEN_K, 'O'),
 ]
-RIBBONS = ('blue', 'green', 'violet', 'blue', 'green', 'violet')
 
 
-def icon_lines(k):
-    colour, rows = ICON_SHAPES[k]
-    assert len(rows) == ICON_H and all(len(r) == 7 for r in rows), k
-    for y, r in enumerate(rows):
-        tint = RIBBONS[k - 23] if 23 <= k <= 28 and y < 3 else colour
-        palette, side = COLOURS.get(tint, (0, 'L'))
-        yield palette, r.replace('X', side)
+def icon_row(row):
+    """A line's two bytes: 7 dots each, bit 7 their palette."""
+    if len(row) == 14:
+        line, inks = [int(c == '#') for c in row], ['W'] * 14
+    else:
+        assert len(row) == 7, row
+        line, inks = [d for c in row for d in INKS[c]], [c for c in row for _ in range(2)]
+    used = [{ink for ink, dot in zip(inks[b:b + 7], line[b:b + 7]) if dot} - {'W'} for b in (0, 7)]
+    out = []
+    for b, inked in enumerate(used):
+        assert not (inked & set('VG') and inked & set('BO')), f'{row}: two palettes in a byte'
+        value = sum(dot << i for i, dot in enumerate(line[7 * b:7 * b + 7]))
+        # a white byte takes its neighbour's palette: no stray fringe between
+        out.append(value and bool((inked or used[1 - b]) & set('BO')) << 7 | value)
+    return out
 
 
 def icon_bytes(k):
     """Icon k (model.KINDS order): ICON_H rows of 2 bytes."""
-    out = []
-    for palette, row in icon_lines(k):
-        line = dots(row)
-        out.append([palette << 7 | sum(line[7 * b + i] << i for i in range(7)) if any(line[7 * b:7 * b + 7])
-                    else 0 for b in range(2)])
-    return out
+    assert len(ICONS[k]) == ICON_H, k
+    return [icon_row(row) for row in ICONS[k]]
 
 
 # The game links one small design and tint for now (lot 6: packs in aux RAM).
@@ -581,17 +591,17 @@ def emit():
     # Flying things share one pointer table: alien entries, then explosion
     # entries (render.s keeps the entry it drew, to EOR it away).
     out.append(f'; objects: {2 * ICON_H} bytes each (2 a row), in model.KINDS order')
-    out.append(f'NKINDS = {len(ICON_SHAPES)}')
+    out.append(f'NKINDS = {len(ICONS)}')
     out.append(f'ICON_H = {ICON_H}')
     out.append('.pushseg')
     out.append('.segment "HIDATA"                ; resident at $1C40 (game.cfg)')
     out.append('icons:')
-    for k in range(len(ICON_SHAPES)):
+    for k in range(len(ICONS)):
         out.append('        .byte ' + ','.join(f'${b:02X}' for row in icon_bytes(k) for b in row)
-                   + f'   ; {ICON_SHAPES[k][0]}')
+                   + f'   ; {k}')
     out.append('.popseg')
-    out.append('icon_lo: .lobytes ' + ','.join(f'icons+{2 * ICON_H * k}' for k in range(len(ICON_SHAPES))))
-    out.append('icon_hi: .hibytes ' + ','.join(f'icons+{2 * ICON_H * k}' for k in range(len(ICON_SHAPES))))
+    out.append('icon_lo: .lobytes ' + ','.join(f'icons+{2 * ICON_H * k}' for k in range(len(ICONS))))
+    out.append('icon_hi: .hibytes ' + ','.join(f'icons+{2 * ICON_H * k}' for k in range(len(ICONS))))
     out.append('BOOM_ENTRY = 14')
     entry = ALIEN_TABLE // 14
     # (lot 10b: then the second species' entries, from DESIGN2 = 28)
