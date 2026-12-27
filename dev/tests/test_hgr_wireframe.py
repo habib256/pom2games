@@ -15,15 +15,16 @@ def put(**values):
     return ''.join(f' LDA #{value}\n STA {name}\n' for name, value in values.items())
 
 
-def edges(rect, window):
+def edges(rect, window, rows=(0, 191)):
     x0, y0, x1, y1 = rect
     left, right = window
-    if left > right:
+    top, bottom = rows
+    if left > right or top > bottom:
         return []
     candidates = [(x0, y0, x1, y0), (x0, y1, x1, y1),
                   (x0, y0, x0, y1), (x1, y0, x1, y1)]
-    return [(max(a, left), b, min(c, right), d) for a, b, c, d in candidates
-            if c >= left and a <= right]
+    return [(max(a, left), max(b, top), min(c, right), min(d, bottom)) for a, b, c, d in candidates
+            if c >= left and a <= right and d >= top and b <= bottom]
 
 
 def paint(memory, base, line, draw):
@@ -38,7 +39,7 @@ def paint(memory, base, line, draw):
                 memory[address] &= ~mask
 
 
-def check(work, page):
+def check(work, page, clip_y=False):
     cases = [((0, 0, 255, 191), (0, 255)), ((3, 2, 4, 8), (0, 255)),
              ((6, 20, 7, 30), (0, 255)), ((254, 190, 255, 191), (0, 255)),
              ((70, 79, 70, 79), (70, 70)), ((3, 24, 201, 24), (8, 193)),
@@ -50,16 +51,27 @@ def check(work, page):
         left = rng.randrange(256)
         cases.append(((x, y, rng.randrange(x, 256), rng.randrange(y, 192)),
                       (left, rng.randrange(left, 256))))
+    # HGR_WIRE_CLIP_Y: every case again under several row windows.
+    fixed = [(0, 191), (20, 90), (21, 89), (90, 20), (0, 19), (91, 191), (79, 79), (60, 60)]
+    rows = [(0, 191)] * len(cases)
+    if clip_y:
+        cases = cases[:10] + [((10, 20, 120, 90), (0, 255))]*8 + cases[10:]
+        rows = [(0, 191)]*10 + fixed
+        while len(rows) < len(cases):
+            top = rng.randrange(192)
+            rows.append((top, rng.randrange(top, 192)))
     body = f' LDA #{page}\n JSR hgr_set_draw_page\n'
     expected = []
     stops = []
     base = 8192 if page else 0
     for index, (rect, window) in enumerate(cases):
-        lines = edges(rect, window)
+        lines = edges(rect, window, rows[index])
         # The history deliberately crosses a page boundary.
         body += ' JSR fill\n' + put(wf_history=0xFE, **{'wf_history+1': 0x10},
                     wf_x0=rect[0], wf_y0=rect[1], wf_x1=rect[2], wf_y1=rect[3],
                     wf_clip_left=window[0], wf_clip_right=window[1])
+        if clip_y:
+            body += put(wf_clip_top=rows[index][0], wf_clip_bottom=rows[index][1])
         body += f' JSR hgr_wire_rect\ndrawn_{index}:\n NOP\n'
         body += put(wf_history=0xFE, **{'wf_history+1': 0x10}, wf_count=len(lines))
         body += f' JSR hgr_wire_erase\nerased_{index}:\n NOP\n'
@@ -71,7 +83,8 @@ def check(work, page):
             paint(image, base, line, False)
         expected.append(bytes(image))
         stops += [f'drawn_{index}', f'erased_{index}']
-    source = '.include "apple2.inc"\n.globalzp fill_ptr, wf_x0, wf_y0, wf_x1, wf_y1, wf_history, wf_count, wf_clip_left, wf_clip_right\n.code\nentry:\n' + body + '''
+    source = ('HGR_WIRE_CLIP_Y = 1\n.globalzp wf_clip_top, wf_clip_bottom\n' if clip_y else '') + \
+        '.include "apple2.inc"\n.globalzp fill_ptr, wf_x0, wf_y0, wf_x1, wf_y1, wf_history, wf_count, wf_clip_left, wf_clip_right\n.code\nentry:\n' + body + '''
 done: JMP done
 fill:
  LDA #0
@@ -125,10 +138,11 @@ SEGMENTS {
         actual = result.dumps[index]
         assert actual == wanted, ('wireframe pixel mismatch', page, cases[index//2],
                                   'draw' if index % 2 == 0 else 'erase')
-    print(f'HGR wireframe page {2 if page else 1}: clipping, contours, black line erase, default scratch OK')
+    print(f'HGR wireframe page {2 if page else 1}: clipping{" on X and Y" if clip_y else ""}, contours, black line erase, default scratch OK')
 
 
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory(prefix='hgr-wire-') as tmp:
         for page in (0, 0x60):
             check(Path(tmp), page)
+            check(Path(tmp), page, clip_y=True)

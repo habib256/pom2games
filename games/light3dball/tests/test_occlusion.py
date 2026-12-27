@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
 """No corridor diagonal may continue inside a projected solid wall."""
-import json
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'dev/tools'))
 import a2test
+from layout import CORNERS, LEVELS as levels, opening, phases
 
 ROOT = Path(__file__).resolve().parents[2]
 L = a2test.labels(ROOT/'light3dball/build/game.lbl', strip=True)
 DISK = ROOT.parent/'dist/LIGHT3DBALL.dsk'
-levels = json.loads((ROOT/'light3dball/levels.json').read_text())
 
 
 def diagonal(x0, y0, x1, y1):
@@ -34,7 +33,7 @@ total = 0
 for level, layout in enumerate(levels):
     poses = []
     for obstacle in layout['obstacles']:
-        for phase in (range(32) if obstacle['kind']=='D' else (0,)):
+        for phase in phases(obstacle):
             poses += [(obstacle['z']-10, phase), (obstacle['z']-2, phase)]
     for start in range(0, len(poses), 40):
         batch = poses[start:start+40]
@@ -59,30 +58,34 @@ for level, layout in enumerate(levels):
                 d = min((wall['z']-camera)//2, 255)
                 sx, sy = 252*32//(32+d), 148*32//(32+d)
                 left, top = 128-sx//2, 80-sy//2
-                width = wall['width']
-                if wall['kind'] == 'L':
-                    lo, hi = 128-width, 127
-                elif wall['kind'] == 'R':
-                    lo, hi = 0, width
-                else:
-                    t = (phase+2*wall['phase']) & 31
-                    lo = 8+4*(t if t<16 else 31-t)
-                    hi = lo+width
-                a, b = left+lo*sx//128, left+hi*sx//128
+                lo, hi, up, down, _ = opening(wall, phase)
+                right, bottom = left+sx, top+sy
                 faces = []
                 if lo:
-                    faces.append((left, a))
+                    faces.append((left, top, left+lo*sx//128, bottom))
                 if hi<127:
-                    faces.append((b, left+sx))
-                for x0, x1 in faces:
-                    contours.update((x, y) for x in range(x0,x1+1) for y in (top,top+sy))
-                    contours.update((x, y) for y in range(top,top+sy+1) for x in (x0,x1))
+                    faces.append((left+hi*sx//128, top, right, bottom))
+                if up:
+                    faces.append((left, top, right, top+up*sy//128))
+                if down<127:
+                    faces.append((left, top+down*sy//128, right, bottom))
+                for x0, y0, x1, y1 in faces:
+                    contours.update((x, y) for x in range(x0,x1+1) for y in (y0,y1))
+                    contours.update((x, y) for y in range(y0,y1+1) for x in (x0,x1))
                 for x,y in pixels:
                     if 104 <= x <= 152 and 66 <= y <= 93:
                         continue  # the visible paddle can cover these pixels
-                    if top < y < top+sy and ((lo and left < x < a) or
-                                            (hi<127 and b < x < left+sx)):
+                    if any(x0 < x < x1 and y0 < y < y1 for x0, y0, x1, y1 in faces):
                         forbidden.add((x,y))
+            bonus = layout['bonus']
+            if first <= bonus['z']//128-1 < first+4:
+                d = min((bonus['z']-camera)//2, 255)
+                sx, sy = 252*32//(32+d), 148*32//(32+d)
+                cx, cy = CORNERS[bonus['corner']]
+                xs = [128-sx//2+v*sx//128 for v in (cx-8, cx, cx+8)]
+                ys = [80-sy//2+v*sy//128 for v in (cy-8, cy, cy+8)]
+                contours.update((x, y) for x in range(xs[0],xs[2]+1) for y in ys)
+                contours.update((x, y) for y in range(ys[0],ys[2]+1) for x in xs)
             expected.append(forbidden-contours)
         result = a2test.run(DISK, steps)
         for index, (camera, phase) in enumerate(batch):

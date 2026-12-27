@@ -1,8 +1,9 @@
 # LIGHT3DBALL
 
 Prototype original inspiré de The Light Corridor, pour Apple II+ 48 Ko,
-DOS 3.3 et HGR double tampon. Cinq longs niveaux, des murs latéraux larges,
-des portes coulissantes et une case cible sur le mur du fond de chaque parcours.
+DOS 3.3 et HGR double tampon. Cinq longs niveaux, des murs latéraux, des
+panneaux au sol et au plafond, des portes qui coulissent ou montent, une vie
+bonus et une case cible sur le mur du fond de chaque parcours.
 
     make -C games/light3dball
     make -C games/light3dball run
@@ -55,8 +56,8 @@ de 4 × 4 pixels sont tous deux au-dessus de la ligne du niveau.
 Son déplacement permet de voir son retour, même lorsqu'elle est masquée
 par un obstacle. Sans vie restante, ce repère disparaît.
 
-Lorsqu'une ouverture bloque la raquette, `MOVE LEFT` ou `MOVE RIGHT` indique
-le déplacement nécessaire. Un service utilise la position actuelle de la
+Lorsqu'une ouverture bloque la raquette, `MOVE LEFT`, `MOVE RIGHT`, `MOVE UP`
+ou `MOVE DOWN` indique le déplacement nécessaire. Un service utilise la position actuelle de la
 raquette, y compris lorsqu'on déplace la souris et clique dans la même image.
 Après un raté au ras d’un panneau, le message indique de quel côté
 placer la balle pour pouvoir servir dans l’ouverture.
@@ -74,21 +75,26 @@ rebondit ; atteindre le fond avec la raquette ne termine pas le niveau.
 | Niveau | Longueur | Obstacles | Parcours |
 |---|---:|---:|---|
 | 1 — Les chicanes | 1 536 | 8 | Murs droits/gauches alternés, passages de 48 unités |
-| 2 — Les doubles virages | 1 792 | 10 | Groupes de murs du même côté ; passages de 48 unités |
-| 3 — Les portes mobiles | 2 048 | 12 | Trois portes de 48 unités, avec des phases différentes |
-| 4 — Les passages décalés | 2 560 | 14 | Passages de 48 unités ; groupes rapprochés et grandes chambres |
-| 5 — Le grand corridor | 3 072 | 18 | Passages de 48 unités et quatre portes décalées |
+| 2 — Sols et plafonds | 1 792 | 10 | Premiers panneaux au sol et au plafond, mêlés aux murs |
+| 3 — Les portes mobiles | 2 048 | 12 | Deux portes coulissantes et une porte verticale |
+| 4 — Les passages décalés | 2 560 | 14 | Murs et panneaux en groupes rapprochés, grandes chambres |
+| 5 — Le grand corridor | 3 072 | 18 | Deux portes coulissantes et deux verticales, décalées |
 
 Chaque niveau commence par deux murs fixes opposés à 128 et 256 unités.
 Les niveaux pairs inversent leur côté. Ces ouvertures ne permettent aucune
 trajectoire droite entre le départ et la cible : il faut réorienter la balle.
-Les murs occupent 80 unités sur une section de 128.
+Les murs occupent 80 unités sur une section de 128. À partir du niveau 2, les
+panneaux au sol et au plafond obligent aussi à viser en hauteur.
+
+Une chambre de chaque niveau contient un carré marqué d'un plus : le toucher
+avec la balle donne une vie, une seule fois, jusqu'à neuf. Les vies au-delà
+de quatre sont conservées en passant au niveau suivant.
 
 La dernière chambre mesure 256 unités. La cible apparaît et devient active
 uniquement lorsque le joueur entre dans cette chambre ; un impact lointain
 contre le mur du fond rebondit. Il faut donc parcourir le niveau. Après une
 victoire, cliquer ou appuyer sur Retour commence le suivant. Chaque niveau
-dispose de quatre vies ; la vitesse de la balle reste identique.
+commence avec au moins quatre vies ; la vitesse de la balle reste identique.
 
 Les placements, largeurs et phases sont définis dans `levels.json` ; ils
 sont convertis en cinq grilles compactes de 24 cases lors de la construction.
@@ -145,7 +151,7 @@ la vitesse de jeu reste celle d'avant, sur II+ comme sur IIe.
 |---|---|
 | `$0050–$00FF` | Page zéro C et assembleur, restaurée à la sortie |
 | `$1000–$11DF` | Sauvegardes du fond sous les sprites, dimensionnées séparément pour la balle et la raquette |
-| `$11E0–$1FFF` | Sprites, perspectives, décor compact, cinq niveaux et police (`LCBALL`) |
+| `$11E0–$1FFF` | Sprites, perspectives, décor compact, cinq niveaux, table souris et police (`LCBALL`) |
 | `$2000–$5FFF` | Les deux pages HGR |
 | `$6000–$93FF` | Programme et état |
 | `$9400–$95FF` | Pile C, 512 octets ; son utilisation est surveillée dans les tests |
@@ -175,15 +181,19 @@ d'un tir direct par calcul exact, les transitions entre niveaux et le
 redémarrage de la campagne. Son pilote termine les cinq niveaux sur le vrai
 binaire 6502, en injectant seulement les résultats de souris : aucune
 modification de balle, de vies ou de progression. Le dernier essai a parcouru
-la campagne en environ 14 minutes simulées, sans perdre de vie ; cette mesure
+la campagne en environ 16 minutes simulées, sans perdre de vie ; cette mesure
 décrit le pilote et ne prédit pas la durée d'une partie humaine.
 
 Mesure à 1,02 MHz : environ 35 000 cycles pour une image sans modification
 du décor, délai inclus.
 Le déplacement natif X/Y prend 85 à 199 cycles par sous-pas dans les tests.
-La première version atteignait 299 000 cycles lors d'un redessin. La cadence
-reste variable, en particulier près d'un grand obstacle ; le délai de
-repli Apple II+ ne constitue pas une horloge matérielle.
+La première version atteignait 299 000 cycles lors d'un redessin. Une image qui
+redessine le couloir dure environ deux images fixes : la balle et les portes
+reçoivent alors un second pas de simulation, la raquette un seul. Sur la
+campagne du pilote, un pas de balle prend en moyenne 33 600 cycles à l'arrêt
+et 31 700 en avançant (contre 37 000 et 65 000 auparavant). Quelques images
+montent encore à 105 000–140 000 cycles au passage d'une porte mobile ; le
+délai de repli Apple II+ ne constitue pas une horloge matérielle.
 
 Licence GPL-3.0, comme le dépôt. Les graphismes et le parcours sont originaux.
 Les primitives partagées et leurs notices sont dans `../../dev/lib/hgr`.

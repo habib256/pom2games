@@ -139,7 +139,9 @@ the page designated by `hgr_lo/hi`, compatible with `hgr_flip.asm`.
 Coordinates must be ordered and valid: X 0..255, Y 0..191;
 only horizontal and vertical strokes are accepted. Clipping is
 horizontal, with no extra edge at the visibility limit. A window
-with left > right draws nothing. Degenerate rectangles are accepted,
+with left > right draws nothing. Assemble with `HGR_WIRE_CLIP_Y = 1` to clip
+to the rows `wf_clip_top..wf_clip_bottom` as well (two more zero-page bytes;
+the default build is unchanged). Degenerate rectangles are accepted,
 possibly with several records of the same stroke.
 
 The caller reserves four bytes per visible stroke, i.e. up to sixteen per

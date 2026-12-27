@@ -12,6 +12,8 @@
 ; Optional HGR_WIRE_AFTER_HLINE/VLINE callbacks repair a caller-owned backdrop
 ; after an old contour is erased. Endpoints remain in wf_x0/y0/x1/y1; hooks
 ; must preserve wf_history and wf_count. Default backdrop is plain black.
+; Optional HGR_WIRE_CLIP_Y = 1: hgr_wire_line/rect also clip to rows
+; wf_clip_top..wf_clip_bottom (top > bottom hides everything).
 ; All calls clobber A/X/Y and scratch; non-reentrant, no display synchronization.
 ; With hgr_pages.inc included first, the hgr_hi reads are HGR_HI_SITEs
 ; (the draw page follows hgr_select_page).
@@ -24,6 +26,9 @@ _HGR_WIREFRAME_LOADED_ = 1
     lda hgr_hi,x
 .endif
 .endmacro
+.ifndef HGR_WIRE_CLIP_Y
+HGR_WIRE_CLIP_Y = 0
+.endif
 .ifndef WF_COL_TABLE
 WF_COL_TABLE = hgr_col
 .endif
@@ -48,6 +53,14 @@ wf_clip_left: .res 1
 .endif
 .ifndef wf_clip_right
 wf_clip_right: .res 1
+.endif
+.if HGR_WIRE_CLIP_Y
+.ifndef wf_clip_top
+wf_clip_top: .res 1
+.endif
+.ifndef wf_clip_bottom
+wf_clip_bottom: .res 1
+.endif
 .endif
 .ifndef wf_count
 wf_count: .res 1
@@ -217,6 +230,25 @@ hgr_wire_line:
     lda wf_clip_right
     sta wf_x1
 @record:
+.if HGR_WIRE_CLIP_Y
+    lda wf_clip_bottom
+    cmp wf_clip_top
+    bcc @hidden
+    cmp wf_y0
+    bcc @hidden
+    cmp wf_y1
+    bcs @bottom_ok
+    sta wf_y1
+@bottom_ok:
+    lda wf_y1
+    cmp wf_clip_top
+    bcc @hidden
+    lda wf_clip_top
+    cmp wf_y0
+    bcc @top_ok
+    sta wf_y0
+@top_ok:
+.endif
     ldy #0
     lda wf_x0
     sta (wf_history),y

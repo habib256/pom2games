@@ -12,12 +12,14 @@ static int reflect(int p) {
     p=(p-32)%3936; if(p<0)p+=3936;
     return 32+(p>1968?3936-p:p);
 }
-static int opening_center(unsigned level,int slot) {
+/* Centre of the opening on one axis: 0 = X, 1 = Y. */
+static int opening_center(unsigned level,int slot,int axis) {
     if(slot<0 || slot>=24)return 64;
     unsigned code=ram[LEVEL_MAPS+level*24+slot];
     static const int widths[4]={48,40,44,36};
     int width=widths[(code>>4)&3];
     if(!code)return 64;
+    if(axis!=(code&128?code>>6&1:code>>1&1))return 64;
     if(code&128) {
         int phase=(ram[DOOR_PHASE]+(code&15)*2)&31;
         return 8+4*(phase<16?phase:31-phase)+width/2;
@@ -26,7 +28,8 @@ static int opening_center(unsigned level,int slot) {
 }
 static int next_slot(unsigned level,int camera) {
     int i=camera>>7;
-    while(i<ram[LEVEL_SLOTS] && !ram[LEVEL_MAPS+level*24+i])i++;
+    /* Skip empty cells and the bonus (code 4 without the moving bit). */
+    while(i<ram[LEVEL_SLOTS] && (!ram[LEVEL_MAPS+level*24+i] || (ram[LEVEL_MAPS+level*24+i]&0x84)==4))i++;
     return i;
 }
 static void mouse_at(int x,int y) {
@@ -43,7 +46,7 @@ int main(int argc,char **argv) {
     if(cpu.pc!=FRAME_MARK)return 4;
     ram[MOUSE_ENABLED]=1;
     ram[MOUSE_POLL]=0x60; /* Substitute firmware only; all game code runs. */
-    int previous=-1,previous_progress=-1;
+    int previous=-1,previous_progress=-1,lives=4;
     uint64_t started=cpu.cycles;
     for(unsigned tick=0;tick<150000;tick++) {
         unsigned level=ram[LEVEL]; int camera=word(CAMERA_Z);
@@ -51,18 +54,20 @@ int main(int argc,char **argv) {
             printf("level %u length %d tick %u lives %u\n",level+1,word(LEVEL_LENGTH),tick,ram[LIVES]);
             fflush(stdout);previous=level;previous_progress=-1;
         }
-        if(ram[LIVES]!=4) {printf("lost life: level%u cam%d bx%d vx%d ticks%u\n",level+1,camera,word(BALL_X),word(VEL_X),tick);return 5;}
+        if(ram[LIVES]<lives) {printf("lost life: level%u cam%d bx%d vx%d ticks%u\n",level+1,camera,word(BALL_X),word(VEL_X),tick);return 5;}
+        lives=ram[LIVES];
         if(ram[WON] && level==4) {
             printf("five levels cleared, lives %u, %u ticks, %.1f simulated seconds\n",ram[LIVES],tick,(cpu.cycles-started)/A2RUN_CPU_HZ);
             return 0;
         }
         if(camera/512!=previous_progress) {previous_progress=camera/512;printf("  camera %d ball %d\n",camera,word(BALL_Z));fflush(stdout);}
         int slot=next_slot(level,camera), plane=(slot+1)*128;
-        int gap=slot<ram[LEVEL_SLOTS]?opening_center(level,slot):64;
-        int px=gap,py=64;
+        int gap=slot<ram[LEVEL_SLOTS]?opening_center(level,slot,0):64;
+        int gapy=slot<ram[LEVEL_SLOTS]?opening_center(level,slot,1):64;
+        int px=gap,py=gapy;
         unsigned button=0;
         if(ram[WON] || !ram[LAUNCHED]) {
-            if(ram[WON])px=opening_center(level+1,0);
+            if(ram[WON]){px=opening_center(level+1,0,0);py=opening_center(level+1,0,1);}
             button=ram[MOUSE_BUTTONS]&128?0:128;
         } else if((int8_t)ram[VEL_Z]<0) {
             int distance=word(BALL_Z)-camera-6;
@@ -73,7 +78,7 @@ int main(int argc,char **argv) {
             if(slot>=ram[LEVEL_SLOTS])travel=word(LEVEL_LENGTH)-camera-8;
             if(travel<8)travel=8;
             int wantx=clamp((gap*16-x)/travel,-8,8);
-            int wanty=clamp((64*16-y)/travel,-8,8);
+            int wanty=clamp((gapy*16-y)/travel,-8,8);
             px=clamp((x-32*clamp(wantx-vx,-4,4))/16,8,120);
             py=clamp((y-32*clamp(wanty-vy,-4,4))/16,12,116);
         } else {
