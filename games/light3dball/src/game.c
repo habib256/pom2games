@@ -90,7 +90,9 @@ static unsigned char ball_size, bx, by;
 #define project_y a2_corridor_y
 #define perspective a2_corridor_select
 extern void clip_ball(void);
-extern void draw_paddle(void);
+extern void draw_paddle(void), restore_paddle(void);
+extern void __fastcall__ shadow_draw(unsigned char page);
+extern void __fastcall__ shadow_restore(unsigned char page);
 extern unsigned char ball_clip_left, ball_clip_right;
 extern unsigned char ball_clip_top, ball_clip_bottom;
 #pragma zpsym("ball_clip_left")
@@ -105,9 +107,9 @@ static const hgr_mspr_t *old_shape[2][2];
 static unsigned old_x[2][2];
 static unsigned char old_y[2][2];
 #pragma bss-name(push, "LOWBSS")
-/* Save only each sprite's stride * height, including the larger paddle. */
+/* The ball's stride * height, and the bytes draw_paddle really changes. */
 static unsigned char ball_under[2][16];
-static unsigned char paddle_under[2][224];
+static unsigned char paddle_under[2][136];
 #pragma bss-name(pop)
 static unsigned char *const under[2][2] = {
     {ball_under[0], paddle_under[0]}, {ball_under[1], paddle_under[1]}
@@ -202,17 +204,21 @@ static unsigned char input(void)
     return 1;
 }
 
+/* Axial substeps of the next tick: four, less when catching up. */
+static unsigned char substeps=4;
+
 static void tick(void)
 {
     unsigned char step, i, old_wall_hits;
     int dx, dy;
     if (paused || won || !lives) return;
-    ++ticks;
-    /* Door changes every eight simulation ticks, independent of page parity. */
+    /* Door changes every eight simulation ticks, independent of page parity.
+     * A half tick (two substeps) counts every other time. */
+    if (substeps==4 || (frame_count&1)) ++ticks;
     door_phase=(ticks>>3)&31;
     if (!launched) { position_waiting_ball(); blocked=serve_blocked(); return; }
     old_wall_hits=wall_hits;
-    for (step=0; step<4; ++step) {
+    for (step=0; step<substeps; ++step) {
         step_xy();
         ball_z+=vel_z;
         /* Axial substeps are exactly +/-1. The packed 128-unit grid locates
@@ -278,7 +284,7 @@ void physics(void)
     if (scene_redrawn) {
         scene_redrawn=0;
         hold=advancing; advancing=0;
-        tick();
+        substeps=2; tick(); substeps=4;
         if (launched && !won) advancing=hold;
     }
     tick();
@@ -427,8 +433,10 @@ static void restore(unsigned char pg)
         if (!old_shape[pg][id]) continue;
         hgr_ms_x=old_x[pg][id]; hgr_ms_y=old_y[pg][id];
         hgr_ms_spr=old_shape[pg][id]; hgr_ms_under=under[pg][id];
-        hgr_ms_restore_run(); old_shape[pg][id]=0;
+        if (id) restore_paddle(); else hgr_ms_restore_run();
+        old_shape[pg][id]=0;
     }
+    shadow_restore(pg);
 }
 
 static void sprite(unsigned char pg, unsigned char id, unsigned char x,
@@ -474,7 +482,7 @@ static void hud(unsigned char pg)
 
 void render(void)
 {
-    unsigned char pg=draw_page-1, i, edge, first=(unsigned char)(camera_z>>7), last=first+4;
+    unsigned char pg=draw_page-1, i, edge, ground, first=(unsigned char)(camera_z>>7), last=first+4;
     int dist;
     select_page(draw_page);
     restore(pg);
@@ -489,7 +497,7 @@ void render(void)
     if (dist<0) dist=0;
     perspective(dist);
     ball_size=depth<32 ? 2 : depth<64 ? 1 : 0;
-    bx=project_x(ball_x>>4); by=project_y(ball_y>>4);
+    bx=project_x(ball_x>>4); by=project_y(ball_y>>4); ground=top+sy;
     /* Intersect the nearer openings. Clip the sprite's actual pixels instead
      * of making the whole sphere vanish when its centre crosses an edge. */
     ball_clip_left=0; ball_clip_right=255;
@@ -516,8 +524,16 @@ void render(void)
             if (edge<ball_clip_bottom) ball_clip_bottom=edge;
         }
     }
+    i=balls[ball_size]->h>>1;
+    /* The shadow on the floor, straight below the ball, shows its depth. A
+     * nearer panel hides it like the ball. */
+    if (lives && ground<=ball_clip_bottom) {
+        line_x0=bx-i; line_x1=bx+i-1; line_y0=line_y1=ground;
+        if (line_x0<ball_clip_left) line_x0=ball_clip_left;
+        if (line_x1>ball_clip_right) line_x1=ball_clip_right;
+        if (line_x0<=line_x1) shadow_draw(pg);
+    }
     if (ball_clip_left<=ball_clip_right && ball_clip_top<=ball_clip_bottom && lives) {
-        i=balls[ball_size]->h>>1;
         sprite(pg,0,bx-i,by-i,balls[ball_size]);
         clip_ball();
     }
@@ -531,7 +547,8 @@ void render(void)
         if (!muted) game_sound(sound_period);
         sound_period=0;
     }
-    pace_wait(); a2_frame_wait();
+    if (!scene_redrawn && !a2_frame_mode()) pace_wait();
+    a2_frame_wait();
     hgr_show_page(); draw_page=3-draw_page;
     ++frame_count; frame_mark();
 }

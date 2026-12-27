@@ -130,17 +130,20 @@ for lives, expected in [(6, 6), (2, 4)]:
     r = checked_run(DISK, steps)
     assert (r.mem(L['lives'], 1)[0], r.mem(L['level'], 1)[0]) == (expected, 1), ('carried lives', lives)
 
-# An image that redrew the corridor is followed by two ball ticks but only one
-# player step, so the ball keeps its speed while the player advances.
-steps = ['wait:1100', L.until('physics')]
-for name, value, word in base + [('ball_z', 60, True), ('vel_z', 1, False),
-                                 ('scene_redrawn', 1, False), ('ticks', 0, False)]:
-    steps += setv(name, value, word)
-steps += [L.poke('advancing', 1), L.until('frame_mark'), L.peek('ball_z', 2),
-          L.peek('camera_z', 2), L.peek('ticks'), L.peek('scene_redrawn')]
-r = checked_run(DISK, steps)
-assert (r.mem(L['ball_z'], 2)[0], r.mem(L['camera_z'], 2)[0], r.mem(L['ticks'], 1)[0],
-        r.mem(L['scene_redrawn'], 1)[0]) == (68, 2, 2, 1), 'catch-up tick'
+# An image that redrew the corridor is followed by six ball substeps instead of
+# four but only one player step, so the ball keeps its speed while the player
+# advances. The door clock counts the half tick every other time.
+for parity in (0, 1):
+    steps = ['wait:1100', L.until('physics')]
+    for name, value, word in base + [('ball_z', 60, True), ('vel_z', 1, False),
+                                     ('scene_redrawn', 1, False), ('ticks', 0, False),
+                                     ('frame_count', parity, False)]:
+        steps += setv(name, value, word)
+    steps += [L.poke('advancing', 1), L.until('frame_mark'), L.peek('ball_z', 2),
+              L.peek('camera_z', 2), L.peek('ticks'), L.peek('scene_redrawn')]
+    r = checked_run(DISK, steps)
+    assert (r.mem(L['ball_z'], 2)[0], r.mem(L['camera_z'], 2)[0], r.mem(L['ticks'], 1)[0],
+            r.mem(L['scene_redrawn'], 1)[0]) == (66, 2, 1+parity, 1), 'catch-up tick'
 
 # A close ball reflects off a side wall without escaping the world bounds.
 x, vx, hits = scenario(base + [('ball_z', 40, True), ('vel_z', 1, False),

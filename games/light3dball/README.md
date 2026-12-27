@@ -50,6 +50,9 @@ distinguent lancement, rebond sur la raquette, choc contre un mur, vie perdue
 et victoire. Le compteur des vies est séparé du libellé et actualisé sur les
 deux pages, jusqu'à zéro.
 
+Un trait blanc au sol, juste sous la balle, est son ombre : il indique sa
+profondeur et sa position latérale. Un panneau plus proche le cache.
+
 La jauge à droite du compteur représente la profondeur du parcours : entrée
 à gauche, mur final à droite. Le trait de la raquette et la petite balle ronde
 de 4 × 4 pixels sont tous deux au-dessus de la ligne du niveau.
@@ -143,9 +146,9 @@ lignes (~2 500 cycles par image) : chaque lecture du rendu natif lit la table
 fixe sans page puis un `ORA #page` que `select_page` réécrit (7 sites,
 [`hgr_pages.inc`](../../dev/lib/hgr/hgr_pages.inc), variante `HGR_PAGES_ORA`).
 Le HUD hgrc lit toujours `_hgr_rowhi`, laissée sur la page 2 ; ses lignes
-160–191 passent sur la page 1 le temps d'un redessin. Le travail gagné
-(−6 % sur une image courante) est rendu en `WAIT` avant l'attente de trame :
-la vitesse de jeu reste celle d'avant, sur II+ comme sur IIe.
+160–191 passent sur la page 1 le temps d'un redessin. Sur II+, une image fixe
+est complétée par `WAIT` jusqu'à environ 33 500 cycles ; un IIe attend
+simplement la trame.
 
 | Mémoire | Usage |
 |---|---|
@@ -170,7 +173,8 @@ des portes : les bords ouverts du couloir ne bloquent pas la raquette.
 Un test distinct contrôle les diagonales dans 558 vues, sur les deux pages,
 pour détecter les traits qui dépassent à l'intérieur des murs.
 La grande raquette utilise trois motifs de ligne par phase HGR, avec un centre
-transparent et un halo noir. Ce rendu compact évite sept bitmaps complets ;
+transparent et un halo noir. Seuls les octets réellement modifiés (136 au
+lieu de 224) sont sauvés, dessinés et restaurés. Ce rendu compact évite sept bitmaps complets ;
 son dessin et la restauration du fond sont contrôlés sur les deux pages,
 aux sept phases et près des limites de déplacement.
 La physique native est contrôlée sur 663 cas aux frontières X/Y, les contacts
@@ -181,19 +185,17 @@ d'un tir direct par calcul exact, les transitions entre niveaux et le
 redémarrage de la campagne. Son pilote termine les cinq niveaux sur le vrai
 binaire 6502, en injectant seulement les résultats de souris : aucune
 modification de balle, de vies ou de progression. Le dernier essai a parcouru
-la campagne en environ 16 minutes simulées, sans perdre de vie ; cette mesure
+la campagne en environ 13 minutes simulées, sans perdre de vie ; cette mesure
 décrit le pilote et ne prédit pas la durée d'une partie humaine.
 
-Mesure à 1,02 MHz : environ 35 000 cycles pour une image sans modification
-du décor, délai inclus.
-Le déplacement natif X/Y prend 85 à 199 cycles par sous-pas dans les tests.
-La première version atteignait 299 000 cycles lors d'un redessin. Une image qui
-redessine le couloir dure environ deux images fixes : la balle et les portes
-reçoivent alors un second pas de simulation, la raquette un seul. Sur la
-campagne du pilote, un pas de balle prend en moyenne 33 600 cycles à l'arrêt
-et 31 700 en avançant (contre 37 000 et 65 000 auparavant). Quelques images
-montent encore à 105 000–140 000 cycles au passage d'une porte mobile ; le
-délai de repli Apple II+ ne constitue pas une horloge matérielle.
+Mesure à 1,02 MHz : environ 33 500 cycles pour une image fixe, dont 12 500
+d'attente, et 52 600 en moyenne quand le joueur avance (65 800 avant la raquette
+allégée). Le déplacement natif X/Y prend 85 à 198 cycles par sous-pas.
+Une image qui redessine le couloir est suivie de six sous-pas de balle au lieu
+de quatre, et d'un seul pas du joueur : sur la campagne du pilote, un pas de
+balle prend en moyenne 34 050 cycles, à l'arrêt comme en avançant. Quelques
+images restent plus longues au passage d'une porte mobile ; le délai de repli
+Apple II+ ne constitue pas une horloge matérielle.
 
 Licence GPL-3.0, comme le dépôt. Les graphismes et le parcours sont originaux.
 Les primitives partagées et leurs notices sont dans `../../dev/lib/hgr`.

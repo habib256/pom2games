@@ -93,7 +93,7 @@ check_pages(a2test.run(DISK, steps), expected)
 # The enlarged paddle keeps a transparent center and a black halo at all
 # seven byte phases. Saving/restoring its larger rectangle must be exact on
 # both pages, including near the limits of mouse movement.
-steps = fixture(call('draw_paddle') + call('frame_mark') + call('hgr_ms_restore_run'), clear=True)
+steps = fixture(call('draw_paddle') + call('frame_mark') + call('restore_paddle'), clear=True)
 steps += write(L['hgr_ms_spr'], [L['paddle'] & 255, L['paddle'] >> 8])
 steps += write(L['hgr_ms_under'], [0, 0x10])
 expected = []
@@ -109,7 +109,7 @@ for phase in range(7):
                     if x < 3 or x > 45 or y < 3 or y > 24:
                         paint(page, left+x, top+y, x in (1, 47) or y in (1, 26))
             expected.append(page)
-            steps += [L.until('hgr_ms_restore_run'), L.until('frame_mark'),
+            steps += [L.until('restore_paddle'), L.until('frame_mark'),
                       L.peek('hgr_base'), 'peek:2000:16384']
             expected.append(bytearray([0x55]*8192))
 check_pages(a2test.run(DISK, steps), expected)
@@ -307,4 +307,35 @@ for phase in range(7):
                     paint(page, x0+x, 57+y, lit[y][x] == '#')
         expected.append(page)
 check_pages(a2test.run(DISK, steps), expected)
+# The ball's shadow: a floor stroke at the ball's depth and X, hidden by a
+# nearer floor panel, cut by a nearer side panel, and leaving no trace.
+def shadow_page(level, camera, ball, x, y, lives=4):
+    steps = ['wait:1100', f'key:{level}', L.until('physics'), L.until('frame_mark'), L.until('physics'),
+             L.poke('paused', 1), L.poke('launched', 1), L.poke('lives', lives)]
+    for name, value in (('camera_z', camera), ('ball_z', ball), ('ball_x', x*16), ('ball_y', y*16)):
+        steps += write(L[name], [value & 255, value >> 8])
+    for _ in range(3):
+        steps += [L.until('frame_mark'), L.until('physics')]
+    return a2test.run(DISK, steps + ['peek:2000:16384']).mem(0x2000, 16384)
+
+
+for level, camera, ball, x, clip in [
+        (1, 0, 60, 100, (0, 255)), (1, 0, 20, 20, (0, 255)), (1, 0, 110, 64, (0, 255)),
+        (2, 300, 360, 90, (0, 255)),     # in front of the floor panel at 384
+        (2, 300, 460, 90, None),         # behind it
+        (1, 300, 460, 20, (0, 255)),     # through the opening 0..48 at 384
+        (1, 300, 460, 90, None)]:        # behind that side panel
+    shown, none = shadow_page(level, camera, ball, x, 40), shadow_page(level, camera, ball, x, 40, 0)
+    d = (ball-camera)//2
+    sx, sy = 252*32//(32+d), 148*32//(32+d)
+    row, half = 80-sy//2+sy, 4 if d < 32 else 3 if d < 64 else 2
+    centre = 128-sx//2+x*sx//128
+    for base in (0, 8192):
+        at = base+a2test.hgr_offset(row)
+        for px in range(256):
+            lit = shown[at+px//7] >> (px % 7) & 1
+            before = none[at+px//7] >> (px % 7) & 1
+            wanted = clip is not None and centre-half <= px < centre+half
+            assert lit == (before | wanted), ('ball shadow', level, camera, ball, x, px, lit, wanted)
+
 print('LIGHT3DBALL native renderer: projection, contours, stationary panel stability, life counters 4..0/reset on both pages and partial ball occlusion passed.')

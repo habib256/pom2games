@@ -26,6 +26,13 @@ static int opening_center(unsigned level,int slot,int axis) {
     }
     return code&64?127-width/2:width/2;
 }
+/* Paddle position that changes the ball's speed by about delta. Against a
+ * wall the paddle cannot go far enough: bounce the ball off that wall. */
+static int aim(int ball,int delta,int lo,int hi) {
+    int at=clamp((ball-32*delta)/16,lo,hi);
+    if(delta && abs(ball-16*at)<32)at=clamp((ball+32*delta)/16,lo,hi);
+    return at;
+}
 static int next_slot(unsigned level,int camera) {
     int i=camera>>7;
     /* Skip empty cells and the bonus (code 4 without the moving bit). */
@@ -79,8 +86,8 @@ int main(int argc,char **argv) {
             if(travel<8)travel=8;
             int wantx=clamp((gap*16-x)/travel,-8,8);
             int wanty=clamp((gapy*16-y)/travel,-8,8);
-            px=clamp((x-32*clamp(wantx-vx,-4,4))/16,8,120);
-            py=clamp((y-32*clamp(wanty-vy,-4,4))/16,12,116);
+            px=aim(x,clamp(wantx-vx,-4,4),8,120);
+            py=aim(y,clamp(wanty-vy,-4,4),12,116);
         } else {
             /* Advance behind the ball after it has cleared the next wall. */
             button=slot>=ram[LEVEL_SLOTS] || word(BALL_Z)>plane+8?128:0;
