@@ -49,7 +49,8 @@ AUXMEM_CHUNK_NATIVE = 1          ; its own zero-page loop, not the ROM's AUXMOVE
 .export draft_screen, draft_deal, dr_loop, draft_exit
 .export ending, ending_screen, en_loop, ship_s0, guard_s0
 .import __STORMM_START__, __STORMM_LAST__, __COMBM_START__, __COMBM_LAST__
-.import __ENDM_START__, __ENDM_LAST__
+.import __ENDM_START__, __ENDM_LAST__, __FLYM_START__, __FLYM_LAST__
+.export dive0, dive1, dive2, dive3, setup_level
 .import __DRAFTM_START__, __DRAFTM_LAST__, __TITLEXM_START__, __TITLEXM_LAST__
 .export shots_erase, aliens_pass, form_draw, movers_draw, stars_draw, hud_draw
 .export alien_sta, alien_sta_done, alien_eor, alien_eor_done, alien_clr, alien_clr_done
@@ -297,7 +298,7 @@ autofire_t:  .res 2             ; timed bonuses, steps left
 mult_t:      .res 2
 shield_t:    .res 2
 freeze_t:    .res 2
-lv_rec:      .res 14            ; the level's record (aux lv_recs, LV_REC)
+lv_rec:      .res 15            ; the level's record (aux lv_recs, LV_REC)
 row_sh:      .res ROWS          ; lot 10b: each row's stagger (cells)
 row_base:    .res ROWS          ; and first table entry (0 or DESIGN2)
 auto_cnt:    .res 1             ; steps since last volley, capped at EASY_GAP
@@ -578,7 +579,8 @@ AUX_ALL = $C000 - AUX_BASE      ; (the draft last)
 .assert TITLEX_AUX + TITLEX_LEN <= __TRAMP_RUN__, error, "titlex.s runs into the trampoline"
 .assert SHOP_AUX + OVL_LEN <= LOW_AUX, error, "the overlay runs into the storm"
 
-.assert AUX_PACKS + AUX_SIZE <= SHOP_AUX, error, "the packs run into the shop"
+.assert AUX_PACKS + AUX_SIZE <= __FLYM_START__, error, "the packs run into the dives"
+.assert __FLYM_LAST__ <= SHOP_AUX, error, "the dives run into the shop"
 aux_load:
 .scope wgaux                     ; file.asm a second time (the records' copy
 auxmem_src = $3C                 ; is in the SHOPM overlay: front.s); aux_store
@@ -1443,7 +1445,7 @@ GLYPH_WARN_R = $6A              ; amber in column 39
 msg_over: .byte " GAME OVER  "
 ; Lot 5 tables. A kill's drop: drop_table[rand & 63] (weights: model.py).
 .include "bonus.inc"
-.assert LV_REC = 14, error, "lv_rec: 14 bytes a level record"
+.assert LV_REC = 15, error, "lv_rec: 15 bytes a level record"
 col_bit: .byte 1, 2, 4, 8, 16, 32, 64, 128
 ; Kamikaze prizes, BCD 2000 << wave (bytes 2 and 3; byte 1 is 0).
 kami_hi:  .byte $20, $40, $80, $60, $20

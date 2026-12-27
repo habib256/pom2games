@@ -91,6 +91,11 @@ orange se déploie puis se fragmente.
 <td><img src="screenshots/barrage.png" width="380" alt="Lasers, bombes, explosions et objets du niveau 97"></td>
 </tr></table>
 
+**Plongées** — Chaque groupe de quatre niveaux a son propre jeu de quatre
+plongées : la boucle commune et trois autres parmi dix (zigzag, diagonale,
+serpent, escalier, vrille, crochet, piqué droit…). Le premier groupe garde
+les plus classiques.
+
 **Fin de vague** — Une fois la formation en place, les plongées se
 rapprochent. Après quelques secondes, certains ennemis tirent vers
 votre position. Les derniers survivants, jusqu’à trois, piquent ensemble
@@ -557,14 +562,14 @@ la manette sur le port jeu du //e ou sur la prise DB-9 du //c.
 
 ## Mémoire
 
-La carte mémoire (`src/game.cfg`, `build/game.map`) garde **188 octets libres**
+La carte mémoire (`src/game.cfg`, `build/game.map`) garde **95 octets libres**
 en RAM principale entre `$6000` et `$BDE4`.
 
 | Zone | Usage |
 |---|---|
 | `$0050-$00CF` | Page zéro du jeu et de cc65, avec les variables les plus lues (entrées, `aux_fetch`, bruitages, niveau, vies, vaisseau, NOVA…). L’octet `$CF` reste libre |
 | `$00D0-$00EF` | page zéro du lecteur PT3 (gardée entre deux ticks) ; `$F0-$FF` libres |
-| `$0200-$03CF` | zone `LOW2` : trajectoires de plongée (`FLIGHT`), Meteor Storm (`STORM2`), calibrage de la manette, copiés de `WG2.AUX` au démarrage ; `$03D0-$03FF` : vecteurs ProDOS |
+| `$0200-$03CF` | zone `LOW2` : la plongée commune et deux des trois plongées du niveau (`FLIGHT`), Meteor Storm (`STORM2`), calibrage de la manette, copiés de `WG2.AUX` au démarrage ; `$03D0-$03FF` : vecteurs ProDOS |
 | `$0400-$07FF` | La page texte 1 héberge les fiches de dessin de `render.s` et les limites de collision (`TXT7`). Les huit fenêtres de 120 octets évitent les trous des cartes `$x78-$x7F` et `$xF8-$xFF`. |
 | `$0800-$09FF` | lecteur et script de la démo (`LOWM`), copiés de `WG2.AUX` au démarrage |
 | `$0A00-$0FFF` | deux overlays qui se remplacent (`ovl_low` de `game.s`) : `combat.s` pendant le combat (modules, frôlements, événements, boss, fin de partie, continue), Meteor Storm (`storm.s`) le temps du sous-jeu |
@@ -582,7 +587,8 @@ en RAM principale entre `$6000` et `$BDE4`.
 | aux `$2000-$2A0B` | Lecteur PT3 et tables de progression des 14 thèmes |
 | aux `$2A80-$2EFF` | `ending.s` : la fin, copiée en `$4640` à la place de Memory Station |
 | aux `$2F00-$2FEF` | dessins des quatre vaisseaux et de leur bouclier (un décalage sur sept, `ship_load` calcule les autres) |
-| aux `$3000-…` | dessins × teintes des paquets (copie par `AUXMOVE` entre deux niveaux) |
+| aux `$3000-$6CCF` | dessins × teintes des paquets (copie par `AUXMOVE` entre deux niveaux) |
+| aux `$6D00-$6FBC` | bibliothèque des dix plongées (`flight_load` copie les trois du niveau) |
 | aux `$7000-$8FFF` | overlay : boutique, Memory Station, écran titre (copié en `$4000`) |
 | aux `$BB00-$BFFF` | `draft.s` : choix d'un module, copié en `$4640` à la place de Memory Station |
 | aux `$9000-$BAFF` | démo (`$9000`), Meteor Storm (`$9200`), données résidentes (`$9800`), fiches de niveau (`$9C00`), murs (`$A200`), boss (`$AA00`), rochers (`$B100`), textes des ramassages (`$B600`), `LOW2` (`$B900`) |

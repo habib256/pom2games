@@ -1,5 +1,23 @@
 # WARGALAGA II — history
 
+## Lot 16: dives of their own for each pack (2026-12-27)
+
+- **Dives.** The 100 levels shared four dives. Each of the 25 packs now has
+  its own set: the common loop dive and three out of a library of ten,
+  seven of them new (oval, stoop, snake, stairs, sweep, corkscrew, hook).
+  The first pack keeps the original four; at least two dives change from
+  one pack to the next.
+- The library stays in aux memory (`$6D00`); `flight_load` copies the
+  level's three between two levels, from one more byte in its record.
+- The last pack has the shortest dives. With the long corkscrew, DOOM with
+  a Mockingboard went over 5 % late frames (98 in 1,752). Over six starts,
+  before then after the lot: level 97 121 then 130 in ~3,535, DOOM 118
+  then 148 in ~3,535; with all the modules 202 then 204 and 145 then 165.
+- **Balance** unchanged within the noise of the simulated pilot (120 games
+  a ship and mode; measured before the last pack's set was changed).
+- The demo was recorded again. `tests/test_flights.py` checks the four
+  dives in memory for all 25 packs.
+
 ## Lot 15: the ending, four ships drawn (2026-12-26)
 
 - **Ending.** Beating DOOM at level 100 of a real game went straight back

@@ -46,7 +46,7 @@ def emit():
     # AUXLV, WG2.AUX at $9C00); setup_level copies the level's LV_REC bytes.
     # Lot 10b: then its formation (model.level_form): rows, the 5 rows'
     # masks, the staggered rows and the second species' rows (bits).
-    fields = ('kind', 'dive', 'divers', 'fire', 'bomb', 'kami', 'rows', 'mask', 'stagger', 'design')
+    fields = ('kind', 'dive', 'divers', 'fire', 'bomb', 'kami', 'flight', 'rows', 'mask', 'stagger', 'design')
     offset = 0
     for name in fields:
         out.append(f'LV_{name.upper()} = {offset}')
@@ -55,7 +55,8 @@ def emit():
     out += ['.pushseg', '.segment "LEVELS"', 'lv_recs:']
     for lv in range(model.LEVELS):
         rows, masks, stagger, design = model.level_form(lv)
-        rec = [model.level_kind(lv)] + list(model.level_params(lv, 0)) + [rows, *masks, stagger, design]
+        b, c = model.paths.FLIGHTS[lv // 4]      # lot 16: its dives (logic.s flight_load)
+        rec = [model.level_kind(lv)] + list(model.level_params(lv, 0)) + [b << 4 | c, rows, *masks, stagger, design]
         assert len(rec) == offset
         out.append('        .byte ' + ','.join(map(str, rec)) + f'   ; level {lv + 1}')
     out.append('.popseg')

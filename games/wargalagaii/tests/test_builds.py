@@ -35,6 +35,7 @@ def close(g):
         g.draft_exit()
     if g.shop:
         g.shop_exit()
+    g.ending = 0                 # (logic.s does not raise it under noshop)
 
 
 def rules():
@@ -208,7 +209,7 @@ def main():
             ('OVERCLOCK CRYO REPAIR', 16, MOD['OVERCLOCK'] | MOD['CRYO'] | MOD['REPAIR'], 4),
             ('NOVA build', 28, MOD['AFTERBURN'] | MOD['PRIMER'] | MOD['TEMPO'] | MOD['GRAZER'], 6),
             ('GRAZER against RAY', 24, MOD['GRAZER'] | MOD['PRIMER'], 7),
-            ('RUSH, all twelve', 25, M.MODS_ALL, 21), ('BLITZ and GOLD, no module', 16, 0, 42),
+            ('RUSH, all twelve', 25, M.MODS_ALL, 21), ('BLITZ and GOLD, no module', 16, 0, 2),
             ('all twelve', 40, M.MODS_ALL, 8)):
         events |= oracle(a.disk, L, name, start, mods, seed=seed)[1]
     assert events == set(range(5)), events

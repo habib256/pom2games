@@ -90,7 +90,7 @@ $(BUILD)/WG2.SYS: $(BUILD)/game.bin src/startup.s $(PRODOS_SYS_CFG) $(PRODOS_SYS
 	$(CA65) --bin-include-dir $(BUILD) -I $(PRODOS) -o $(BUILD)/startup.o src/startup.s
 	$(LD65) -C $(PRODOS_SYS_CFG) -o $@ $(BUILD)/startup.o
 
-# WG2.AUX: combat.s (for $0A00) at $0800, PT3 score at $1000, titlex.s at $1BB0, player at $2000, ending.s at $2A80, the four ships at $2F00, packs at $3000, the
+# WG2.AUX: combat.s (for $0A00) at $0800, PT3 score at $1000, titlex.s at $1BB0, player at $2000, ending.s at $2A80, the four ships at $2F00, packs at $3000, the dives at $6D00, the
 # overlay (shop, Memory Station, title) at $7000, the demo's player (for
 # $0800) at $9000, Meteor Storm's code (for $0A00) at $9200, the resident data for $1C40 at
 # $9800, the level records at $9C00, the walls' textures at $A200, the
@@ -110,7 +110,7 @@ $(BUILD)/WG2.AUX: tools/sprites.py tools/fleet.py tools/auxfile.py $(BUILD)/WG2.
 	$(PYTHON) tools/sprites.py --ships $@.ships
 	$(PYTHON) tools/auxfile.py $@ 0800:$(BUILD)/game.bin.combat 1000:$(BUILD)/game.bin.score \
 		1BB0:$(BUILD)/game.bin.titlex \
-		2000:$(BUILD)/game.bin.mus 2A80:$(BUILD)/game.bin.ending 2F00:$@.ships 3000:$@.packs 7000:$(BUILD)/game.bin.shop 9000:$(BUILD)/game.bin.low \
+		2000:$(BUILD)/game.bin.mus 2A80:$(BUILD)/game.bin.ending 2F00:$@.ships 3000:$@.packs 6D00:$(BUILD)/game.bin.fly 7000:$(BUILD)/game.bin.shop 9000:$(BUILD)/game.bin.low \
 		9200:$(BUILD)/game.bin.storm 9800:$(BUILD)/game.bin.hi 9C00:$(BUILD)/game.bin.lv A200:$@.walls \
 		AA00:$@.boss B100:$@.storm B600:$(BUILD)/game.bin.pick B900:$(BUILD)/game.bin.low2 \
 		BB00:$(BUILD)/game.bin.draft
@@ -136,6 +136,7 @@ test: all $(if $(A2SHOT_HOST),$(BUILD)/iic_probe)
 	$(PYTHON) tests/test_subgames.py --disk $(DISK) --labels $(BUILD)/game.lbl
 	$(PYTHON) tests/test_front.py --disk $(DISK) --labels $(BUILD)/game.lbl
 	$(PYTHON) tests/test_ending.py --disk $(DISK) --labels $(BUILD)/game.lbl
+	$(PYTHON) tests/test_flights.py --disk $(DISK) --labels $(BUILD)/game.lbl
 ifneq ($(A2SHOT_HOST),)
 	$(PYTHON) tests/test_iic.py --probe $(BUILD)/iic_probe --roms $(DEV)/tools/a2shot/roms --disk $(DISK) --labels $(BUILD)/game.lbl
 endif
