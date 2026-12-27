@@ -33,9 +33,9 @@ PYTHON ?= python3
 II_PLUS_GAMES := arkabreakout micro-sokoban chess maze3d snake pinball light3dball wilderness dirtbike rogue
 IIE_PRODOS_GAMES := chromabreak wargalagaii robotspacestation
 GAME_DIRS := $(addprefix games/,$(II_PLUS_GAMES) $(IIE_PRODOS_GAMES) cutrope neowilderness)
-DEMO_DIRS := $(addprefix demos/,hgr dhgr perspective dhgr_action lander halfpipe rope catapult physics)
+DEMO_DIRS := $(addprefix demos/,hgr dhgr perspective dhgr_action lander halfpipe rope catapult physics ezcolor)
 DIRS := $(GAME_DIRS) $(DEMO_DIRS) dev/examples/hello
-project = $(if $(filter physics,$1),demos,games)/$1
+project = $(if $(filter physics ezcolor,$1),demos,games)/$1
 # Programs whose own `make test` / `make test-long` belong to the root tiers.
 TESTED := pinball chromabreak arkabreakout chess micro-sokoban light3dball wilderness dirtbike \
           wargalagaii snake robotspacestation rogue
@@ -43,7 +43,8 @@ TESTED += cutrope maze3d
 # neowilderness: its XL suite, 74 tests in parallel (~1.5 min, ~2.5 min with a
 # cold LZ cache; 8 min in sequence). physics: smoke test on //e and //c,
 # NTSC and PAL (its disk stays in demos/physics/build/).
-TESTED += neowilderness physics
+# ezcolor: the nine TMS9918 demos on POM2's E-Z Color card (~20 s).
+TESTED += neowilderness physics ezcolor
 
 all:
 	@for d in $(DIRS); do $(MAKE) -C $$d || exit 1; done
@@ -57,7 +58,7 @@ examples:
 	$(MAKE) -C dev/examples/hello
 help:
 	@echo "make games | demos | examples | test-games | test-demos | test | check"
-test-games: games $(addprefix test-,$(filter-out physics,$(TESTED)))
+test-games: games $(addprefix test-,$(filter-out physics ezcolor,$(TESTED)))
 test-demos: demos dev/tools/a2run/a2run
 	$(MAKE) -C dev/tools/a2shot
 	@for d in $(DEMO_DIRS); do $(MAKE) -C $$d test || exit 1; done

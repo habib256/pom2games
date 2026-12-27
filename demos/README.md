@@ -12,6 +12,7 @@ Run `make demos` or `make test-demos` from the repository root. Tests use the he
 | [Halfpipe](halfpipe/) | Ride a curved track | Local build |
 | [Rope](rope/) | Swing a weight on linked segments | Local build |
 | [Catapult](catapult/) | Launch a ball at stacked boxes | Local build |
+| [E-Z Color](ezcolor/) | Nine TMS9918 demos from POM1, for the E-Z Color card | [EZCOLOR.dsk](../dist/demos/EZCOLOR.dsk) |
 | [Physics](physics/) | Observe ball collisions on the //e and //c | Local build |
 
-[WOZ images](../dist/demos/woz/) accompany HGR and DHGR. Other disks stay in each demo’s `build/` folder. See also the [games](../games/) and the [starter examples](../dev/examples/).
+[WOZ images](../dist/demos/woz/) accompany HGR, DHGR and EZCOLOR. Other disks stay in each demo’s `build/` folder. See also the [games](../games/) and the [starter examples](../dev/examples/).
