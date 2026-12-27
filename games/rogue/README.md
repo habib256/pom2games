@@ -37,9 +37,9 @@ cœur sur la même disquette.
 
 ## La version DHGR (Apple //e 128 Ko, //c)
 
-<img src="screenshots/dhgr_x2_game.png" width="432" alt="ROGUE.DHGR : l'aventurier au centre de la fenêtre, un troll, une tunique, une dague, des éboulis, la porte, en grandes cases de couleur">
+<img src="screenshots/dhgr_x2_game.png" width="432" alt="ROGUE.DHGR : l'aventurier au centre de la fenêtre, un troll, une cuirasse, une épée, des éboulis, la porte au crâne">
 <img src="screenshots/dhgr_x2_boss.png" width="432" alt="ROGUE.DHGR : le démon de la profondeur 13, quatre cases, face à l'aventurier">
-<img src="screenshots/dhgr_x2_hit.png" width="432" alt="ROGUE.DHGR : un fantôme touché (orange), la porte, l'escalier sous un autre fantôme">
+<img src="screenshots/dhgr_x2_hit.png" width="432" alt="ROGUE.DHGR : un spectre touché (entaille de lumière), la porte, l'escalier sous un autre fantôme">
 <img src="screenshots/dhgr_x2_title.png" width="432" alt="ROGUE.DHGR : le titre et sa grande bannière ROGUE">
 
 `ROGUE.DHGR` est le même jeu (même cœur, mêmes touches, mêmes sons) affiché
@@ -56,11 +56,7 @@ bien moins belle que la TMS9918), une **fenêtre de grandes cases** :
 
 - **9 × 5 cases de 14 × 32 pixels** (126 × 160, lignes 0 à 159), une case =
   deux groupes de 7 pixels DHGR exactement (4 octets chacun) : chaque case
-  s'écrit octet par octet, sans décalage. Une tuile ou un sprite TMS 16 × 16
-  perd 2 colonnes (vides pour les sprites ; les bords pour les tuiles ; deux
-  colonnes intérieures pour le mur, dont les briques restent espacées de 7)
-  et double ses lignes : la même forme que sur la carte, deux fois plus
-  grande ;
+  s'écrit octet par octet, sans décalage ;
 - **centrée sur l'aventurier**, qui reste dans la case du milieu (4, 2) :
   chaque pas fait défiler la fenêtre d'une case, elle peut déborder de la
   carte (cases noires) ; une action sans déplacement (coup, repos, vol de la
@@ -68,12 +64,18 @@ bien moins belle que la TMS9918), une **fenêtre de grandes cases** :
   (3, 2), une demi-case à gauche du centre ; 9 colonnes le mettent
   vraiment au milieu, avec 4 cases de chaque côté (le rayon de la torche
   éteinte est 3) ;
-- **une couleur par entité**, celle de la table de ROGUE X2 transposée en
-  DHGR pour les monstres et les tuiles ; les objets gardent leur couleur
-  TMS9918, celle de leurs icônes dans le sac et le HUD (ROGUE X2 n'avait
-  que les 4 teintes du HGR) ;
-- un **coup reçu** colore le sprite en orange (le blanc pour ce qui est déjà
-  orange : DEATH) le temps d'un tour, comme le rouge de la TMS9918 ;
+- **des dessins faits pour cet écran** (depuis le 2026-12-27), dans un ton
+  *dark fantasy* : chaque sprite et chaque tuile utilise les 14 × 32 pixels
+  de sa case en **16 couleurs**, avec un contour noir qui le détache du
+  décor. Ils sont en texte, un caractère par pixel, dans
+  [`src/gfx/dhgr_art.txt`](src/gfx/dhgr_art.txt) : pour en changer un,
+  l'éditer puis `make` ([la planche](screenshots/dhgr_x2_atlas.png)) ;
+- **le décor a du relief** : un mur au-dessus d'une case éclairée montre sa
+  façade de briques (parfois une torche ou une niche à crâne), les autres
+  murs leur dessus, plus sombre ; le sol éclairé se distingue du noir de
+  l'inconnu ;
+- un **coup reçu** barre le sprite d'une entaille de lumière le temps d'un
+  tour ;
 - le **HUD** (lignes de texte 20 à 23), le **titre**, la **mission**, le
   **sac**, l'**aide**, la **mort**, la **victoire** restent l'image TMS
   divisée par deux (caractères 4 × 8, police 3 × 7 dessinée à la main) :
@@ -81,14 +83,19 @@ bien moins belle que la TMS9918), une **fenêtre de grandes cases** :
   grande bannière (lettres TMS ×2 en largeur, ×4 en hauteur, jaune → orange
   → rouge).
 
-| Qui | Couleur DHGR | | Qui | Couleur DHGR |
-|---|---|---|---|---|
-| l'aventurier | bleu clair | | mur | gris |
-| zombie (UNDEAD), troll | vert | | escalier | vert |
-| fantôme | violet | | porte | orange |
-| squelette | blanc | | fosse | violet |
-| DEATH, le démon (2 × 2 cases) | orange | | éboulis (arche) | jaune |
-| épée blanche, tunique magenta, amulette jaune, potion violette, parchemin aigue-marine, ration jaune, dague grise, torche rose | (TMS) | | sol, inconnu | noir |
+| Qui | Dessin |
+|---|---|
+| l'aventurier | chevalier en armure noire, heaume à cornes, cape sang, grande épée |
+| zombie (UNDEAD) | cadavre voûté, côtes à nu |
+| fantôme | spectre en linceul bleu, regard d'aigue-marine |
+| squelette | guerrier d'os, lame et bouclier |
+| troll | brute verte à défenses, massue cloutée |
+| DEATH | robe noire bordée de violet, faux |
+| le démon (2 × 2 cases) | rouge sang, ailes, braise dans la poitrine |
+| porte, escalier, fosse, éboulis | bois et crâne ; marches vers une lueur ; pieux ; rochers |
+
+Dans le sac et le HUD, les icônes d'objets restent d'une seule couleur (celle
+de la TMS9918), redessinées à la main en 8 × 16.
 
 **Double tampon.** Le jeu dessine chaque tour sur la **page DHGR cachée**
 (seulement les cases dont le contenu a changé par rapport à ce que cette page
@@ -101,9 +108,10 @@ pages pleines (sac, aide…) sont dessinées sur la page montrée, octet par
 octet à leur valeur finale.
 
 **Mémoire.** Les deux pages DHGR prennent `$2000-$5FFF` (principale et
-auxiliaire) : DOS 3.3 charge `ROGUE.DHGR` à `$2400`, puis le jeu le
-**libère** : le moteur d'affichage part dans la RAM de la carte langage
-(`$D000-$F23A`, la ROM du moniteur recopiée en `$F800-$FFFF`), `$9600-$BFFF`
+auxiliaire) : DOS 3.3 charge `ROGUE.DHGR` à `$0800`, puis le jeu le
+**libère** : les dessins (8 Ko) partent en **mémoire auxiliaire** (`$6000`),
+le moteur d'affichage dans la RAM de la carte langage
+(`$D000-$EF55`, la ROM du moniteur recopiée en `$F800-$FFFF`), `$9600-$BFFF`
 reçoit la BSS, les constantes et les morceaux du Mockingboard. Pour **sortir** (ESC au titre, ESC puis Y en jeu, Ctrl-RESET),
 le jeu pose une marque et **redémarre la disquette** : son `HELLO` voit la
 marque, dit « ROGUE: BYE! » et s'arrête au prompt BASIC, DOS 3.3 revenu
@@ -111,9 +119,10 @@ marque, dit « ROGUE: BYE! » et s'arrête au prompt BASIC, DOS 3.3 revenu
 
 **Vitesse** (//e, `tests/test_dhgr.py`, mêmes donjons à chaque version) :
 d'une touche à la nouvelle image affichée, un **pas** (la fenêtre défile)
-prend 75 000 cycles en médiane (0,07 s), 92 000 pour 9 pas sur 10, au plus
-109 000 ; une action sans pas (un coup) 5 000 en médiane (un mur : rien ne
-change), 43 000 pour 9 sur 10 (un monstre : son flash, les monstres qui
+prend 94 000 cycles en médiane (0,09 s ; 75 000 avec les anciens dessins à
+une couleur), 118 000 pour 9 pas sur 10, au plus 143 000 ; une action sans
+pas (un coup) 5 000 en médiane (un mur : rien ne
+change), 52 000 pour 9 sur 10 (un monstre : son flash, les monstres qui
 bougent, le HUD) ; une page pleine (sac, aide) ~0,3 s comme avant. Le son et
 le rattrapage de l'autre page viennent après l'image.
 
@@ -193,8 +202,9 @@ matériel réel.
 
 - Jeu : VERHILLE Arnaud (POM1, 2026), GPL-3.0. La vue DHGR reprend le
   dessin de ROGUE X2 (POM1, `sketchs/gen2/game_rogue_x2`, même auteur) :
-  fenêtre centrée sur le héros, grandes cases, une couleur par entité.
-- Tuiles et sprites : **SCROLL-O-SPRITES de Quale** (mai 2013, CC-BY-3.0),
+  fenêtre centrée sur le héros, grandes cases. Ses images
+  (`src/gfx/dhgr_art.txt`) sont propres à ce portage.
+- Tuiles et sprites de la version TMS9918 : **SCROLL-O-SPRITES de Quale** (mai 2013, CC-BY-3.0),
   découpés par les outils de POM1 (`tileset_rogue.inc`, `sprite_pats.inc`).
 - Démon de la profondeur 13 : Hexany Ives, *Monster Menagerie*
   (`creature_024.png`, CC0).

@@ -189,6 +189,7 @@ Tout monstre touché ce tour-ci est posé en couleur 8 (rouge).
     src/core/dungeon.asm, shadowcast.asm, prng16.asm  (POM1 ; shadowcast :
                               mêmes résultats, pentes en rangs)
     src/gfx/tileset_rogue.inc, sprite_pats.inc, sprites_boss.asm    (données)
+    src/gfx/dhgr_art.txt      les dessins 16 couleurs de la vue de jeu DHGR
     src/video_tms.asm         back-end TMS9918 (vid_*, pilote Mode 1 de POM1)
     src/ezvdp.inc             accès VDP relogeables (table VDPFIX, vdp_patch)
     src/boot.inc              ROGUE.TMS : entry, ez_detect, page texte Apple,
@@ -228,6 +229,6 @@ disque. ROGUE.DHGR s'assemble depuis `src/rogue_dhgr.s` avec
 `src/video_dhgr_data.inc` et `src/video_x2_data.inc`, produites par
 `tools/tiles_dhgr.py` et `tools/x2_dhgr.py`), le cœur et `src/rogue_dhgr.cfg`.
 Adresse de chargement : libre (déclarée dans `DHGR_LOAD` du Makefile :
-`$3C00` = le début de `src/rogue_dhgr.cfg`) ; le lanceur fait `BRUN
+`$0800` = le début de `src/rogue_dhgr.cfg`) ; le lanceur fait `BRUN
 ROGUE.DHGR` (DOS 3.3, //e 128 Ko : la mémoire auxiliaire est à la disposition
 de ROGUE.DHGR, DOS ne s'en sert pas ; ROGUE.DHGR se passe ensuite du DOS).
