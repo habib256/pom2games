@@ -21,8 +21,8 @@ HGR_PAGES_ORA = 1                ; no RAM left for a second row table
 .export _ball_clip_left, _ball_clip_right
 .import _sx, _sy, _left, _top, _depth, _scale_x, _scale_y
 .importzp _hgr_ms_x, _hgr_ms_y, _hgr_ms_spr, _hgr_ms_under
-.export _draw_paddle
-.import _hgr_ms_save_run, _hgr_phase7, _paddle_rows_data, _paddle_rows_mask
+.export _draw_paddle, _restore_paddle, _shadow_draw, _shadow_restore
+.import _hgr_phase7, _paddle_rows_data, _paddle_rows_mask
 .importzp ptr1, ptr2, ptr3
 PAGE2_EOR = $60
 hgr_lo = _hgr_rowlo
@@ -54,6 +54,11 @@ clip_col: .res 1
 clip_row: .res 1
 clip_rows: .res 1
 clip_hidden: .res 1
+paddle_col: .res 1
+paddle_phase: .res 1
+paddle_row: .res 1
+paddle_rows: .res 1
+paddle_index: .res 1
 WF_COL_TABLE = _hgr_col7
 WF_MASK_TABLE = _hgr_mask7
 wf_ptr = repair_ptr
@@ -77,82 +82,220 @@ _scene_rectangle = hgr_wire_rect
 _erase_scene = hgr_wire_erase
 .code
 ; 49x28 transparent paddle with a black halo. Three row patterns per phase
-; replace seven full banks. The shared save/restore still owns both histories.
+; replace seven full banks. The 22 middle rows only change byte columns 0, 1,
+; 6 and 7, so only those are saved, drawn and restored: 136 bytes under the
+; paddle instead of 224, and less than half the time of a masked rectangle.
+; Rows 0..2 and 25..27 are full. HGR rows never cross a page: no carry to add.
 _draw_paddle:
-    jsr _hgr_ms_save_run
+    lda _hgr_ms_under
+    sta paddle_save_full+1
+    .repeat 4, I
+    sta .ident(.sprintf("paddle_save%d", I))+1
+    .endrepeat
+    lda _hgr_ms_under+1
+    sta paddle_save_full+2
+    .repeat 4, I
+    sta .ident(.sprintf("paddle_save%d", I))+2
+    .endrepeat
     ldx _hgr_ms_x
-    lda _hgr_col7,x
-    sta paddle_col
-    lda _hgr_phase7,x
-    tax
-    lda paddle_phase_offset,x
+    ldy _hgr_phase7,x
+    lda paddle_phase_offset,y
     sta paddle_phase
+    jsr paddle_start
+    jsr paddle_full3
+    lda #16
+    jsr paddle_pattern
+    lda #22
+    sta paddle_rows
+paddle_mid_row:             ; not @ labels: the page site ends their scope
+    ldx paddle_row
+    lda hgr_lo,x
+    clc
+    adc paddle_col
+    sta ptr1
+    HGR_LDA_HI_X
+    sta ptr1+1
+    ldx paddle_index
+    .repeat 4, I
+    ldy #.lobyte(I+(I/2)*4)
+    lda (ptr1),y
+.ident(.sprintf("paddle_save%d", I)):
+    sta $FFFF,x
+    inx
+    and (ptr3),y
+    ora (ptr2),y
+    sta (ptr1),y
+    .endrepeat
+    stx paddle_index
+    inc paddle_row
+    dec paddle_rows
+    bne paddle_mid_row
+paddle_full3:
     lda #0
-    sta paddle_row
-paddle_row_loop:            ; not an @ label: the page site ends its scope
-    ldx #16                 ; transparent middle, with vertical borders
-    lda paddle_row
-    cmp #3
-    bcc @border
-    cmp #25
-    bcc @pattern
-@border:
-    ldx #0                  ; black halo with vertical white borders
-    cmp #1
-    beq @horizontal
-    cmp #26
-    bne @pattern
-@horizontal:
-    ldx #8                  ; white horizontal border
-@pattern:
-    txa
+    jsr paddle_full
+    lda #8
+    jsr paddle_full
+    lda #0
+paddle_full:
+    jsr paddle_pattern
+    ldx paddle_row
+    lda hgr_lo,x
+    clc
+    adc paddle_col
+    sta ptr1
+    HGR_LDA_HI_X
+    sta ptr1+1
+    ldx paddle_index
+    ldy #7
+paddle_full_byte:
+    lda (ptr1),y
+paddle_save_full:
+    sta $FFFF,x
+    inx
+    and (ptr3),y
+    ora (ptr2),y
+    sta (ptr1),y
+    dey
+    bpl paddle_full_byte
+    stx paddle_index
+    inc paddle_row
+    rts
+; ptr2/ptr3 = the data and mask of pattern A = 0 halo, 8 white, 16 sides.
+paddle_pattern:
     clc
     adc paddle_phase
-    clc
+    pha
     adc #<_paddle_rows_data
     sta ptr2
     lda #>_paddle_rows_data
     adc #0
     sta ptr2+1
-    txa
-    clc
-    adc paddle_phase
+    pla
     clc
     adc #<_paddle_rows_mask
     sta ptr3
     lda #>_paddle_rows_mask
     adc #0
     sta ptr3+1
-    lda paddle_row
-    clc
-    adc _hgr_ms_y
-    tax
+    rts
+paddle_start:
+    ldx _hgr_ms_x
+    lda _hgr_col7,x
+    sta paddle_col
+    lda _hgr_ms_y
+    sta paddle_row
+    lda #0
+    sta paddle_index
+    rts
+
+; Put back what _draw_paddle saved, in the same order (hgr_ms_x/y/under).
+_restore_paddle:
+    lda _hgr_ms_under
+    sta paddle_load_full+1
+    .repeat 4, I
+    sta .ident(.sprintf("paddle_load%d", I))+1
+    .endrepeat
+    lda _hgr_ms_under+1
+    sta paddle_load_full+2
+    .repeat 4, I
+    sta .ident(.sprintf("paddle_load%d", I))+2
+    .endrepeat
+    jsr paddle_start
+    jsr paddle_back3
+    lda #22
+    sta paddle_rows
+paddle_back_row:
+    ldx paddle_row
     lda hgr_lo,x
     clc
     adc paddle_col
     sta ptr1
     HGR_LDA_HI_X
-    adc #0
     sta ptr1+1
-    ldy #7
-@byte:
-    lda (ptr1),y
-    and (ptr3),y
-    ora (ptr2),y
+    ldx paddle_index
+    .repeat 4, I
+    ldy #.lobyte(I+(I/2)*4)
+.ident(.sprintf("paddle_load%d", I)):
+    lda $FFFF,x
     sta (ptr1),y
-    dey
-    bpl @byte
+    inx
+    .endrepeat
+    stx paddle_index
     inc paddle_row
-    lda paddle_row
-    cmp #28
-    bne paddle_row_loop
+    dec paddle_rows
+    bne paddle_back_row
+paddle_back3:
+    lda #3
+    sta paddle_rows
+paddle_back_full:
+    ldx paddle_row
+    lda hgr_lo,x
+    clc
+    adc paddle_col
+    sta ptr1
+    HGR_LDA_HI_X
+    sta ptr1+1
+    ldx paddle_index
+    ldy #7
+paddle_load_full:
+    lda $FFFF,x
+    sta (ptr1),y
+    inx
+    dey
+    bpl paddle_load_full
+    stx paddle_index
+    inc paddle_row
+    dec paddle_rows
+    bne paddle_back_full
+    rts
+
+; Ball shadow: one white stroke of at most 8 pixels, so 2 bytes, on the
+; corridor floor. A = page 0/1; the stroke is in wf_x0/y0/x1/y1.
+_shadow_draw:
+    tay
+    lda wf_y0
+    sta shadow_row,y
+    ldx wf_x0
+    lda _hgr_col7,x
+    sta shadow_col,y
+    jsr shadow_address
+    lda (ptr1),y
+    sta shadow_under,x
+    iny
+    lda (ptr1),y
+    sta shadow_under+2,x
+    jmp hgr_wire_span
+_shadow_restore:
+    tay
+    lda shadow_row,y
+    beq shadow_none
+    jsr shadow_address
+    lda #0
+    sta shadow_row,x
+    lda shadow_under,x
+    sta (ptr1),y
+    iny
+    lda shadow_under+2,x
+    sta (ptr1),y
+shadow_none:
+    rts
+; Y = page -> ptr1 = the row, Y = the byte column, X = page.
+shadow_address:
+    ldx shadow_row,y
+    lda hgr_lo,x
+    sta ptr1
+    HGR_LDA_HI_X
+    sta ptr1+1
+    tya
+    tax
+    ldy shadow_col,x
     rts
 .segment "RODATA"
 paddle_phase_offset: .byte 0,24,48,72,96,120,144
 .segment "BSS"
-paddle_col: .res 1
-paddle_phase: .res 1
-paddle_row: .res 1
+shadow_row: .res 2              ; 0 = no shadow on this page
+shadow_col: .res 2
+shadow_under: .res 4
 .code
 ; Depth rail: player tick and round ball both sit above the level line.
 ; Redraw the pair together when either moves, preserving overlapping pixels.
@@ -316,10 +459,10 @@ _select_page:
     stx _hgr_base
     rts
 
-; Keep main's play speed: the loop is paced by its own length (II+ WAIT 1,
-; IIe/IIgs next VBL), so spend in WAIT what the patched page reads saved
-; (~2 300 cycles on a light frame; WAIT A=27 is ~2 200).
-PACE_WAIT = 27
+; Pad a still image to about 33 500 cycles, half of what a corridor redraw
+; and its six ball substeps take on average per four (WAIT A=68 is ~12 500).
+; Only without VBL sync: a //e waits for its second blanking anyway.
+PACE_WAIT = 68
 _pace_wait:
     lda #PACE_WAIT
     jmp WAIT
